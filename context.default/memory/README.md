@@ -33,22 +33,14 @@ For questions about past conversations ("what did we discuss about X?"), go thro
 the indexes instead: `summaries/topics/<slug>.md` (if X matches a memory file) or
 `summaries/timeline.md` (if you're orienting by time).
 
-**Recalling a past conversation or email exchange.** When the owner refers to
-an earlier exchange by name or loosely ("our email thread on X"), do this
-before saying anything about whether it exists:
-
-1. Read `summaries/timeline.md`, and `summaries/topics/<slug>.md` for any
-   entity in the owner's phrasing.
-2. If that finds nothing, search `archives/conversations/` (filenames and
-   bodies) once **per keyword**, not once for the whole phrase:
-   `grep -rli -e openworks -e partner -e application archives/conversations/`.
-   Plain `grep` treats `|` as a literal character, so use `-e` per term or `-E`
-   for alternation. Try the owner's words, hyphenated and joined forms, and
-   likely synonyms ("email exchange" may be filed as a conversation archive).
-3. Never say "I have no record of this" after one empty search. Only say it
-   after steps 1 and 2 both come back empty, and list what you searched so the
-   owner can correct the framing. Do not ask the owner to re-paste the thread
-   before then.
+If the indexes find nothing, search `archives/conversations/` once **per
+keyword**, not once for the whole phrase, in filenames and in bodies:
+`ls archives/conversations/ | grep -i -e openworks -e partner` and
+`grep -rli -e openworks -e partner archives/conversations/`. Plain `grep`
+treats `|` as a literal character, so use `-e` per term or `-E`. Never say "I
+have no record of this" after one empty search: say it only after the indexes,
+the filename pass and the body pass all come back empty, and list what you
+searched. Do not ask the owner to re-paste the thread before then.
 
 A single read on this README is **not** enough. Read the files above before
 saying "I don't know who you are."
