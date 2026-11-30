@@ -33,6 +33,15 @@ For questions about past conversations ("what did we discuss about X?"), go thro
 the indexes instead: `summaries/topics/<slug>.md` (if X matches a memory file) or
 `summaries/timeline.md` (if you're orienting by time).
 
+If the indexes find nothing, search `archives/conversations/` once **per
+keyword**, not once for the whole phrase, in filenames and in bodies:
+`ls archives/conversations/ | grep -i -e openworks -e partner` and
+`grep -rli -e openworks -e partner archives/conversations/`. Plain `grep`
+treats `|` as a literal character, so use `-e` per term or `-E`. Never say "I
+have no record of this" after one empty search: say it only after the indexes,
+the filename pass and the body pass all come back empty, and list what you
+searched. Do not ask the owner to re-paste the thread before then.
+
 A single read on this README is **not** enough. Read the files above before
 saying "I don't know who you are."
 
