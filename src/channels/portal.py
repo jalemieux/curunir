@@ -56,6 +56,7 @@ from src.channels._attachments import (
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
+from src.channels.frames import agent_message_frame, audio_frame, reply_frame
 
 
 logger = logging.getLogger(__name__)
@@ -260,7 +261,7 @@ class PortalChannel:
         agent = agent_of(payload)
         if payload.get("type") in VOICE_FRAME_TYPES:
             async def emit(frame: dict) -> None:
-                await self._deliver(json.dumps({"type": "agent_message", "payload": frame}), ephemeral=True)
+                await self._deliver(json.dumps(agent_message_frame(frame)), ephemeral=True)
 
             await handle_voice_frame(
                 payload, channel="portal", session_id=session_id, agent=agent,
@@ -456,25 +457,11 @@ class PortalChannel:
         if msg.audio:
             # Its own frame shape inside the relay envelope: the service only
             # needs ``session_id`` to route it, the browser sees ``type``.
-            payload = {**msg.audio, "session_id": msg.session_id, **({"agent": msg.agent} if msg.agent else {})}
-            await self._deliver(json.dumps({"type": "agent_message", "payload": payload}), ephemeral=True)
+            payload = {**audio_frame(msg), "session_id": msg.session_id}
+            await self._deliver(json.dumps(agent_message_frame(payload)), ephemeral=True)
             return
 
-        wrapped = {
-            "type": "agent_message",
-            "payload": {
-                "session_id": msg.session_id,
-                "content": msg.content,
-                "tool_calls": msg.tool_calls,
-                "final": msg.final,
-                "delta": msg.delta,
-                "attachments": msg.attachments if msg.attachments else None,
-                "workflow": msg.workflow,
-                "stats": msg.stats,
-                **({"agent": msg.agent} if msg.agent else {}),
-                **({"segment": msg.segment} if msg.segment is not None else {}),
-            },
-        }
+        wrapped = agent_message_frame({"session_id": msg.session_id, **reply_frame(msg)})
         await self._deliver(json.dumps(wrapped), ephemeral=msg.delta)
 
     async def _deliver(self, frame: str, *, ephemeral: bool) -> None:

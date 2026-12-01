@@ -1,5 +1,5 @@
 from src.channels.base import OutgoingMessage
-from src.channels.frames import audio_frame, hello_frame, reply_frame
+from src.channels.frames import agent_message_frame, audio_frame, hello_frame, reply_frame
 
 
 def _msg(**kw):
@@ -36,3 +36,7 @@ def test_audio_frame():
     audio = {"type": "audio_chunk", "seq": 1}
     assert audio_frame(_msg(audio=audio)) == audio
     assert audio_frame(_msg(audio=audio, agent="a")) == {**audio, "agent": "a"}
+
+
+def test_agent_message_frame():
+    assert agent_message_frame({"session_id": "s"}) == {"type": "agent_message", "payload": {"session_id": "s"}}
