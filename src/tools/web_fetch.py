@@ -1,5 +1,4 @@
 # src/tools/web_fetch.py
-import codecs
 import io
 import ipaddress
 import logging
@@ -79,8 +78,8 @@ def _check_public(url: str) -> str | None:
     return None
 
 
-def _fetch(url: str) -> tuple[str, bytes] | str:
-    """GET ``url``, checking every redirect hop, and return (content-type, body).
+def _fetch(url: str) -> tuple[str, bytes, str] | str:
+    """GET ``url``, checking every redirect hop, and return (content-type, body, encoding).
 
     Returns an error string instead when a hop is refused or the body passes
     ``_MAX_BYTES``.
@@ -104,7 +103,7 @@ def _fetch(url: str) -> tuple[str, bytes] | str:
                 body += chunk
                 if len(body) > _MAX_BYTES:
                     return f"Error: {url} is larger than {_MAX_BYTES // 1024 // 1024} MB; refusing to read it."
-            return resp.headers.get("content-type", "").lower(), bytes(body)
+            return resp.headers.get("content-type", "").lower(), bytes(body), resp.encoding
     return f"Error fetching {url}: too many redirects"
 
 
@@ -120,12 +119,12 @@ def exec_web_fetch(args: dict, config: AgentConfig) -> str:
         return f"Error fetching {url}: {e}"
     if isinstance(fetched, str):
         return fetched
-    content_type, content = fetched
+    content_type, content, encoding = fetched
 
     if "pdf" in content_type or content[:5] == _PDF_MAGIC:
         return _extract_pdf_text(content, url)
 
-    text = extract(content.decode(_charset(content_type), errors="replace"), include_links=True, include_tables=True)
+    text = extract(content.decode(encoding, errors="replace"), include_links=True, include_tables=True)
     if not text:
         return f"Could not extract readable content from {url}"
 
@@ -133,17 +132,6 @@ def exec_web_fetch(args: dict, config: AgentConfig) -> str:
         text = text[:_MAX_CONTENT_CHARS] + f"\n\n... truncated ({len(text)} chars total)"
 
     return text
-
-
-def _charset(content_type: str) -> str:
-    for part in content_type.split(";")[1:]:
-        key, _, value = part.strip().partition("=")
-        if key == "charset" and value:
-            try:
-                return codecs.lookup(value.strip("\"'")).name
-            except LookupError:
-                break
-    return "utf-8"
 
 
 def _extract_pdf_text(content: bytes, url: str) -> str:

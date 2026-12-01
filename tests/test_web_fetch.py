@@ -15,6 +15,7 @@ def _make_response(content=b"", content_type="text/html", status_code=200, locat
     if location:
         resp.headers["location"] = location
     resp.is_redirect = location is not None
+    resp.encoding = "utf-8"
     resp.status_code = status_code
     resp.raise_for_status = MagicMock()
     resp.iter_bytes = lambda: iter([content[i:i + 65536] for i in range(0, len(content), 65536)])
