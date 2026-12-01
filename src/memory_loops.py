@@ -17,6 +17,9 @@ from src.skills import load_skill
 logger = logging.getLogger(__name__)
 
 
+_MAX_EXTRACT_ATTEMPTS = 3
+
+
 async def _extract_conversation(agent: Agent, session_id: str) -> None:
     """Run memory extraction for one persisted conversation.
 
@@ -29,15 +32,30 @@ async def _extract_conversation(agent: Agent, session_id: str) -> None:
     if record is None:
         return
     archive_path = record.get("archive_path")
-    written = await extract_learnings(
-        agent.config, record["history"],
-        archive_path=Path(archive_path) if archive_path else None,
-    )
+    try:
+        written = await extract_learnings(
+            agent.config, record["history"],
+            archive_path=Path(archive_path) if archive_path else None,
+            channel=record.get("channel"),
+            strict=True,
+        )
+    except Exception:
+        # Leave it unstamped so the next pass retries; give up after a few
+        # attempts so one bad transcript does not retry every pass forever.
+        failures = conversation_store.add_extract_failure(
+            agent.config.context_dir, session_id)
+        if failures < _MAX_EXTRACT_ATTEMPTS:
+            return
+        logger.error("giving up extracting %s after %d attempts", session_id, failures)
+        written = None
     conversation_store.set_extracted(
         agent.config.context_dir, session_id,
         str(written) if written is not None else archive_path,
     )
 
+
+
+_SESSION_IDLE_SEC = 3600  # an idle session leaves memory; its transcript reloads from disk
 
 
 async def _run_extraction_pass(agent: Agent) -> None:
@@ -48,6 +66,7 @@ async def _run_extraction_pass(agent: Agent) -> None:
     """
     for session_id in conversation_store.due_for_extraction(agent.config.context_dir):
         await _extract_conversation(agent, session_id)
+    agent.evict_idle_sessions(_SESSION_IDLE_SEC)
 
 
 async def periodic_extraction(agents: list[Agent], interval_sec: int):

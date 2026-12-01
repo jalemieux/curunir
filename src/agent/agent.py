@@ -434,6 +434,24 @@ class Agent:
         self._session_started_at_cache.pop(session_id, None)
         return self.sessions.pop(session_id, None)
 
+    def evict_idle_sessions(self, idle_sec: float, now: datetime | None = None) -> list[str]:
+        """Drop sessions with no turn running whose saved transcript is idle.
+
+        History reloads from disk on the next message. A session with no saved
+        transcript is kept, because dropping it would lose its history.
+        """
+        now = now or datetime.now(timezone.utc)
+        evicted = []
+        for session_id in list(self.sessions):
+            if session_id in self._running_sessions:
+                continue
+            record = conversation_store.load(self.config.context_dir, session_id)
+            updated = record.get("updated_at") if record else None
+            if updated and (now - datetime.fromisoformat(updated)).total_seconds() >= idle_sec:
+                self.forget_session(session_id)
+                evicted.append(session_id)
+        return evicted
+
     def _get_tool_schemas(self, session_id: str | None = None) -> list[dict]:
         base = get_tool_schemas(self.tools)
         if session_id and session_id in self._session_tools:
@@ -986,4 +1004,4 @@ class Agent:
             return "Iteration limit reached."
         finally:
             self._running_sessions.discard(session_id)
-            cancel_event.clear()
+            self._cancel_events.pop(session_id, None)

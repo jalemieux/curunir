@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import http
 import json
 import logging
@@ -18,6 +19,7 @@ from src.channels._attachments import (
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
+from src.channels.frames import audio_frame, hello_frame, reply_frame
 
 logger = logging.getLogger(__name__)
 
@@ -134,13 +136,9 @@ class WebSocketChannel:
     ) -> None:
         # Bare "welcome" of older builds also carried `model`; we preserve
         # that field so the legacy CLI's "model: …" line still renders.
-        payload: dict = {"type": "hello", "session_id": session_id}
-        if self.model:
-            payload["model"] = self.model
-        if self.persona:
-            payload["persona"] = self.persona
-        if self.agents:
-            payload["agents"] = self.agents
+        payload = hello_frame(
+            session_id, model=self.model, persona=self.persona, agents=self.agents
+        )
         try:
             await websocket.send(json.dumps(payload))
         except websockets.exceptions.ConnectionClosed:
@@ -218,7 +216,10 @@ class WebSocketChannel:
             await websocket.close(1008, "auth")
             return None
 
-        if data.get("token") != self.pairing_token:
+        token = data.get("token")
+        if not isinstance(token, str) or not hmac.compare_digest(
+            token.encode(), self.pairing_token.encode()
+        ):
             logger.warning(
                 "WebSocket pairing: bad/missing token from %s; closing",
                 websocket.remote_address,
@@ -375,25 +376,12 @@ class WebSocketChannel:
             return
 
         if msg.audio:
-            payload = {**msg.audio, **({"agent": msg.agent} if msg.agent else {})}
-            await self._send_payload(connection, msg.session_id, payload)
+            await self._send_payload(connection, msg.session_id, audio_frame(msg))
             return
         if msg.attachments:
             _enrich_attachments(msg.attachments, self.project_root)
 
-        payload: dict = {
-            "content": msg.content,
-            "tool_calls": msg.tool_calls,
-            "final": msg.final,
-            "delta": msg.delta,
-            "attachments": msg.attachments if msg.attachments else None,
-            "workflow": msg.workflow,
-            "stats": msg.stats,
-        }
-        if msg.agent:
-            payload["agent"] = msg.agent
-        if msg.segment is not None:
-            payload["segment"] = msg.segment
+        payload = reply_frame(msg)
         await self._send_payload(connection, msg.session_id, payload)
 
     async def _send_payload(self, connection, session_id: str, payload: dict) -> None:

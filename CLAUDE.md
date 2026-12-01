@@ -29,6 +29,8 @@ pytest tests/ --cov=src --cov-report=html  # Coverage (needs pytest-cov)
 
 ## Architecture
 
+Start with `docs/architecture.md`: the components, the flows, and the one way each recurring job is done. The sections below hold the per-feature detail.
+
 Curunir is a configurable agentic LLM framework for building digital assistants. Python 3.12+, fully async (asyncio).
 
 ### Core Loop (`src/agent/agent.py`)

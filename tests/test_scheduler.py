@@ -1,7 +1,7 @@
 # tests/test_scheduler.py
 import asyncio
 import time
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -67,6 +67,7 @@ class TestCheckAndFire:
     async def test_fires_due_task(self, schedule_db, agent_config):
         _seed(schedule_db)  # never run, every-minute cron → due
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         fired = await _check_and_fire(mock_agent)
@@ -87,6 +88,7 @@ class TestCheckAndFire:
     async def test_failed_task_does_not_advance_last_run(self, schedule_db, agent_config):
         _seed(schedule_db)
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
         mock_agent.handle.side_effect = RuntimeError("kaboom")
 
@@ -104,6 +106,7 @@ class TestCheckAndFire:
     async def test_failed_task_truncates_long_error(self, schedule_db, agent_config):
         _seed(schedule_db)
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
         mock_agent.handle.side_effect = RuntimeError("x" * 2000)
 
@@ -122,6 +125,7 @@ class TestCheckAndFire:
             await gate.wait()
 
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
         mock_agent.handle.side_effect = slow_handle
 
@@ -139,6 +143,7 @@ class TestCheckAndFire:
     async def test_skips_disabled_task(self, schedule_db, agent_config):
         _seed(schedule_db, enabled=False)
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         fired = await _check_and_fire(mock_agent)
@@ -149,6 +154,7 @@ class TestCheckAndFire:
     async def test_skips_recently_run_task(self, schedule_db, agent_config):
         _seed(schedule_db, last_run=int(time.time()))
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         fired = await _check_and_fire(mock_agent)
@@ -162,6 +168,7 @@ class TestCheckAndFire:
         bad.write_text("not a database")
         agent_config.schedules_db = bad
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         fired = await _check_and_fire(mock_agent)
@@ -171,6 +178,7 @@ class TestCheckAndFire:
     async def test_handles_missing_store(self, tmp_path, agent_config):
         agent_config.schedules_db = tmp_path / "schedules.db"  # not created
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         fired = await _check_and_fire(mock_agent)
@@ -181,6 +189,7 @@ class TestCheckAndFire:
         # No task yet → nothing fires. Write one via the store, then the next
         # tick (same process, no restart) picks it up.
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         assert await _check_and_fire(mock_agent) == []
@@ -198,6 +207,7 @@ class TestCheckAndFire:
 
         _seed(schedule_db, skill="my-skill")
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         await _check_and_fire(mock_agent)
@@ -218,6 +228,7 @@ class TestCheckAndFire:
             await gate.wait()
 
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
         mock_agent.handle.side_effect = slow_handle
 
@@ -238,6 +249,7 @@ class TestCheckAndFire:
         engine.create(schedule_db, {"id": "t1", "cron": "* * * * *", "prompt": "p1"})
         engine.create(schedule_db, {"id": "t2", "cron": "* * * * *", "prompt": "p2"})
         mock_agent = AsyncMock()
+        mock_agent.forget_session = MagicMock()
         mock_agent.config = agent_config
 
         fired = await _check_and_fire(mock_agent)

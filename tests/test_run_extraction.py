@@ -96,6 +96,68 @@ async def test_extract_conversation_reuses_archive_path(agent_config, memory_dir
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [
+    LLMResponse(text="not json", tool_calls=None),
+    LLMResponse(text="", tool_calls=None),
+    RuntimeError("rate limited"),
+])
+async def test_failed_extraction_is_not_stamped_and_gives_up_after_cap(
+    agent_config, memory_dir, reply,
+):
+    from src.memory_loops import _MAX_EXTRACT_ATTEMPTS, _extract_conversation
+
+    agent = Agent(agent_config)
+    ctx = agent_config.context_dir
+    cs.save(ctx, "sess-x", _history())
+    mock = AsyncMock(side_effect=reply) if isinstance(reply, Exception) \
+        else AsyncMock(return_value=reply)
+
+    with patch("src.memory_extractor.call_llm", mock):
+        for _ in range(_MAX_EXTRACT_ATTEMPTS - 1):
+            await _extract_conversation(agent, "sess-x")
+            assert cs.load(ctx, "sess-x")["last_extracted_at"] is None
+        later = datetime.now(timezone.utc) + timedelta(hours=1)
+        assert cs.due_for_extraction(ctx, now=later) == ["sess-x"]
+        await _extract_conversation(agent, "sess-x")
+
+    assert cs.load(ctx, "sess-x")["last_extracted_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_permanent_skip_is_stamped(agent_config, memory_dir):
+    from src.memory_loops import _extract_conversation
+
+    agent = Agent(agent_config)
+    cs.save(agent_config.context_dir, "sess-x", _history(user_count=1))
+    with patch("src.memory_extractor.call_llm", new_callable=AsyncMock) as llm:
+        await _extract_conversation(agent, "sess-x")
+    llm.assert_not_called()
+    assert cs.load(agent_config.context_dir, "sess-x")["last_extracted_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_one_mail_and_a_reply_is_archived(agent_config, memory_dir):
+    from src.memory_loops import _extract_conversation
+
+    agent = Agent(agent_config)
+    ctx = agent_config.context_dir
+    cs.save(ctx, "mail-1", _history(user_count=1), channel="email")
+    later = datetime.now(timezone.utc) + timedelta(hours=1)
+    assert cs.due_for_extraction(ctx, now=later) == ["mail-1"]
+    with patch("src.memory_extractor.call_llm", new_callable=AsyncMock,
+               return_value=_summary_response("mail-topic")):
+        await _extract_conversation(agent, "mail-1")
+    assert cs.load(ctx, "mail-1")["archive_path"].endswith("mail-topic.md")
+
+
+def test_email_thread_without_reply_is_not_due(agent_config):
+    ctx = agent_config.context_dir
+    cs.save(ctx, "mail-2", [{"role": "user", "content": "hello"}], channel="email")
+    later = datetime.now(timezone.utc) + timedelta(hours=1)
+    assert cs.due_for_extraction(ctx, now=later) == []
+
+
+@pytest.mark.asyncio
 async def test_extract_conversation_missing_file_is_noop(agent_config, memory_dir):
     from src.memory_loops import _extract_conversation
 
@@ -452,3 +514,57 @@ async def test_slash_malformed_frame_is_dropped(agent_config, memory_dir, caplog
     assert out_q.empty()
     drops = [r for r in caplog.records if "malformed slash" in r.message]
     assert len(drops) == 3
+
+
+# --- idle session eviction -------------------------------------------------
+
+def _evict_setup(agent_config, session_id="sess-x"):
+    agent = Agent(agent_config)
+    history = _history()
+    cs.save(agent_config.context_dir, session_id, history,
+            now=datetime.now(timezone.utc) - timedelta(hours=2))
+    agent.sessions[session_id] = history
+    return agent
+
+
+def test_idle_session_is_evicted_and_reloads_from_disk(agent_config):
+    agent = _evict_setup(agent_config)
+    assert agent.evict_idle_sessions(3600) == ["sess-x"]
+    assert "sess-x" not in agent.sessions
+    assert cs.load(agent_config.context_dir, "sess-x")["history"] == _history()
+
+
+def test_recent_session_is_kept(agent_config):
+    agent = _evict_setup(agent_config)
+    cs.save(agent_config.context_dir, "sess-x", _history())
+    assert agent.evict_idle_sessions(3600) == []
+    assert "sess-x" in agent.sessions
+
+
+def test_running_session_is_not_evicted(agent_config):
+    agent = _evict_setup(agent_config)
+    agent._running_sessions.add("sess-x")
+    assert agent.evict_idle_sessions(3600) == []
+    assert "sess-x" in agent.sessions
+
+
+def test_session_without_saved_transcript_is_kept(agent_config):
+    agent = Agent(agent_config)
+    agent.sessions["unsaved"] = _history()
+    assert agent.evict_idle_sessions(0) == []
+
+
+@pytest.mark.asyncio
+async def test_scheduled_session_is_forgotten_after_the_run(agent_config):
+    from src.scheduler import _run_task
+
+    agent = Agent(agent_config)
+
+    async def fake_handle(message, session_id, system_task_prompt=None, **kw):
+        agent.sessions[session_id] = _history()
+
+    with patch.object(agent, "handle", side_effect=fake_handle), \
+         patch("src.scheduler.engine.mark_run"):
+        await _run_task(agent, agent_config, "t1", "sched:t1:1", "do it")
+
+    assert "sched:t1:1" not in agent.sessions

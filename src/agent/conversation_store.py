@@ -191,7 +191,19 @@ def set_extracted(context_dir: Path, session_id: str, archive_path: str | None, 
         return
     record["last_extracted_at"] = now.isoformat()
     record["archive_path"] = str(archive_path) if archive_path is not None else None
+    record.pop("extract_failures", None)
     _atomic_write(path, record)
+
+
+def add_extract_failure(context_dir: Path, session_id: str) -> int:
+    """Count one failed extraction and return the total since the last success."""
+    path = _path(context_dir, session_id)
+    record = _read(path)
+    if record is None:
+        return 0
+    record["extract_failures"] = record.get("extract_failures", 0) + 1
+    _atomic_write(path, record)
+    return record["extract_failures"]
 
 
 def load(context_dir: Path, session_id: str) -> dict | None:
@@ -238,7 +250,8 @@ def _turn_count(history: list[dict]) -> int:
 def due_for_extraction(context_dir: Path, *, now: datetime | None = None) -> list[str]:
     """Session ids whose transcripts are ready for memory extraction.
 
-    Gate (all must hold): more than ``_MIN_TURNS`` user/assistant turns; the
+    Gate (all must hold): more than ``_MIN_TURNS`` user/assistant turns (an email
+    thread needs only a reply); the
     conversation has been idle at least ``_EXTRACTION_IDLE_SEC``; and there is
     new content since the last extraction (``updated_at > last_extracted_at``).
     """
@@ -251,7 +264,12 @@ def due_for_extraction(context_dir: Path, *, now: datetime | None = None) -> lis
         record = _read(path)
         if record is None:
             continue
-        if _turn_count(record.get("history", [])) <= _MIN_TURNS:
+        history = record.get("history", [])
+        if record.get("channel") == "email":
+            # One inbound mail and one reply is a whole thread.
+            if not any(e.get("role") == "assistant" for e in history):
+                continue
+        elif _turn_count(history) <= _MIN_TURNS:
             continue
         updated_raw = record.get("updated_at")
         if not updated_raw:

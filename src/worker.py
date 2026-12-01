@@ -392,6 +392,7 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
                 await extract_learnings(
                     agent.config, list(history),
                     archive_path=Path(archive_path) if archive_path else None,
+                    channel=record.get("channel") if record else None,
                 )
             conversation_store.delete(agent.config.context_dir, msg.session_id)
             await out_queue.put(OutgoingMessage(
