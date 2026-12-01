@@ -9,14 +9,35 @@ from pypdf import PdfWriter
 from src.tools.web_fetch import exec_web_fetch
 
 
-def _make_response(content=b"", text=None, content_type="text/html", status_code=200):
+def _make_response(content=b"", content_type="text/html", status_code=200, location=None):
     resp = MagicMock(spec=httpx.Response)
-    resp.content = content
-    resp.text = text if text is not None else content.decode("utf-8", errors="replace")
     resp.headers = {"content-type": content_type}
+    if location:
+        resp.headers["location"] = location
+    resp.is_redirect = location is not None
+    resp.encoding = "utf-8"
     resp.status_code = status_code
     resp.raise_for_status = MagicMock()
+    resp.iter_bytes = lambda: iter([content[i:i + 65536] for i in range(0, len(content), 65536)])
     return resp
+
+
+def _fetch_patch(*responses):
+    """Patch httpx.stream to answer each request with the next response."""
+    cms = []
+    for r in responses:
+        cm = MagicMock()
+        cm.__enter__.return_value = r
+        cms.append(cm)
+    return patch("src.tools.web_fetch.httpx.stream", side_effect=cms)
+
+
+@pytest.fixture(autouse=True)
+def _public_dns():
+    """Every host resolves to a public address unless a test says otherwise."""
+    with patch("src.tools.web_fetch.socket.getaddrinfo",
+               return_value=[(2, 1, 6, "", ("93.184.216.34", 0))]) as m:
+        yield m
 
 
 def _build_pdf_bytes(pages_text):
@@ -35,13 +56,13 @@ class TestHtmlPath:
     def test_html_returns_extracted_text(self, agent_config):
         html = b"<html><body><article><h1>Title</h1><p>Hello world body content here.</p></article></body></html>"
         resp = _make_response(content=html, content_type="text/html")
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp):
+        with _fetch_patch(resp):
             result = exec_web_fetch({"url": "https://example.com/page"}, agent_config)
         assert "Hello world" in result or "Title" in result
 
     def test_html_trafilatura_returns_none(self, agent_config):
         resp = _make_response(content=b"<html></html>", content_type="text/html")
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("src.tools.web_fetch.extract", return_value=None):
             result = exec_web_fetch({"url": "https://example.com/empty"}, agent_config)
         assert "Could not extract readable content" in result
@@ -52,7 +73,7 @@ class TestPdfPath:
     def test_pdf_content_type_extracts_text(self, agent_config):
         pdf_bytes = _build_pdf_bytes(["page one"])
         resp = _make_response(content=pdf_bytes, content_type="application/pdf")
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("src.tools.web_fetch.extract") as mock_trafilatura, \
              patch("pypdf.PdfReader") as mock_reader_cls:
             mock_page = MagicMock()
@@ -70,7 +91,7 @@ class TestPdfPath:
     def test_pdf_magic_bytes_fallback(self, agent_config):
         pdf_bytes = b"%PDF-1.4\n" + b"x" * 100
         resp = _make_response(content=pdf_bytes, content_type="text/html")
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("src.tools.web_fetch.extract") as mock_trafilatura, \
              patch("pypdf.PdfReader") as mock_reader_cls:
             mock_page = MagicMock()
@@ -88,7 +109,7 @@ class TestPdfPath:
     def test_pdf_octet_stream_with_magic_bytes(self, agent_config):
         pdf_bytes = b"%PDF-1.4\n" + b"x" * 100
         resp = _make_response(content=pdf_bytes, content_type="application/octet-stream")
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("pypdf.PdfReader") as mock_reader_cls:
             mock_page = MagicMock()
             mock_page.extract_text.return_value = "octet-stream pdf"
@@ -104,7 +125,7 @@ class TestPdfPath:
     def test_encrypted_pdf(self, agent_config):
         pdf_bytes = b"%PDF-1.4\n"
         resp = _make_response(content=pdf_bytes, content_type="application/pdf")
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("pypdf.PdfReader") as mock_reader_cls:
             mock_reader = MagicMock()
             mock_reader.is_encrypted = True
@@ -118,7 +139,7 @@ class TestPdfPath:
     def test_scanned_pdf_empty_text(self, agent_config):
         pdf_bytes = b"%PDF-1.4\n"
         resp = _make_response(content=pdf_bytes, content_type="application/pdf")
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("pypdf.PdfReader") as mock_reader_cls:
             mock_page = MagicMock()
             mock_page.extract_text.return_value = "   "
@@ -136,7 +157,7 @@ class TestPdfPath:
         pdf_bytes = b"%PDF-1.4\nbroken garbage"
         resp = _make_response(content=pdf_bytes, content_type="application/pdf")
         from pypdf.errors import PdfReadError
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("pypdf.PdfReader", side_effect=PdfReadError("bad pdf")):
             result = exec_web_fetch({"url": "https://example.com/bad.pdf"}, agent_config)
 
@@ -148,7 +169,7 @@ class TestPdfPath:
         pdf_bytes = b"%PDF-1.4\n"
         resp = _make_response(content=pdf_bytes, content_type="application/pdf")
         big_text = "A" * (web_fetch._MAX_CONTENT_CHARS + 10_000)
-        with patch("src.tools.web_fetch.httpx.get", return_value=resp), \
+        with _fetch_patch(resp), \
              patch("pypdf.PdfReader") as mock_reader_cls:
             mock_page = MagicMock()
             mock_page.extract_text.return_value = big_text
@@ -169,11 +190,64 @@ class TestErrors:
         assert "url" in result.lower()
 
     def test_http_error(self, agent_config):
-        with patch("src.tools.web_fetch.httpx.get",
+        with patch("src.tools.web_fetch.httpx.stream",
                    side_effect=httpx.HTTPError("boom")):
             result = exec_web_fetch({"url": "https://example.com/bad"}, agent_config)
         assert "Error fetching" in result
         assert "https://example.com/bad" in result
+
+
+class TestInternalAddresses:
+    @pytest.mark.parametrize("addr", ["127.0.0.1", "10.0.0.5", "169.254.169.254", "::1", "::ffff:127.0.0.1"])
+    def test_non_public_address_is_refused(self, agent_config, _public_dns, addr):
+        _public_dns.return_value = [(2, 1, 6, "", (addr, 0))]
+        with patch("src.tools.web_fetch.httpx.stream") as stream:
+            result = exec_web_fetch({"url": "http://internal.example/x"}, agent_config)
+        assert "non-public address" in result
+        stream.assert_not_called()
+
+    def test_redirect_to_private_address_is_refused(self, agent_config, _public_dns):
+        _public_dns.side_effect = [
+            [(2, 1, 6, "", ("93.184.216.34", 0))],
+            [(2, 1, 6, "", ("127.0.0.1", 0))],
+        ]
+        hop = _make_response(status_code=302, location="http://localhost:8765/")
+        with _fetch_patch(hop) as stream:
+            result = exec_web_fetch({"url": "https://example.com/go"}, agent_config)
+        assert "non-public address" in result
+        assert stream.call_count == 1
+
+    def test_public_redirect_is_followed(self, agent_config):
+        hop = _make_response(status_code=302, location="/final")
+        page = _make_response(content=b"<html><body><article><p>Landed here, with enough text.</p></article></body></html>")
+        with _fetch_patch(hop, page) as stream:
+            result = exec_web_fetch({"url": "https://example.com/go"}, agent_config)
+        assert "Landed" in result
+        assert stream.call_args.args[1] == "https://example.com/final"
+
+    def test_redirect_loop_stops(self, agent_config):
+        hops = [_make_response(status_code=302, location="/again") for _ in range(10)]
+        with _fetch_patch(*hops):
+            result = exec_web_fetch({"url": "https://example.com/go"}, agent_config)
+        assert "too many redirects" in result
+
+
+class TestEncoding:
+    def test_non_text_charset_does_not_raise(self, agent_config):
+        page = _make_response(content=b"<html><body><article><p>Readable body text here.</p></article></body></html>")
+        page.encoding = "zlib_codec"
+        with _fetch_patch(page):
+            result = exec_web_fetch({"url": "https://example.com/z"}, agent_config)
+        assert "Readable" in result
+
+
+class TestSizeCap:
+    def test_body_over_cap_is_refused(self, agent_config):
+        from src.tools import web_fetch
+        big = _make_response(content=b"a" * (web_fetch._MAX_BYTES + 1))
+        with _fetch_patch(big):
+            result = exec_web_fetch({"url": "https://example.com/big"}, agent_config)
+        assert "larger than" in result
 
 
 class TestUrlValidation:
