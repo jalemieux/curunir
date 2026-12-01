@@ -35,6 +35,7 @@ _TOOL_KEY_ARGS: dict[str, list[str]] = {
     "grep": ["pattern"],
     "load_skill": ["name"],
     "delegate": ["task"],
+    "web_research": ["question"],
     "attach": ["path"],
 }
 

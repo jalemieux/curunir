@@ -12,7 +12,7 @@ The tools subsystem gives the agent the ability to interact with the filesystem,
 | `bash_tool.py` | `bash` — shell command execution |
 | `web_fetch.py` | `web_fetch` — URL content extraction |
 | `skill_tool.py` | `load_skill` — loads a skill's SKILL.md |
-| `delegate.py` | `delegate` — spawns a sub-agent |
+| `delegate.py` | `delegate` (optional `context` briefing) and `web_research` (read-only sub-agent that fetches URLs and returns a short answer) |
 | `schedule_tool.py` | `schedule` — CRUD for cron tasks |
 | `attach.py` | `attach` — attaches a file to the response |
 | `to_audio.py` | `to_audio` — rewrites text for speech and attaches an MP3 (opt-in) |
@@ -32,7 +32,7 @@ _register(schema, opt_in=True)    # opt-in tool — only available when a skill 
 
 ### Default Tools
 
-`glob`, `grep`, `read`, `edit`, `write`, `bash`, `load_skill`, `web_fetch`, `delegate`, `schedule`, `attach`
+`glob`, `grep`, `read`, `edit`, `write`, `bash`, `load_skill`, `web_fetch`, `web_research`, `delegate`, `schedule`, `attach`
 
 ### Opt-in Tools
 

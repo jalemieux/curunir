@@ -17,12 +17,39 @@ _SUB_AGENT_TOOLS = ["glob", "grep", "read", "edit", "write", "bash", "load_skill
 # Sub-agent timeout in seconds
 _TIMEOUT = 1200
 
+# web_research sub-agents only read: no write/edit, no recursion
+_RESEARCH_TOOLS = ["glob", "grep", "read", "bash", "web_fetch"]
+
 
 async def exec_delegate(args: dict, config: AgentConfig, on_tool_call=None) -> str:
     """Spawn a sub-agent with a clean context window and return its response."""
     task = args.get("task", "")
     if not task:
         return "Error: 'task' is required"
+    context = args.get("context", "")
+    if context:
+        task = f"Context from the calling agent:\n{context}\n\nTask:\n{task}"
+    return await _run_sub_agent(task, args, config, _SUB_AGENT_TOOLS, on_tool_call)
+
+
+async def exec_web_research(args: dict, config: AgentConfig, on_tool_call=None) -> str:
+    """Fetch URLs in a sub-agent and return a concise answer, not the raw pages."""
+    question = args.get("question", "")
+    urls = args.get("urls", [])
+    if isinstance(urls, str):
+        urls = [urls]
+    if not question or not urls:
+        return "Error: 'question' and 'urls' are required"
+    task = (
+        f"Fetch each of these URLs with web_fetch:\n{chr(10).join(urls)}\n\n"
+        f"Then answer this question: {question}\n\n"
+        "Reply with a short answer (under 300 words), then a list of key facts, "
+        "then the source URLs used. Do not paste raw page content."
+    )
+    return await _run_sub_agent(task, args, config, _RESEARCH_TOOLS, on_tool_call)
+
+
+async def _run_sub_agent(task: str, args: dict, config: AgentConfig, tools: list[str], on_tool_call) -> str:
 
     image_paths = args.get("image_paths", [])
     # Guard against LLM sending a string instead of a list
@@ -36,7 +63,7 @@ async def exec_delegate(args: dict, config: AgentConfig, on_tool_call=None) -> s
     else:
         content = task
 
-    sub_agent = Agent(config, tools=_SUB_AGENT_TOOLS)
+    sub_agent = Agent(config, tools=tools)
     session_id = str(uuid4())
 
     logger.info("Spawning sub-agent %s: %.80s", session_id[:8], task)

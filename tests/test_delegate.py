@@ -18,6 +18,37 @@ class TestDelegate:
             )
         assert "Summary" in result
 
+    async def test_context_is_prepended_to_task(self, agent_config):
+        from src.tools.delegate import exec_delegate
+
+        mock_response = LLMResponse(text="ok", tool_calls=None)
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=mock_response) as mock_llm:
+            await exec_delegate({"task": "Extract tiers", "context": "Comparing auth pricing"}, agent_config)
+
+        user_msg = " ".join(str(m["content"]) for m in mock_llm.call_args[0][1])
+        assert "Comparing auth pricing" in user_msg
+        assert "Extract tiers" in user_msg
+
+    async def test_web_research_is_read_only_and_cannot_delegate(self, agent_config):
+        from src.tools.delegate import exec_web_research
+
+        mock_response = LLMResponse(text="answer", tool_calls=None)
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=mock_response) as mock_llm:
+            result = await exec_web_research(
+                {"question": "Rate limits?", "urls": ["https://example.com/p"]}, agent_config
+            )
+
+        assert result == "answer"
+        tool_names = {s["function"]["name"] for s in mock_llm.call_args[0][2]}
+        assert "web_fetch" in tool_names
+        assert not tool_names & {"delegate", "write", "edit"}
+        assert "https://example.com/p" in " ".join(str(m["content"]) for m in mock_llm.call_args[0][1])
+
+    async def test_web_research_requires_question_and_urls(self, agent_config):
+        from src.tools.delegate import exec_web_research
+
+        assert "required" in await exec_web_research({"question": "q"}, agent_config)
+
     async def test_sub_agent_cannot_delegate(self, agent_config):
         """Sub-agents must not have the delegate tool available."""
         from src.tools.delegate import exec_delegate

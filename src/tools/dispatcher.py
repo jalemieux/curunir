@@ -32,6 +32,9 @@ def _get_native_async_executor(name: str):
     if name == "delegate":
         from src.tools.delegate import exec_delegate
         return exec_delegate
+    if name == "web_research":
+        from src.tools.delegate import exec_web_research
+        return exec_web_research
     if name == "to_audio":
         from src.tools.to_audio import exec_to_audio
         return exec_to_audio

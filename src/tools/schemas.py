@@ -258,8 +258,44 @@ _SCHEMAS = [
                             "items": {"type": "string"},
                             "description": "Optional list of image file paths to include for visual analysis.",
                         },
+                        "context": {
+                            "type": "string",
+                            "description": (
+                                "Optional short briefing for the sub-agent: only what it needs "
+                                "from this conversation (goal, constraints, focus). It cannot "
+                                "see your history."
+                            ),
+                        },
                     },
                     "required": ["task"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "web_research",
+                "description": (
+                    "Answer a question from one or more web pages without loading them "
+                    "into your context. A sub-agent fetches the URLs and returns a short "
+                    "answer with key facts and sources. Use this for large pages or several "
+                    "URLs when you need an answer. Use web_fetch instead when you need the "
+                    "raw content (a JSON endpoint, a short page, text to quote exactly)."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "question": {
+                            "type": "string",
+                            "description": "What you want to know.",
+                        },
+                        "urls": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "URLs to fetch and read.",
+                        },
+                    },
+                    "required": ["question", "urls"],
                 },
             },
         },

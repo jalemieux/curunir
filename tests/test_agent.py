@@ -814,7 +814,7 @@ class TestToolAllowlist:
         with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=mock_response) as mock_llm:
             await agent.handle("hello", "s1")
         schemas = mock_llm.call_args[0][2]
-        assert len(schemas) == 11  # all default tools including attach
+        assert len(schemas) == 12  # all default tools including attach
 
 
 class TestHistoryTruncation:
