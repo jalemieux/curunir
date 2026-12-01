@@ -65,6 +65,9 @@ async def _run_task(agent, config, task_id: str, session_id: str, prompt: str) -
     except Exception as e:
         engine.mark_run(_db(config), task_id, 0, "error", error=str(e)[:500])
         logger.error("Scheduled task failed: %s — %s", task_id, e)
+    finally:
+        # A scheduled session is never resumed; its transcript is on disk.
+        agent.forget_session(session_id)
 
 
 async def _check_and_fire(agent) -> list[str]:
