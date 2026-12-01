@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
+from src.sqlite_util import add_missing_columns
 
 log = logging.getLogger(__name__)
 
@@ -64,14 +65,6 @@ _ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    existing = {row[1] for row in conn.execute("PRAGMA table_info(usage)")}
-    for column, decl in _ADDED_COLUMNS:
-        if column not in existing:
-            conn.execute(f"ALTER TABLE usage ADD COLUMN {column} {decl}")
-            log.info("usage db: added column %s", column)
-
-
 class UsageStore:
     def __init__(self, db_path: Path):
         self.db_path = Path(db_path)
@@ -83,7 +76,7 @@ class UsageStore:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(_SCHEMA)
-        _migrate(self._conn)
+        add_missing_columns(self._conn, "usage", _ADDED_COLUMNS)
 
     def record(self, row: UsageRecord) -> None:
         ts = row.ts
