@@ -5,10 +5,15 @@ Never overwrites existing files — once curunir has run, the user's data is saf
 
 Only user-edited content lives in context/ (identity, memory, schedules,
 conversations). Framework-level prompt content lives in personas/<name>/prompts/
-and is read directly from there at boot — see src/agent/system_prompt.py.
+and is read directly from there at boot — see src/agent/system_prompt.py. The
+memory rules do too (src/agent/memory_instructions.md); the seeded
+memory/README.md keeps only the owner's two lists, and an old README that still
+holds the rules is trimmed once by migrate_memory_readme.
 """
 
 import logging
+import os
+import re
 import shutil
 from pathlib import Path
 
@@ -49,6 +54,58 @@ def bootstrap_context(context_dir: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
         logger.info("Bootstrapped %s", dest)
+
+    migrate_memory_readme(context_dir / "memory" / "README.md")
+
+
+_OLD_RULE_SECTIONS = ("Workflow", "Best Practice", "Routing for the extractor")
+_POINTER = (
+    "The rules for using this memory (where to look, searching, registering new files,\n"
+    "routing) ship with the framework and are in your prompt. This file holds only\n"
+    "your own two lists, which you edit: where to look first, and the taxonomy.\n"
+)
+
+
+def migrate_memory_readme(readme: Path) -> None:
+    """Trim an old seeded memory README once, keeping the owner's two lists.
+
+    The framework rules moved to src/agent/memory_instructions.md. An old
+    README still holding them has the ``## Workflow`` heading; it loses the
+    rule sections and the rule paragraphs in "Where to look first", and keeps
+    the intro, the list entries, ``## Taxonomy`` and any section it does not
+    recognise. The original is kept as ``README.md.legacy``. If that exists, or
+    either file is a symlink, nothing is touched.
+    """
+    legacy = readme.with_name(readme.name + ".legacy")
+    if readme.is_symlink() or not readme.is_file():
+        return
+    text = readme.read_text()
+    if not re.search(r"^## Workflow$", text, re.M):
+        return
+    if legacy.exists() or legacy.is_symlink():
+        logger.warning("%s exists; leaving the old %s as it is", legacy, readme)
+        return
+
+    parts = re.split(r"(?m)^(?=## )", text)
+    out = [parts[0].rstrip() + "\n\n" + _POINTER]
+    for part in parts[1:]:
+        heading = part.splitlines()[0][3:].strip()
+        if heading in _OLD_RULE_SECTIONS:
+            continue
+        if heading == "Where to look first":
+            body = [
+                line for line in part.splitlines()[1:]
+                if re.match(r"\s*(\d+\.|[-*])\s|\s+\S", line)
+            ]
+            part = "## Where to look first\n\n" + "\n".join(body) + "\n"
+        out.append(part.rstrip() + "\n")
+    new = "\n".join(out)
+
+    legacy.write_text(text)
+    tmp = readme.with_name(readme.name + ".tmp")
+    tmp.write_text(new)
+    os.replace(tmp, readme)
+    logger.info("Trimmed %s; the original is %s", readme, legacy)
 
 
 def bootstrap_shared(shared_dir: Path, agent_context_dirs: list[Path]) -> None:

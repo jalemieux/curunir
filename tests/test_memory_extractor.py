@@ -447,3 +447,22 @@ async def test_extract_skips_indexes_when_no_summary(agent_config):
 
     assert result is None
     assert not (mem_dir / "summaries").exists()
+
+
+
+@pytest.mark.asyncio
+async def test_extraction_prompt_carries_repo_rules_with_an_old_readme(agent_config):
+    """The routing rules come from the repo file, not the seeded README."""
+    mem_dir = agent_config.context_dir / "memory"
+    mem_dir.mkdir(parents=True)
+    (mem_dir / "README.md").write_text("# Memory\n")
+
+    llm_response = LLMResponse(
+        text=json.dumps({"facts": [], "summary": {"topic_slug": "t", "content": "c"}}),
+        tool_calls=None,
+    )
+    with patch("src.memory_extractor.call_llm", new_callable=AsyncMock, return_value=llm_response) as mock_llm:
+        await extract_learnings(agent_config, _history(user_count=2))
+
+    prompt = mock_llm.call_args[0][1][0]["content"]
+    assert "Routing for the extractor" in prompt
