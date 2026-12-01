@@ -259,6 +259,16 @@ class TestConnectionPinning:
         assert stream.call_args.kwargs["headers"]["Host"] == "example.com:8443"
         assert stream.call_args.kwargs["extensions"] == {"sni_hostname": "example.com"}
 
+    def test_idn_host_builds_a_real_request(self, agent_config):
+        page = _make_response(content=b"<html><body><article><p>Idn page, with enough text.</p></article></body></html>")
+        with _fetch_patch(page) as stream:
+            exec_web_fetch({"url": "https://m\u00fcnchen.de:8443/p"}, agent_config)
+        kwargs = stream.call_args.kwargs
+        request = httpx.Request("GET", stream.call_args.args[1], headers=kwargs["headers"],
+                                extensions=kwargs["extensions"])
+        assert request.headers["host"] == "xn--mnchen-3ya.de:8443"
+        assert request.extensions["sni_hostname"] == "xn--mnchen-3ya.de"
+
     def test_ipv6_address_is_bracketed(self, agent_config, _public_dns):
         _public_dns.return_value = [(10, 1, 6, "", ("2606:2800:220:1::1", 0, 0, 0))]
         page = _make_response(content=b"<html><body><article><p>Pinned page, with enough text.</p></article></body></html>")

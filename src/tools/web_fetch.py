@@ -106,14 +106,18 @@ def _fetch(url: str) -> tuple[str, bytes, str] | str:
             if error:
                 return error
             parts = urlsplit(url)
+            name = parts.hostname.encode("idna").decode()  # httpx headers are ASCII
+            host_header = f"[{name}]" if ":" in name else name
+            if parts.port is not None:
+                host_header += f":{parts.port}"
             # Connect to the address that was checked; keep the name for Host and TLS.
             with client.stream(
                 "GET", _pin(url, addr),
                 headers={
                     "User-Agent": "Mozilla/5.0 (compatible; research-agent/1.0)",
-                    "Host": parts.netloc.rsplit("@", 1)[-1],
+                    "Host": host_header,
                 },
-                extensions={"sni_hostname": parts.hostname},
+                extensions={"sni_hostname": name},
             ) as resp:
                 if resp.is_redirect:
                     location = resp.headers.get("location")
