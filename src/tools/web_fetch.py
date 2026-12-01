@@ -1,7 +1,10 @@
 # src/tools/web_fetch.py
+import codecs
 import io
+import ipaddress
 import logging
-from urllib.parse import urlsplit
+import socket
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 import pypdf
@@ -20,6 +23,8 @@ logging.getLogger("trafilatura").setLevel(logging.ERROR)
 _MAX_CONTENT_CHARS = 20_000  # ~5k tokens
 _TIMEOUT = 30
 _PDF_MAGIC = b"%PDF-"
+_MAX_BYTES = 5 * 1024 * 1024
+_MAX_REDIRECTS = 5
 _MAX_DNS_LABEL = 63  # bytes; the IDNA codec raises "label too long" past this
 
 
@@ -55,29 +60,72 @@ def _validate_url(url: str) -> str | None:
     return None
 
 
+def _check_public(url: str) -> str | None:
+    """Return an error string unless every address the host resolves to is public.
+
+    Refuses loopback, private, link-local and reserved addresses (the local
+    console, a peer container, cloud metadata). The name is resolved again by
+    httpx when it connects, so a DNS answer that changes in between is not caught.
+    """
+    host = urlsplit(url).hostname
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except (socket.gaierror, UnicodeError) as e:
+        return f"Error fetching {url}: cannot resolve {host} ({e})"
+    for info in infos:
+        addr = info[4][0].split("%")[0]
+        if not ipaddress.ip_address(addr).is_global:
+            return f"Error: {url} points to a non-public address; refusing to fetch it."
+    return None
+
+
+def _fetch(url: str) -> tuple[str, bytes] | str:
+    """GET ``url``, checking every redirect hop, and return (content-type, body).
+
+    Returns an error string instead when a hop is refused or the body passes
+    ``_MAX_BYTES``.
+    """
+    for _ in range(_MAX_REDIRECTS + 1):
+        error = _validate_url(url) or _check_public(url)
+        if error:
+            return error
+        with httpx.stream("GET", url, timeout=_TIMEOUT, follow_redirects=False, headers={
+            "User-Agent": "Mozilla/5.0 (compatible; research-agent/1.0)",
+        }) as resp:
+            if resp.is_redirect:
+                location = resp.headers.get("location")
+                if not location:
+                    return f"Error fetching {url}: redirect without a Location header"
+                url = urljoin(url, location)
+                continue
+            resp.raise_for_status()
+            body = bytearray()
+            for chunk in resp.iter_bytes():
+                body += chunk
+                if len(body) > _MAX_BYTES:
+                    return f"Error: {url} is larger than {_MAX_BYTES // 1024 // 1024} MB; refusing to read it."
+            return resp.headers.get("content-type", "").lower(), bytes(body)
+    return f"Error fetching {url}: too many redirects"
+
+
 def exec_web_fetch(args: dict, config: AgentConfig) -> str:
     """Fetch a URL and return extracted text content (HTML or PDF)."""
     url = args.get("url", "")
     if not url:
         return "Error: 'url' is required"
 
-    validation_error = _validate_url(url)
-    if validation_error:
-        return validation_error
-
     try:
-        resp = httpx.get(url, timeout=_TIMEOUT, follow_redirects=True, headers={
-            "User-Agent": "Mozilla/5.0 (compatible; research-agent/1.0)",
-        })
-        resp.raise_for_status()
+        fetched = _fetch(url)
     except (httpx.HTTPError, httpx.InvalidURL, UnicodeError, ValueError) as e:
         return f"Error fetching {url}: {e}"
+    if isinstance(fetched, str):
+        return fetched
+    content_type, content = fetched
 
-    content_type = resp.headers.get("content-type", "").lower()
-    if "pdf" in content_type or resp.content[:5] == _PDF_MAGIC:
-        return _extract_pdf_text(resp.content, url)
+    if "pdf" in content_type or content[:5] == _PDF_MAGIC:
+        return _extract_pdf_text(content, url)
 
-    text = extract(resp.text, include_links=True, include_tables=True)
+    text = extract(content.decode(_charset(content_type), errors="replace"), include_links=True, include_tables=True)
     if not text:
         return f"Could not extract readable content from {url}"
 
@@ -85,6 +133,17 @@ def exec_web_fetch(args: dict, config: AgentConfig) -> str:
         text = text[:_MAX_CONTENT_CHARS] + f"\n\n... truncated ({len(text)} chars total)"
 
     return text
+
+
+def _charset(content_type: str) -> str:
+    for part in content_type.split(";")[1:]:
+        key, _, value = part.strip().partition("=")
+        if key == "charset" and value:
+            try:
+                return codecs.lookup(value.strip("\"'")).name
+            except LookupError:
+                break
+    return "utf-8"
 
 
 def _extract_pdf_text(content: bytes, url: str) -> str:
