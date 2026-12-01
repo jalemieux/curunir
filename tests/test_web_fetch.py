@@ -232,6 +232,15 @@ class TestInternalAddresses:
         assert "too many redirects" in result
 
 
+class TestEncoding:
+    def test_non_text_charset_does_not_raise(self, agent_config):
+        page = _make_response(content=b"<html><body><article><p>Readable body text here.</p></article></body></html>")
+        page.encoding = "zlib_codec"
+        with _fetch_patch(page):
+            result = exec_web_fetch({"url": "https://example.com/z"}, agent_config)
+        assert "Readable" in result
+
+
 class TestSizeCap:
     def test_body_over_cap_is_refused(self, agent_config):
         from src.tools import web_fetch

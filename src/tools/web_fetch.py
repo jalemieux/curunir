@@ -124,7 +124,11 @@ def exec_web_fetch(args: dict, config: AgentConfig) -> str:
     if "pdf" in content_type or content[:5] == _PDF_MAGIC:
         return _extract_pdf_text(content, url)
 
-    text = extract(content.decode(encoding, errors="replace"), include_links=True, include_tables=True)
+    try:
+        html = content.decode(encoding, errors="replace")
+    except LookupError:  # a header can name a codec that is not a text encoding
+        html = content.decode("utf-8", errors="replace")
+    text = extract(html, include_links=True, include_tables=True)
     if not text:
         return f"Could not extract readable content from {url}"
 
