@@ -61,22 +61,34 @@ The `file` field is relative to the memory directory. Subdirectories are allowed
 """
 
 
+class ExtractionFailed(Exception):
+    """The LLM call or its reply failed; the conversation should be retried."""
+
+
 async def extract_learnings(
     config: AgentConfig,
     history: list[dict],
     *,
     archive_path: Path | None = None,
+    channel: str | None = None,
+    strict: bool = False,
 ) -> Path | None:
     """Extract durable learnings from a conversation history and write to memory.
 
     When `archive_path` is provided, the conversation summary overwrites that
     file instead of allocating a new path from the LLM-chosen slug. Returns the
     path of the summary file written, or None if no summary was produced.
+
+    A skip (too short) returns None. A failure (LLM error, empty or invalid
+    reply) is logged and returns None, or with ``strict=True`` is raised so the
+    caller can retry. An email thread needs one user message, other channels two.
     """
     try:
-        return await _extract(config, history, archive_path=archive_path)
+        return await _extract(config, history, archive_path=archive_path, channel=channel)
     except Exception:
         log.exception("memory extraction failed")
+        if strict:
+            raise
         return None
 
 
@@ -85,10 +97,13 @@ async def _extract(
     history: list[dict],
     *,
     archive_path: Path | None,
+    channel: str | None = None,
 ) -> Path | None:
     user_count = sum(1 for m in history if m.get("role") == "user")
-    if user_count < 2:
-        log.debug("skipping extraction: fewer than 2 user messages")
+    needed = 1 if channel == "email" else 2
+    if user_count < needed:
+        log.info("skipping extraction: %d user messages, %d needed on channel %s",
+                 user_count, needed, channel)
         return None
 
     memory_dir = config.context_dir / "memory"
@@ -121,12 +136,11 @@ async def _extract(
     response = await call_llm(config.model, messages, tools=[], api_base=config.api_base, openrouter_provider=config.openrouter_provider)
 
     if not response.text:
-        log.warning("extraction returned empty response")
-        return None
+        raise ExtractionFailed("extraction returned empty response")
 
     data = _parse_json(response.text)
     if data is None:
-        return None
+        raise ExtractionFailed("extraction reply is not valid JSON")
 
     # Write facts and track which entities they touched
     touched_files: list[str] = []
