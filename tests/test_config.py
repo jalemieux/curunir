@@ -130,3 +130,39 @@ def test_for_agent_overrides_win(tmp_path):
     assert c.portfolio_db == tmp_path / "elsewhere.db"
     # untouched derivations still hold
     assert c.crm_db == tmp_path / "memory" / "crm.db"
+
+
+def test_email_config_from_env_defaults(tmp_path):
+    from src.config import EmailChannelConfig
+
+    cfg = EmailChannelConfig.from_env({}, tmp_path)
+    assert cfg == EmailChannelConfig(state_file=tmp_path / "email_state.json")
+
+
+def test_email_config_from_env_reads_every_setting(tmp_path):
+    from src.config import EmailChannelConfig
+
+    cfg = EmailChannelConfig.from_env({
+        "EMAIL_ENABLED": "TRUE", "FASTMAIL_IMAP_HOST": "i", "FASTMAIL_SMTP_HOST": "s",
+        "FASTMAIL_USER": "u", "FASTMAIL_PASSWORD": "p",
+        "EMAIL_POLL_INTERVAL": "5", "EMAIL_ALLOWED_SENDERS": " a@x.com, ,b@x.com ",
+        "EMAIL_RESTRICT_OUTBOUND": "false", "EMAIL_ATTACHMENT_DIR": "/a",
+        "EMAIL_STATE_FILE": "/st.json", "EMAIL_SPAM_SCORE_THRESHOLD": "2.5",
+        "EMAIL_SEND_MAX_RETRIES": "7", "EMAIL_SEND_RETRY_BACKOFF": "1.5",
+        "EMAIL_FAILURE_ALERT_THRESHOLD": "9",
+    }, tmp_path)
+    assert cfg.enabled and cfg.imap_host == "i" and cfg.smtp_host == "s"
+    assert cfg.inbox == "u"  # falls back to the user
+    assert cfg.allowed_senders == ["a@x.com", "b@x.com"]
+    assert cfg.restrict_outbound is False and cfg.attachment_dir == "/a"
+    assert str(cfg.state_file) == "/st.json" and cfg.spam_score_threshold == 2.5
+    assert (cfg.poll_interval_sec, cfg.send_max_retries, cfg.send_retry_backoff_sec,
+            cfg.failure_alert_threshold) == (5, 7, 1.5, 9)
+
+
+def test_local_web_config_from_env():
+    from src.config import LocalWebConfig
+
+    assert LocalWebConfig.from_env({}) == LocalWebConfig()
+    cfg = LocalWebConfig.from_env({"LOCAL_UI_ENABLED": "true", "LOCAL_UI_HOST": "0.0.0.0", "LOCAL_UI_PORT": "9"})
+    assert (cfg.enabled, cfg.host, cfg.port) == (True, "0.0.0.0", 9)

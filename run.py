@@ -273,23 +273,7 @@ async def main():
     channels["cli"] = ws
 
     # Email channel (conditional)
-    email_config = EmailChannelConfig(
-        enabled=os.environ.get("EMAIL_ENABLED", "false").lower() == "true",
-        imap_host=os.environ.get("FASTMAIL_IMAP_HOST", "imap.fastmail.com"),
-        smtp_host=os.environ.get("FASTMAIL_SMTP_HOST", "smtp.fastmail.com"),
-        user=os.environ.get("FASTMAIL_USER", ""),
-        password=os.environ.get("FASTMAIL_PASSWORD", ""),
-        inbox=os.environ.get("FASTMAIL_INBOX", "") or os.environ.get("FASTMAIL_USER", ""),
-        poll_interval_sec=int(os.environ.get("EMAIL_POLL_INTERVAL", "60")),
-        allowed_senders=[s.strip() for s in os.environ.get("EMAIL_ALLOWED_SENDERS", "").split(",") if s.strip()],
-        restrict_outbound=os.environ.get("EMAIL_RESTRICT_OUTBOUND", "true").lower() == "true",
-        attachment_dir=os.environ.get("EMAIL_ATTACHMENT_DIR", "/tmp/attachments"),
-        state_file=Path(os.environ.get("EMAIL_STATE_FILE") or shared_dir / "email_state.json"),
-        spam_score_threshold=float(os.environ.get("EMAIL_SPAM_SCORE_THRESHOLD", "5.0")),
-        send_max_retries=int(os.environ.get("EMAIL_SEND_MAX_RETRIES", "5")),
-        send_retry_backoff_sec=float(os.environ.get("EMAIL_SEND_RETRY_BACKOFF", "30")),
-        failure_alert_threshold=int(os.environ.get("EMAIL_FAILURE_ALERT_THRESHOLD", "5")),
-    )
+    email_config = EmailChannelConfig.from_env(os.environ, shared_dir)
     if email_config.enabled:
         if not email_config.user or not email_config.password:
             logger.error("EMAIL_ENABLED=true but FASTMAIL_USER or FASTMAIL_PASSWORD is unset; skipping email channel")
@@ -321,11 +305,7 @@ async def main():
 
     # Local web console (conditional). Loopback-bound, operator-only; reuses
     # the same .ws-token pairing token and Origin allowlist as the WS channel.
-    local_web_config = LocalWebConfig(
-        enabled=os.environ.get("LOCAL_UI_ENABLED", "false").lower() == "true",
-        host=os.environ.get("LOCAL_UI_HOST", "127.0.0.1"),
-        port=int(os.environ.get("LOCAL_UI_PORT", "8766")),
-    )
+    local_web_config = LocalWebConfig.from_env(os.environ)
     if local_web_config.enabled:
         local_web_channel = LocalWebChannel(
             in_queue=in_queue,

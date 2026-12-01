@@ -136,6 +136,14 @@ class LocalWebConfig:
     host: str = "127.0.0.1"
     port: int = 8766
 
+    @classmethod
+    def from_env(cls, environ) -> "LocalWebConfig":
+        return cls(
+            enabled=environ.get("LOCAL_UI_ENABLED", "false").lower() == "true",
+            host=environ.get("LOCAL_UI_HOST", "127.0.0.1"),
+            port=int(environ.get("LOCAL_UI_PORT", "8766")),
+        )
+
 
 @dataclass
 class EmailChannelConfig:
@@ -161,3 +169,24 @@ class EmailChannelConfig:
     send_retry_backoff_sec: float = 30.0
     # Consecutive send/poll failures before an ERROR-level escalation fires.
     failure_alert_threshold: int = 5
+
+    @classmethod
+    def from_env(cls, environ, shared_dir: Path) -> "EmailChannelConfig":
+        """Read the email settings. ``shared_dir`` holds the default state file."""
+        return cls(
+            enabled=environ.get("EMAIL_ENABLED", "false").lower() == "true",
+            imap_host=environ.get("FASTMAIL_IMAP_HOST", "imap.fastmail.com"),
+            smtp_host=environ.get("FASTMAIL_SMTP_HOST", "smtp.fastmail.com"),
+            user=environ.get("FASTMAIL_USER", ""),
+            password=environ.get("FASTMAIL_PASSWORD", ""),
+            inbox=environ.get("FASTMAIL_INBOX", "") or environ.get("FASTMAIL_USER", ""),
+            poll_interval_sec=int(environ.get("EMAIL_POLL_INTERVAL", "60")),
+            allowed_senders=[s.strip() for s in environ.get("EMAIL_ALLOWED_SENDERS", "").split(",") if s.strip()],
+            restrict_outbound=environ.get("EMAIL_RESTRICT_OUTBOUND", "true").lower() == "true",
+            attachment_dir=environ.get("EMAIL_ATTACHMENT_DIR", "/tmp/attachments"),
+            state_file=Path(environ.get("EMAIL_STATE_FILE") or shared_dir / "email_state.json"),
+            spam_score_threshold=float(environ.get("EMAIL_SPAM_SCORE_THRESHOLD", "5.0")),
+            send_max_retries=int(environ.get("EMAIL_SEND_MAX_RETRIES", "5")),
+            send_retry_backoff_sec=float(environ.get("EMAIL_SEND_RETRY_BACKOFF", "30")),
+            failure_alert_threshold=int(environ.get("EMAIL_FAILURE_ALERT_THRESHOLD", "5")),
+        )
