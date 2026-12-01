@@ -5,7 +5,7 @@ import asyncio
 import json
 from unittest.mock import patch
 
-from run import TextSegments, agent_worker
+from src.worker import TextSegments, agent_worker
 from src.agent.agent import Agent
 from src.channels.base import IncomingMessage, OutgoingMessage
 from src.channels.local_web import LocalWebChannel

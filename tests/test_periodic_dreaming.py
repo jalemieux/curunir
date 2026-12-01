@@ -12,7 +12,7 @@ async def test_periodic_dreaming_fires_skill_through_agent_handle(
 ):
     """One tick → agent.handle is called with the dreaming skill content as
     system_task_prompt and a session_id under the system:dreaming: namespace."""
-    from run import periodic_dreaming
+    from src.memory_loops import periodic_dreaming
 
     skill_dir = tmp_skills / "dreaming"
     skill_dir.mkdir()

@@ -322,8 +322,8 @@ async def test_a_fresh_handoff_cannot_be_passed_straight_on(tmp_path):
 
 async def _run_one_turn(worker_agent, in_q, out_q):
     """Run agent_worker until it emits a final reply; return that reply."""
-    import run as run_module
-    task = asyncio.create_task(run_module.agent_worker(worker_agent, in_q, out_q))
+    import src.worker as worker_module
+    task = asyncio.create_task(worker_module.agent_worker(worker_agent, in_q, out_q))
     try:
         while True:
             out: OutgoingMessage = await asyncio.wait_for(out_q.get(), timeout=5.0)

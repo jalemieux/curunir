@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from run import agent_worker
+from src.worker import agent_worker
 from src.agent.agent import Agent
 from src.channels.base import IncomingMessage, OutgoingMessage
 from src.llm import LLMResponse
@@ -297,7 +297,7 @@ async def _voice_turn(agent_config, chunks, tts, *, voice=True):
     in_q, out_q = asyncio.Queue(), asyncio.Queue()
     await in_q.put(IncomingMessage(content="hi", channel="local_web", session_id="s1", reply_address={}, voice=voice))
     frames: list[OutgoingMessage] = []
-    with patch("src.agent.agent.call_llm", new=fake_llm), patch("run.get_voice_providers", return_value=providers):
+    with patch("src.agent.agent.call_llm", new=fake_llm), patch("src.worker.get_voice_providers", return_value=providers):
         agent = Agent(agent_config)
         task = asyncio.create_task(agent_worker(agent, in_q, out_q))
         try:
@@ -346,7 +346,7 @@ async def test_worker_stamps_first_text_delta_and_reports_voice_stats(agent_conf
     await in_q.put(IncomingMessage(content="hi", channel="cli", session_id="s1", reply_address={}, voice=True,
                                    voice_stamps={"speech_end": t0, "transcript": t0 + 100}))
     frames = []
-    with patch("src.agent.agent.call_llm", new=fake_llm), patch("run.get_voice_providers", return_value=providers):
+    with patch("src.agent.agent.call_llm", new=fake_llm), patch("src.worker.get_voice_providers", return_value=providers):
         task = asyncio.create_task(agent_worker(Agent(agent_config), in_q, out_q))
         try:
             while True:
@@ -385,7 +385,7 @@ async def test_worker_rewrites_the_interrupted_reply_before_the_next_turn(agent_
     providers.tts = tts
     in_q, out_q = asyncio.Queue(), asyncio.Queue()
     await in_q.put(IncomingMessage(content="hi", channel="local_web", session_id="s1", reply_address={}, voice=True))
-    with patch("src.agent.agent.call_llm", new=fake_llm), patch("run.get_voice_providers", return_value=providers):
+    with patch("src.agent.agent.call_llm", new=fake_llm), patch("src.worker.get_voice_providers", return_value=providers):
         agent = Agent(agent_config)
         task = asyncio.create_task(agent_worker(agent, in_q, out_q))
         try:

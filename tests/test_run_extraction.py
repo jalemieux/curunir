@@ -40,8 +40,8 @@ def memory_dir(agent_config):
 
 
 async def _drive_worker_once(in_q: asyncio.Queue, out_q: asyncio.Queue, agent):
-    import run as run_module
-    task = asyncio.create_task(run_module.agent_worker(agent, in_q, out_q))
+    import src.worker as worker_module
+    task = asyncio.create_task(worker_module.agent_worker(agent, in_q, out_q))
     await asyncio.wait_for(out_q.get(), timeout=2.0)
     for _ in range(20):
         await asyncio.sleep(0)
@@ -58,7 +58,7 @@ async def _drive_worker_once(in_q: asyncio.Queue, out_q: asyncio.Queue, agent):
 async def test_extract_conversation_writes_summary_and_stamps_metadata(
     agent_config, memory_dir,
 ):
-    from run import _extract_conversation
+    from src.memory_loops import _extract_conversation
 
     agent = Agent(agent_config)
     cs.save(agent_config.context_dir, "sess-x", _history())
@@ -76,7 +76,7 @@ async def test_extract_conversation_writes_summary_and_stamps_metadata(
 
 @pytest.mark.asyncio
 async def test_extract_conversation_reuses_archive_path(agent_config, memory_dir):
-    from run import _extract_conversation
+    from src.memory_loops import _extract_conversation
 
     agent = Agent(agent_config)
     archives = memory_dir / "archives" / "conversations"
@@ -104,7 +104,7 @@ async def test_extract_conversation_reuses_archive_path(agent_config, memory_dir
 async def test_failed_extraction_is_not_stamped_and_gives_up_after_cap(
     agent_config, memory_dir, reply,
 ):
-    from run import _MAX_EXTRACT_ATTEMPTS, _extract_conversation
+    from src.memory_loops import _MAX_EXTRACT_ATTEMPTS, _extract_conversation
 
     agent = Agent(agent_config)
     ctx = agent_config.context_dir
@@ -125,7 +125,7 @@ async def test_failed_extraction_is_not_stamped_and_gives_up_after_cap(
 
 @pytest.mark.asyncio
 async def test_permanent_skip_is_stamped(agent_config, memory_dir):
-    from run import _extract_conversation
+    from src.memory_loops import _extract_conversation
 
     agent = Agent(agent_config)
     cs.save(agent_config.context_dir, "sess-x", _history(user_count=1))
@@ -137,7 +137,7 @@ async def test_permanent_skip_is_stamped(agent_config, memory_dir):
 
 @pytest.mark.asyncio
 async def test_one_mail_and_a_reply_is_archived(agent_config, memory_dir):
-    from run import _extract_conversation
+    from src.memory_loops import _extract_conversation
 
     agent = Agent(agent_config)
     ctx = agent_config.context_dir
@@ -159,7 +159,7 @@ def test_email_thread_without_reply_is_not_due(agent_config):
 
 @pytest.mark.asyncio
 async def test_extract_conversation_missing_file_is_noop(agent_config, memory_dir):
-    from run import _extract_conversation
+    from src.memory_loops import _extract_conversation
 
     agent = Agent(agent_config)
     with patch("src.memory_extractor.call_llm", new_callable=AsyncMock) as mock_llm:
@@ -171,7 +171,7 @@ async def test_extract_conversation_missing_file_is_noop(agent_config, memory_di
 
 @pytest.mark.asyncio
 async def test_extraction_pass_extracts_settled_conversation(agent_config, memory_dir):
-    from run import _run_extraction_pass
+    from src.memory_loops import _run_extraction_pass
 
     agent = Agent(agent_config)
     stale = datetime.now(timezone.utc) - timedelta(minutes=10)
@@ -186,7 +186,7 @@ async def test_extraction_pass_extracts_settled_conversation(agent_config, memor
 
 @pytest.mark.asyncio
 async def test_extraction_pass_skips_fresh_conversation(agent_config, memory_dir):
-    from run import _run_extraction_pass
+    from src.memory_loops import _run_extraction_pass
 
     agent = Agent(agent_config)
     cs.save(agent_config.context_dir, "fresh", _history())  # updated just now
@@ -206,7 +206,7 @@ async def test_periodic_extraction_survives_pass_error(agent_config, caplog):
     periodic_dreaming's guard."""
     import logging
 
-    from run import periodic_extraction
+    from src.memory_loops import periodic_extraction
 
     agent = Agent(agent_config)
 
@@ -219,7 +219,7 @@ async def test_periodic_extraction_survives_pass_error(agent_config, caplog):
         raised.set()
         raise OSError("disk full")
 
-    with patch("run._run_extraction_pass", side_effect=boom):
+    with patch("src.memory_loops._run_extraction_pass", side_effect=boom):
         with caplog.at_level(logging.ERROR, logger="run"):
             task = asyncio.create_task(periodic_extraction([agent], interval_sec=0))
             try:
@@ -487,7 +487,7 @@ async def test_clear_command_on_scratch_does_not_extract(agent_config, memory_di
 @pytest.mark.asyncio
 async def test_slash_malformed_frame_is_dropped(agent_config, memory_dir, caplog):
     import logging
-    import run as run_module
+    import src.worker as worker_module
 
     agent = Agent(agent_config)
     in_q: asyncio.Queue = asyncio.Queue()
@@ -499,7 +499,7 @@ async def test_slash_malformed_frame_is_dropped(agent_config, memory_dir, caplog
             reply_address={}, command="slash",
         ))
 
-    task = asyncio.create_task(run_module.agent_worker(agent, in_q, out_q))
+    task = asyncio.create_task(worker_module.agent_worker(agent, in_q, out_q))
     with caplog.at_level(logging.WARNING, logger="run"):
         for _ in range(50):
             if in_q.empty():
