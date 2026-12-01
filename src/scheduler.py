@@ -66,7 +66,8 @@ async def _run_task(agent, config, task_id: str, session_id: str, prompt: str) -
         engine.mark_run(_db(config), task_id, 0, "error", error=str(e)[:500])
         logger.error("Scheduled task failed: %s — %s", task_id, e)
     finally:
-        # A scheduled session is never resumed; its transcript is on disk.
+        # A scheduled session is never resumed and is never saved to disk, so
+        # nothing reads its history after the run.
         agent.forget_session(session_id)
 
 
