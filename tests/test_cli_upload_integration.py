@@ -12,7 +12,7 @@ from src.agent.agent import Agent
 from src.channels.ws import WebSocketChannel
 from src.config import AgentConfig
 from src.llm import LLMResponse
-import run as run_module
+import src.worker as worker_module
 
 
 @pytest.mark.asyncio
@@ -43,7 +43,7 @@ async def test_cli_upload_end_to_end(tmp_path, monkeypatch):
 
     with patch("src.agent.agent.call_llm", new=fake_call_llm):
         server_task = asyncio.create_task(ch.start())
-        worker_task = asyncio.create_task(run_module.agent_worker(agent, in_q, out_q))
+        worker_task = asyncio.create_task(worker_module.agent_worker(agent, in_q, out_q))
         await asyncio.sleep(0.1)  # let server bind
 
         try:

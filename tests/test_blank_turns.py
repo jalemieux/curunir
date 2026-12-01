@@ -29,7 +29,7 @@ def _counting_agent(calls: list):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("content", ["", "   \n\t"])
 async def test_agent_worker_drops_blank_turn(content):
-    import run as run_module
+    import src.worker as worker_module
     in_q: asyncio.Queue = asyncio.Queue()
     out_q: asyncio.Queue = asyncio.Queue()
     calls: list = []
@@ -38,7 +38,7 @@ async def test_agent_worker_drops_blank_turn(content):
         await in_q.put(IncomingMessage(
             content=text, channel="portal", session_id="s", reply_address={},
         ))
-    task = asyncio.create_task(run_module.agent_worker(_counting_agent(calls), in_q, out_q))
+    task = asyncio.create_task(worker_module.agent_worker(_counting_agent(calls), in_q, out_q))
     while True:
         out = await asyncio.wait_for(out_q.get(), timeout=2.0)
         if out.final:

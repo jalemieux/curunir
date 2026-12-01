@@ -29,13 +29,13 @@ def _att(path, mime):
 
 
 def test_no_attachments_returns_string():
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     assert build_multimodal_content("hi", None) == "hi"
     assert build_multimodal_content("hi", []) == "hi"
 
 
 def test_single_image_produces_text_and_image_block(image_file):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content("describe", [_att(image_file, "image/png")])
     assert isinstance(blocks, list)
     assert len(blocks) == 2
@@ -49,7 +49,7 @@ def test_single_image_produces_text_and_image_block(image_file):
 
 
 def test_single_text_file_becomes_text_block(text_file):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content("compare", [_att(text_file, "text/plain")])
     assert isinstance(blocks, list)
     assert blocks[0] == {"type": "text", "text": "compare"}
@@ -61,7 +61,7 @@ def test_single_text_file_becomes_text_block(text_file):
 def test_empty_prompt_with_image_uses_placeholder_text(image_file):
     """Anthropic rejects empty text blocks, so we seed a placeholder referencing
     the attachment filenames when the user provides no message."""
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content("", [_att(image_file, "image/png")])
     assert len(blocks) == 2
     assert blocks[0]["type"] == "text"
@@ -71,7 +71,7 @@ def test_empty_prompt_with_image_uses_placeholder_text(image_file):
 
 
 def test_mixed_ordering_preserved(image_file, text_file):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content(
         "look",
         [_att(image_file, "image/png"), _att(text_file, "text/plain")],
@@ -97,7 +97,7 @@ def test_pdf_attachment_produces_text_block_with_extracted_content(tmp_path, mon
     import pypdf
     monkeypatch.setattr(pypdf, "PdfReader", FakeReader)
 
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content("summarize", [_att(pdf_path, "application/pdf")])
 
     assert isinstance(blocks, list)
@@ -128,7 +128,7 @@ def test_docx_attachment_produces_text_block_with_extracted_content(tmp_path, mo
     fake.Document = FakeDoc
     monkeypatch.setitem(sys.modules, "docx", fake)
 
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     blocks = build_multimodal_content("summarize", [_att(docx_path, mime)])
 
@@ -148,7 +148,7 @@ def test_unknown_binary_attachment_falls_back_to_notice(tmp_path):
     bin_path = tmp_path / "blob.bin"
     bin_path.write_bytes(b"\xe4\xa0\xff\x00\x01garbage\x80")
 
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content(
         "what is this", [_att(bin_path, "application/octet-stream")]
     )
@@ -167,8 +167,8 @@ async def _run_worker_once(in_q, out_q, fake_agent):
 
     Returns the first OutgoingMessage the worker emits.
     """
-    import run as run_module
-    task = asyncio.create_task(run_module.agent_worker(fake_agent, in_q, out_q))
+    import src.worker as worker_module
+    task = asyncio.create_task(worker_module.agent_worker(fake_agent, in_q, out_q))
     out_msg = await asyncio.wait_for(out_q.get(), timeout=2.0)
     task.cancel()
     try:
@@ -274,7 +274,7 @@ async def test_text_only_main_with_vision_model_replaces_image_with_description(
     await in_q.put(msg)
 
     fake = _fake_agent(captured, supports_vision=False, vision_model="vision/m")
-    with patch("run.describe_image", new_callable=AsyncMock) as mock_desc:
+    with patch("src.worker.describe_image", new_callable=AsyncMock) as mock_desc:
         mock_desc.return_value = "A small PNG with a diagonal red line."
         await _run_worker_once(in_q, out_q, fake)
 
@@ -344,7 +344,7 @@ async def test_text_only_main_pdf_and_text_pass_through_unchanged(tmp_path, imag
     await in_q.put(msg)
 
     fake = _fake_agent(captured, supports_vision=False, vision_model="vision/m")
-    with patch("run.describe_image", new_callable=AsyncMock) as mock_desc:
+    with patch("src.worker.describe_image", new_callable=AsyncMock) as mock_desc:
         mock_desc.return_value = "image description"
         await _run_worker_once(in_q, out_q, fake)
 
@@ -363,22 +363,22 @@ async def test_text_only_main_pdf_and_text_pass_through_unchanged(tmp_path, imag
 
 def test_detect_vision_support_returns_false_when_lookup_raises():
     """LiteLLM doesn't know every provider; raise → safe default of no vision."""
-    from run import _detect_vision_support
-    with patch("run.litellm") as mock_litellm:
+    from src.worker import _detect_vision_support
+    with patch("src.worker.litellm") as mock_litellm:
         mock_litellm.supports_vision.side_effect = RuntimeError("unknown model")
         assert _detect_vision_support("exotic-provider/whatever") is False
 
 
 def test_detect_vision_support_passes_through_truthy_result():
-    from run import _detect_vision_support
-    with patch("run.litellm") as mock_litellm:
+    from src.worker import _detect_vision_support
+    with patch("src.worker.litellm") as mock_litellm:
         mock_litellm.supports_vision.return_value = True
         assert _detect_vision_support("anthropic/claude-sonnet-4-20250514") is True
 
 
 def test_detect_vision_support_passes_through_falsy_result():
-    from run import _detect_vision_support
-    with patch("run.litellm") as mock_litellm:
+    from src.worker import _detect_vision_support
+    with patch("src.worker.litellm") as mock_litellm:
         mock_litellm.supports_vision.return_value = False
         assert _detect_vision_support("openai/gpt-3.5-turbo") is False
 
@@ -397,7 +397,7 @@ def test_pdf_attachment_parse_failure_degrades_to_text_block(tmp_path, monkeypat
     import pypdf
     monkeypatch.setattr(pypdf, "PdfReader", boom)
 
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content("read this", [_att(pdf_path, "application/pdf")])
 
     assert isinstance(blocks, list)
@@ -429,7 +429,7 @@ def test_pdf_attachment_skips_pages_that_fail_extraction(tmp_path, monkeypatch):
     import pypdf
     monkeypatch.setattr(pypdf, "PdfReader", FakeReader)
 
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content("summarize", [_att(pdf_path, "application/pdf")])
 
     assert isinstance(blocks, list)
@@ -453,7 +453,7 @@ def test_docx_attachment_parse_failure_degrades_to_text_block(tmp_path, monkeypa
     fake.Document = boom
     monkeypatch.setitem(sys.modules, "docx", fake)
 
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     blocks = build_multimodal_content("read", [_att(docx_path, mime)])
 
@@ -478,7 +478,7 @@ async def test_agent_worker_survives_attachment_prep_exception(image_file):
     )
     await in_q.put(msg)
 
-    with patch("run.build_multimodal_content", side_effect=RuntimeError("prep blew up")):
+    with patch("src.worker.build_multimodal_content", side_effect=RuntimeError("prep blew up")):
         out = await _run_worker_once(in_q, out_q, _fake_agent(captured))
 
     assert out.content == "Sorry, I encountered an error processing your message."
@@ -560,7 +560,7 @@ async def test_describe_image_cache_persists_across_worker_calls(image_file):
 
 
 def test_card_replaces_inlined_text_content(tmp_path):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     doc = tmp_path / "report.txt"
     doc.write_text("SECRET FULL BODY " * 100)
     (tmp_path / "report.txt.card.md").write_text("# Document card: report.txt\n- lines 1-3")
@@ -575,7 +575,7 @@ def test_card_replaces_inlined_text_content(tmp_path):
 
 
 def test_card_short_circuits_pdf_extraction(tmp_path):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     # Not a real PDF — if the card didn't short-circuit, pdf extraction
     # would produce an unreadable-file block instead of the card.
     doc = tmp_path / "filing.pdf"
@@ -588,13 +588,13 @@ def test_card_short_circuits_pdf_extraction(tmp_path):
 
 
 def test_missing_card_keeps_inline_behavior(text_file):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     blocks = build_multimodal_content("q", [_att(text_file, "text/plain")])
     assert "hello world" in blocks[1]["text"]
 
 
 def test_empty_card_file_keeps_inline_behavior(tmp_path):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     doc = tmp_path / "notes.txt"
     doc.write_text("hello world")
     (tmp_path / "notes.txt.card.md").write_text("   \n")
@@ -604,7 +604,7 @@ def test_empty_card_file_keeps_inline_behavior(tmp_path):
 
 
 def test_card_never_applies_to_images(tmp_path):
-    from run import build_multimodal_content
+    from src.worker import build_multimodal_content
     img = tmp_path / "img.png"
     img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
     (tmp_path / "img.png.card.md").write_text("# bogus card")
