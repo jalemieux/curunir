@@ -56,6 +56,7 @@ from src.channels._attachments import (
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
+from src.channels.frames import audio_frame, reply_frame
 from src.channels.ws import _DEFAULT_LOCALHOST_ORIGINS, _origin_allowed
 from src.config import AgentConfig
 from src.local_ui import readers
@@ -733,27 +734,13 @@ class LocalWebChannel:
         if ws is None:
             return
         if msg.audio:
-            frame = {**msg.audio, "session_id": msg.session_id, **({"agent": msg.agent} if msg.agent else {})}
-            await self._send_frame(ws, frame)
+            await self._send_frame(ws, {**audio_frame(msg), "session_id": msg.session_id})
             return
         if msg.attachments:
             _enrich_attachments(msg.attachments, self.project_root)
-        frame = {
-            "session_id": msg.session_id,
-            "content": msg.content,
-            "tool_calls": msg.tool_calls,
-            "final": msg.final,
-            "delta": msg.delta,
-            "attachments": msg.attachments if msg.attachments else None,
-            "workflow": msg.workflow,
-            "stats": msg.stats,
-        }
-        if msg.agent:
-            frame["agent"] = msg.agent
+        frame = {"session_id": msg.session_id, **reply_frame(msg)}
         if msg.handoffs:
             frame["handoffs"] = msg.handoffs
-        if msg.segment is not None:
-            frame["segment"] = msg.segment
         await self._send_frame(ws, frame)
 
     async def _send_frame(self, ws, frame: dict) -> None:
