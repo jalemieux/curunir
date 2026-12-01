@@ -975,6 +975,24 @@ async def test_pairing_token_wrong_closes_socket():
 
 
 @pytest.mark.asyncio
+async def test_pairing_token_non_string_closes_socket():
+    """A hello whose token is not a string is rejected with 1008."""
+    q = asyncio.Queue()
+    ch = WebSocketChannel(
+        q, host=TEST_HOST, port=TEST_PORT + 33, pairing_token="correct",
+    )
+    task = await _start_channel(ch)
+    try:
+        ws = await websockets.connect(f"ws://{TEST_HOST}:{TEST_PORT + 33}")
+        await ws.send(json.dumps({"type": "hello", "token": 123}))
+        with pytest.raises(websockets.exceptions.ConnectionClosed):
+            await asyncio.wait_for(ws.recv(), timeout=1.0)
+        assert ws.close_code == 1008
+    finally:
+        await _stop_channel(task)
+
+
+@pytest.mark.asyncio
 async def test_pairing_token_missing_field_closes_socket():
     """A hello with no token at all is rejected with 1008."""
     q = asyncio.Queue()

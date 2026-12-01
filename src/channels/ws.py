@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import http
 import json
 import logging
@@ -215,7 +216,10 @@ class WebSocketChannel:
             await websocket.close(1008, "auth")
             return None
 
-        if data.get("token") != self.pairing_token:
+        token = data.get("token")
+        if not isinstance(token, str) or not hmac.compare_digest(
+            token.encode(), self.pairing_token.encode()
+        ):
             logger.warning(
                 "WebSocket pairing: bad/missing token from %s; closing",
                 websocket.remote_address,
