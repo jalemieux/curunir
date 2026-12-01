@@ -241,6 +241,9 @@ def build_multimodal_content(text: str, attachments: list[dict] | None) -> str |
     return blocks
 
 
+_MAX_EXTRACT_ATTEMPTS = 3
+
+
 async def _extract_conversation(agent: Agent, session_id: str) -> None:
     """Run memory extraction for one persisted conversation.
 
@@ -253,10 +256,22 @@ async def _extract_conversation(agent: Agent, session_id: str) -> None:
     if record is None:
         return
     archive_path = record.get("archive_path")
-    written = await extract_learnings(
-        agent.config, record["history"],
-        archive_path=Path(archive_path) if archive_path else None,
-    )
+    try:
+        written = await extract_learnings(
+            agent.config, record["history"],
+            archive_path=Path(archive_path) if archive_path else None,
+            channel=record.get("channel"),
+            strict=True,
+        )
+    except Exception:
+        # Leave it unstamped so the next pass retries; give up after a few
+        # attempts so one bad transcript does not retry every pass forever.
+        failures = conversation_store.add_extract_failure(
+            agent.config.context_dir, session_id)
+        if failures < _MAX_EXTRACT_ATTEMPTS:
+            return
+        logger.error("giving up extracting %s after %d attempts", session_id, failures)
+        written = None
     conversation_store.set_extracted(
         agent.config.context_dir, session_id,
         str(written) if written is not None else archive_path,
@@ -426,6 +441,7 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
                 await extract_learnings(
                     agent.config, list(history),
                     archive_path=Path(archive_path) if archive_path else None,
+                    channel=record.get("channel") if record else None,
                 )
             conversation_store.delete(agent.config.context_dir, msg.session_id)
             await out_queue.put(OutgoingMessage(
