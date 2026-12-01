@@ -65,7 +65,7 @@ Markdown files for memory and identity; SQLite for schedules, usage, portfolio, 
 **Direction, SQLite connection and migration (#640):** `schedule_store/db.py`, `crm/db.py` and `portfolio/db.py` each define the same `connect(path, readonly=)`, and only `usage_store._migrate` can add a column. The direction is one shared helper for both.
 
 ### Configuration
-**Direction (#639).** Three places hold settings today: `AgentConfig` fields (`src/config.py`), `os.environ` reads in `run.py:main` (46 of them, including every channel's settings), and manifest YAML (`src/container.py`). The direction is that each channel's config reads its own environment through a `from_env` method. Secrets are env only.
+**Direction (#639).** Three places hold settings today: `AgentConfig` fields (`src/config.py`), `os.environ` reads in `run.py:main` (46 of them, including every channel's settings), and manifest YAML (`src/container.py`). The direction is that each channel's config reads its own environment through a `from_env` method. Secrets are env only. Done for `EmailChannelConfig` and `LocalWebConfig` (#639): `run.py` calls `Config.from_env(os.environ)`. The WebSocket, portal and peer channels have no config dataclass yet; their env reads are still in `run.py:main`.
 
 ### Errors and logging
 One way: module `logging.getLogger(__name__)`, configured once in `run.py:_configure_logging`. A tool never raises to the loop: executors return `"Error: ..."` strings and `Agent._run_tool_call` is the backstop.
