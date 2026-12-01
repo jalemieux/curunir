@@ -261,7 +261,7 @@ class PortalChannel:
         agent = agent_of(payload)
         if payload.get("type") in VOICE_FRAME_TYPES:
             async def emit(frame: dict) -> None:
-                await self._deliver(json.dumps({"type": "agent_message", "payload": frame}), ephemeral=True)
+                await self._deliver(json.dumps(agent_message_frame(frame)), ephemeral=True)
 
             await handle_voice_frame(
                 payload, channel="portal", session_id=session_id, agent=agent,
