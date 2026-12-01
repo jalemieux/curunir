@@ -648,6 +648,9 @@ class TextSegments:
         return self._n + 1 if self._tool_since_text else self._n
 
 
+_SESSION_IDLE_SEC = 3600  # an idle session leaves memory; its transcript reloads from disk
+
+
 async def _run_extraction_pass(agent: Agent) -> None:
     """One disk-driven extraction pass.
 
@@ -656,6 +659,7 @@ async def _run_extraction_pass(agent: Agent) -> None:
     """
     for session_id in conversation_store.due_for_extraction(agent.config.context_dir):
         await _extract_conversation(agent, session_id)
+    agent.evict_idle_sessions(_SESSION_IDLE_SEC)
 
 
 async def periodic_extraction(agents: list[Agent], interval_sec: int):
