@@ -1,0 +1,81 @@
+# Architecture
+
+Draft by the architect, for a human's agreement. It states how the code is
+built today. Where the code does one job in more than one way, the pattern
+lists every way and marks the choice as **open**. `CLAUDE.md` holds the long
+per-feature detail; this page is the map.
+
+## Components
+
+| Component | Owns | Where |
+|---|---|---|
+| Entry point | Boot, wiring, one `agent_worker` per agent, extraction and dreaming loops | `run.py` |
+| Container | The manifest, the agents, one inbound queue per agent, routing | `src/container.py` |
+| Agent | The turn loop, session history, system prompt, cancel | `src/agent/agent.py` |
+| Conversation store | Transcripts on disk, titles, resume | `src/agent/conversation_store.py` |
+| LLM layer | LiteLLM call, streaming, retry, usage record | `src/llm.py` |
+| Channels | One transport each: WebSocket, email, portal client, local web, peer | `src/channels/` |
+| Tools | The model's actions and their schemas | `src/tools/` |
+| Skills and personas | Markdown the agent loads on demand | `skills/`, `personas/`, `src/skills.py`, `src/persona.py` |
+| Memory | Markdown facts, extraction and dreaming passes, indexer | `src/memory_extractor.py`, `src/memory_indexer.py` |
+| Scheduler | Cron tasks in `schedules.db`, run as system turns | `src/scheduler.py`, `src/schedule_store/` |
+| Domain stores | Portfolio and CRM, each a SQLite file with an engine | `src/portfolio/`, `src/crm/` |
+| Usage | Token and cost ledger in `usage.db` | `src/usage_store.py`, `src/usage.py` |
+| Local console | Read panels and the browser UI | `src/local_ui/`, `src/channels/local_web.py` |
+| Voice | Listener, speaker, providers | `src/voice/` |
+| Portal service | Hosted sign-in, billing and browser-to-agent relay. Separate deployable with its own config and database | `portal/` |
+| Evals | Task suites and graders | `eval/` |
+
+Each agent owns its private directory (`context_dir`). The container owns the
+shared directory (`shared_dir`): profile, workspace, usage db, tokens, email
+state. `AgentConfig.for_agent` derives every path (`src/config.py`).
+
+## Flows
+
+```
+Channel.start() -> IncomingMessage -> in_queue -> route_inbound -> per-agent queue
+  -> agent_worker -> Agent.handle() -> call_llm -> tool batch (asyncio.gather) -> loop
+  -> OutgoingMessage -> out_queue -> route_outbound -> Channel.send()
+```
+
+- Scheduled turns skip the queues: `scheduler._run_task` calls `Agent.handle` directly.
+- Memory: transcripts persist to `conversations/`; `periodic_extraction` writes markdown facts; `periodic_dreaming` tidies them.
+- Between agents: `ask_agent` (consult, same container) and `handoff` (transfer, sibling or peer container).
+- Browser to agent over the hosted path: `portal/ws_browser.py` -> `portal/ws_agent.py` -> `src/channels/portal.py`.
+
+## Patterns
+
+### Background work
+One way: a coroutine in the `run.py` TaskGroup, looping on `asyncio.sleep`.
+Example: `src/scheduler.py`, `run_scheduler`.
+Not: a thread or a subprocess started to loop.
+
+### Blocking work inside a turn
+One way: a sync executor in `_SYNC_EXECUTORS`, run by `asyncio.to_thread`.
+Example: `src/tools/dispatcher.py`.
+
+### Messages between channels and the core
+One way: `IncomingMessage` / `OutgoingMessage` (`src/channels/base.py`) on asyncio queues.
+Example: `src/channels/router.py`.
+Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. **Open:** the three channels each define their own frame set; there is no shared schema file.
+
+### Storage
+Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; the portal uses its own database (`portal/db.py`, `portal/migrations/`).
+**Open, SQLite connection:** `schedule_store/db.py`, `crm/db.py` and `portfolio/db.py` each define the same `connect(path, readonly=)`. `usage_store.py` opens its own connection with a lock.
+**Open, SQLite migration:** `usage_store._migrate` adds columns with a guarded `ALTER TABLE`. The other stores use `CREATE TABLE IF NOT EXISTS` only and cannot add a column.
+
+### Configuration
+**Open.** Three ways exist: `AgentConfig` fields (`src/config.py`), `os.environ` reads in `run.py:main` (46 of them, including every channel's settings), and manifest YAML (`src/container.py`). Secrets are env only.
+
+### Errors and logging
+One way: module `logging.getLogger(__name__)`, configured once in `run.py:_configure_logging`. A tool never raises to the loop: executors return `"Error: ..."` strings and `Agent._run_tool_call` is the backstop.
+
+### Calls to outside services
+LLM: `src/llm.py:call_llm`, with `_is_retryable`. Email: `fastmail.py` with its own send retry in `email.py`. Web: `web_fetch.py` calls `httpx` directly. **Open:** retry is implemented separately for the LLM and for email; that is probably right (different failure modes) but a human should say so.
+
+### Authentication
+WebSocket: pairing token in the first frame. Peer: bearer token, `hmac.compare_digest`. Portal client: bearer header. Portal service: sessions and CSRF in `portal/auth.py`, `portal/csrf.py`.
+**Open:** `ws.py` compares its pairing token with `!=`; peer and portal use `compare_digest`.
+
+### Skills and tools exposed to the model
+One way: a skill is markdown in `skills/<name>/SKILL.md`, loaded by `load_skill`. A tool is a schema in `src/tools/schemas.py` plus an executor in `src/tools/dispatcher.py`. A skill's `tools:` field unlocks an opt-in tool.
