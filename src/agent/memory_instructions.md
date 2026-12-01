@@ -6,6 +6,10 @@ edit.
 
 ## Where to look first
 
+When the user asks "who am I?", "what do you know about me?", or anything
+that requires knowing the owner — **always** read these in order before
+responding: the list in the README's "Where to look first" section, top to bottom.
+
 See the Taxonomy table in the README for what each file holds.
 
 For questions about past conversations ("what did we discuss about X?"), go through

@@ -59,11 +59,6 @@ def bootstrap_context(context_dir: Path) -> None:
 
 
 _OLD_RULE_SECTIONS = ("Workflow", "Best Practice", "Routing for the extractor")
-_POINTER = (
-    "The rules for using this memory (where to look, searching, registering new files,\n"
-    "routing) ship with the framework and are in your prompt. This file holds only\n"
-    "your own two lists, which you edit: where to look first, and the taxonomy.\n"
-)
 
 
 def migrate_memory_readme(readme: Path) -> None:
@@ -73,8 +68,10 @@ def migrate_memory_readme(readme: Path) -> None:
     README still holding them has the ``## Workflow`` heading; it loses the
     rule sections and the rule paragraphs in "Where to look first", and keeps
     the intro, the list entries, ``## Taxonomy`` and any section it does not
-    recognise. The original is kept as ``README.md.legacy``. If that exists, or
-    either file is a symlink, nothing is touched.
+    recognise. The original is kept as ``README.md.legacy``. If that exists with
+    different content, or either file is a symlink, nothing is touched; a
+    legacy file equal to the README is the copy of an earlier run that died
+    before the replace, so the trim goes on.
     """
     legacy = readme.with_name(readme.name + ".legacy")
     if readme.is_symlink() or not readme.is_file():
@@ -82,12 +79,15 @@ def migrate_memory_readme(readme: Path) -> None:
     text = readme.read_text()
     if not re.search(r"^## Workflow$", text, re.M):
         return
-    if legacy.exists() or legacy.is_symlink():
+    if legacy.is_symlink():
+        logger.warning("%s is a symlink; leaving the old %s as it is", legacy, readme)
+        return
+    if legacy.exists() and legacy.read_text() != text:
         logger.warning("%s exists; leaving the old %s as it is", legacy, readme)
         return
 
     parts = re.split(r"(?m)^(?=## )", text)
-    out = [parts[0].rstrip() + "\n\n" + _POINTER]
+    out = [parts[0].rstrip() + "\n"]
     for part in parts[1:]:
         heading = part.splitlines()[0][3:].strip()
         if heading in _OLD_RULE_SECTIONS:
@@ -101,7 +101,8 @@ def migrate_memory_readme(readme: Path) -> None:
         out.append(part.rstrip() + "\n")
     new = "\n".join(out)
 
-    legacy.write_text(text)
+    if not legacy.exists():
+        legacy.write_text(text)
     tmp = readme.with_name(readme.name + ".tmp")
     tmp.write_text(new)
     os.replace(tmp, readme)

@@ -162,3 +162,15 @@ def test_memory_readme_symlink_is_not_followed(setup_dirs, tmp_path):
 
     assert target.read_text() == OLD_README
     assert not (memory / "README.md.legacy").exists()
+
+
+def test_memory_readme_trim_resumes_after_a_crash_before_the_replace(setup_dirs):
+    default_dir, context_dir = setup_dirs
+    default_dir.mkdir()
+    memory = _old_readme(context_dir)
+    (memory / "README.md.legacy").write_text(OLD_README)  # the dead run's copy
+
+    bootstrap_context(context_dir)
+
+    assert "## Workflow" not in (memory / "README.md").read_text()
+    assert (memory / "README.md.legacy").read_text() == OLD_README

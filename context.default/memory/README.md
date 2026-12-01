@@ -14,15 +14,7 @@ Your seeded persona — voice, perspective, boundaries, self-image — is
 **not** in memory. It lives in `../identity.md` and is loaded into the
 system prompt every turn.
 
-The rules for using this memory (where to look, searching, registering new files,
-routing) ship with the framework and are in your prompt. This file holds only
-your own two lists, which you edit: where to look first, and the taxonomy.
-
 ## Where to look first
-
-When the user asks "who am I?", "what do you know about me?", or anything
-that requires knowing the owner — **always** read these in order before
-responding:
 
 1. `{{shared}}/profile.md`
 2. `user.md`
