@@ -2,7 +2,8 @@
 
 Draft by the architect, for a human's agreement. It states how the code is
 built today. Where the code does one job in more than one way, the pattern
-lists every way and marks the choice as **open**. `CLAUDE.md` holds the long
+lists every way. An entry marked **Open** has no decision yet; an entry marked
+**Direction** has an issue open to move the code there. `CLAUDE.md` holds the long
 per-feature detail; this page is the map.
 
 ## Components
@@ -57,15 +58,14 @@ Example: `src/tools/dispatcher.py`.
 ### Messages between channels and the core
 One way: `IncomingMessage` / `OutgoingMessage` (`src/channels/base.py`) on asyncio queues.
 Example: `src/channels/router.py`.
-Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. **Open:** the three channels each define their own frame set; there is no shared schema file.
+Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. **Direction (#642):** the channels build frames inline today; the direction is one `src/channels/frames.py` that defines them.
 
 ### Storage
 Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; the portal uses its own database (`portal/db.py`, `portal/migrations/`).
-**Open, SQLite connection:** `schedule_store/db.py`, `crm/db.py` and `portfolio/db.py` each define the same `connect(path, readonly=)`. `usage_store.py` opens its own connection with a lock.
-**Open, SQLite migration:** `usage_store._migrate` adds columns with a guarded `ALTER TABLE`. The other stores use `CREATE TABLE IF NOT EXISTS` only and cannot add a column.
+**Direction, SQLite connection and migration (#640):** `schedule_store/db.py`, `crm/db.py` and `portfolio/db.py` each define the same `connect(path, readonly=)`, and only `usage_store._migrate` can add a column. The direction is one shared helper for both.
 
 ### Configuration
-**Open.** Three ways exist: `AgentConfig` fields (`src/config.py`), `os.environ` reads in `run.py:main` (46 of them, including every channel's settings), and manifest YAML (`src/container.py`). Secrets are env only.
+**Direction (#639).** Three places hold settings today: `AgentConfig` fields (`src/config.py`), `os.environ` reads in `run.py:main` (46 of them, including every channel's settings), and manifest YAML (`src/container.py`). The direction is that each channel's config reads its own environment through a `from_env` method. Secrets are env only.
 
 ### Errors and logging
 One way: module `logging.getLogger(__name__)`, configured once in `run.py:_configure_logging`. A tool never raises to the loop: executors return `"Error: ..."` strings and `Agent._run_tool_call` is the backstop.
@@ -75,7 +75,7 @@ LLM: `src/llm.py:call_llm`, with `_is_retryable`. Email: `fastmail.py` with its 
 
 ### Authentication
 WebSocket: pairing token in the first frame. Peer: bearer token, `hmac.compare_digest`. Portal client: bearer header. Portal service: sessions and CSRF in `portal/auth.py`, `portal/csrf.py`.
-**Open:** `ws.py` compares its pairing token with `!=`; peer and portal use `compare_digest`.
+**Direction (#637):** `ws.py` compares its pairing token with `!=`; peer and portal use `compare_digest`. All secret comparisons use `compare_digest`.
 
 ### Skills and tools exposed to the model
 One way: a skill is markdown in `skills/<name>/SKILL.md`, loaded by `load_skill`. A tool is a schema in `src/tools/schemas.py` plus an executor in `src/tools/dispatcher.py`. A skill's `tools:` field unlocks an opt-in tool.
