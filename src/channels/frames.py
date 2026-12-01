@@ -1,0 +1,52 @@
+"""Outbound frame shapes: one place that names each frame a channel sends.
+
+Builders return plain dicts and change no wire format. Channels add their own
+routing fields (for example ``session_id``) on top. Channels move onto these
+one at a time; today only the WebSocket channel uses them.
+"""
+
+from src.channels.base import OutgoingMessage
+
+
+def hello_frame(
+    session_id: str,
+    *,
+    model: str | None = None,
+    persona: str | None = None,
+    agents: list[dict] | None = None,
+) -> dict:
+    """First frame on a connection: the session id plus what the server runs.
+
+    ``model`` is kept so the legacy CLI's "model: ..." line still renders.
+    """
+    frame: dict = {"type": "hello", "session_id": session_id}
+    if model:
+        frame["model"] = model
+    if persona:
+        frame["persona"] = persona
+    if agents:
+        frame["agents"] = agents
+    return frame
+
+
+def reply_frame(msg: OutgoingMessage) -> dict:
+    """An agent reply or streaming delta: content, tool calls and metadata."""
+    frame: dict = {
+        "content": msg.content,
+        "tool_calls": msg.tool_calls,
+        "final": msg.final,
+        "delta": msg.delta,
+        "attachments": msg.attachments if msg.attachments else None,
+        "workflow": msg.workflow,
+        "stats": msg.stats,
+    }
+    if msg.agent:
+        frame["agent"] = msg.agent
+    if msg.segment is not None:
+        frame["segment"] = msg.segment
+    return frame
+
+
+def audio_frame(msg: OutgoingMessage) -> dict:
+    """A voice frame: the audio payload (it carries its own ``type``) and the agent."""
+    return {**msg.audio, **({"agent": msg.agent} if msg.agent else {})}
