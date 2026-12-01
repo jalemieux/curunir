@@ -69,7 +69,7 @@ Channel.start() → IncomingMessage → in_queue → route_inbound() → per-age
 
 ### Entry Point (`run.py`)
 
-Builds the container from the manifest (one `AgentConfig` + `Agent` per entry, a shared `UsageStore`, a schedule store per agent), then wires everything together in a TaskGroup with concurrent coroutines: channel listeners, the inbound router, one agent worker per agent, the outbound router, memory extraction and dreaming (one loop each per container), and one scheduler per agent.
+Builds the container from the manifest (one `AgentConfig` + `Agent` per entry, a shared `UsageStore`, a schedule store per agent), then wires everything together in a TaskGroup with concurrent coroutines: channel listeners, the inbound router, one agent worker per agent, the outbound router, memory extraction and dreaming (one loop each per container), and one scheduler per agent. The worker (`agent_worker` and its vision and voice helpers) lives in `src/worker.py`; the extraction and dreaming loops live in `src/memory_loops.py`. `run.py` keeps the boot and wiring.
 
 ### Channels (`src/channels/`)
 
