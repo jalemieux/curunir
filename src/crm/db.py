@@ -9,6 +9,7 @@ harness-agnostic (pure SQLite + stdlib)."""
 from __future__ import annotations
 
 import sqlite3
+from src import sqlite_util
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS leads (
@@ -56,15 +57,7 @@ CREATE VIEW IF NOT EXISTS v_lead_latest_activity AS
 
 
 def connect(path: str, *, readonly: bool = False) -> sqlite3.Connection:
-    """Open a connection. `readonly=True` uses a URI mode=ro handle so a stray
-    write raises sqlite3.OperationalError instead of mutating the store."""
-    if readonly:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-    else:
-        con = sqlite3.connect(path)
-        con.execute("PRAGMA foreign_keys = ON")
-    con.row_factory = sqlite3.Row
-    return con
+    return sqlite_util.connect(path, readonly=readonly, pragmas=("foreign_keys = ON",))
 
 
 def init_db(path: str) -> None:

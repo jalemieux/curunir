@@ -6,6 +6,7 @@ One `schedules` table — editable fields (cron/skill/prompt/enabled) plus run m
 from __future__ import annotations
 
 import sqlite3
+from src import sqlite_util
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS schedules (
@@ -23,15 +24,7 @@ CREATE TABLE IF NOT EXISTS schedules (
 
 
 def connect(path: str, *, readonly: bool = False) -> sqlite3.Connection:
-    """Open a connection. `readonly=True` uses a URI mode=ro handle so a stray
-    write raises sqlite3.OperationalError instead of mutating the store."""
-    if readonly:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-    else:
-        con = sqlite3.connect(path)
-        con.execute("PRAGMA journal_mode = WAL")
-    con.row_factory = sqlite3.Row
-    return con
+    return sqlite_util.connect(path, readonly=readonly, pragmas=("journal_mode = WAL",))
 
 
 def init_db(path: str) -> None:
