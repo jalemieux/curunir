@@ -438,7 +438,7 @@ class TestAgentHandle:
         assert call_count == 1
         # Cleanup happened
         assert "s1" not in agent._running_sessions
-        assert not agent._cancel_events["s1"].is_set()
+        assert "s1" not in agent._cancel_events
 
     async def test_cancel_mid_batch_pads_remaining_tools_with_stubs(self, agent_config):
         """When cancel fires mid-batch, the remaining tool calls in the same
