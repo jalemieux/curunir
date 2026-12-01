@@ -2,7 +2,7 @@
 
 Builders return plain dicts and change no wire format. Channels add their own
 routing fields (for example ``session_id``) on top. Channels move onto these
-one at a time; today only the WebSocket channel uses them.
+one at a time.
 """
 
 from src.channels.base import OutgoingMessage
@@ -50,3 +50,8 @@ def reply_frame(msg: OutgoingMessage) -> dict:
 def audio_frame(msg: OutgoingMessage) -> dict:
     """A voice frame: the audio payload (it carries its own ``type``) and the agent."""
     return {**msg.audio, **({"agent": msg.agent} if msg.agent else {})}
+
+
+def agent_message_frame(payload: dict) -> dict:
+    """The portal relay envelope around a reply or audio frame."""
+    return {"type": "agent_message", "payload": payload}
