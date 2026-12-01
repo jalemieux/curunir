@@ -438,7 +438,7 @@ class TestAgentHandle:
         assert call_count == 1
         # Cleanup happened
         assert "s1" not in agent._running_sessions
-        assert not agent._cancel_events["s1"].is_set()
+        assert "s1" not in agent._cancel_events
 
     async def test_cancel_mid_batch_pads_remaining_tools_with_stubs(self, agent_config):
         """When cancel fires mid-batch, the remaining tool calls in the same
@@ -1622,3 +1622,12 @@ class TestToolResultCapInHistory:
         tool_msg = next(m for m in history if m.get("role") == "tool")
         assert tool_msg["content"] == small
         assert "truncated" not in tool_msg["content"]
+
+
+@pytest.mark.asyncio
+async def test_cancel_event_is_dropped_when_the_turn_ends(agent):
+    resp = LLMResponse(text="reply", tool_calls=None)
+    with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=resp):
+        await agent.handle("hello", "s1")
+    assert agent._cancel_events == {}
+    assert agent.request_cancel("s1") is False

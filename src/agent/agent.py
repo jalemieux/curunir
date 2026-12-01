@@ -986,4 +986,4 @@ class Agent:
             return "Iteration limit reached."
         finally:
             self._running_sessions.discard(session_id)
-            cancel_event.clear()
+            self._cancel_events.pop(session_id, None)
