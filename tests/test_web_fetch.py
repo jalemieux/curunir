@@ -23,13 +23,31 @@ def _make_response(content=b"", content_type="text/html", status_code=200, locat
 
 
 def _fetch_patch(*responses):
-    """Patch httpx.stream to answer each request with the next response."""
+    """Patch httpx.Client so each request is answered with the next response.
+
+    The patch yields the client's ``stream`` mock; the ``Client`` mock is its ``.client_cls``.
+    """
     cms = []
     for r in responses:
         cm = MagicMock()
         cm.__enter__.return_value = r
         cms.append(cm)
-    return patch("src.tools.web_fetch.httpx.stream", side_effect=cms)
+    return _ClientPatch(side_effect=cms)
+
+
+class _ClientPatch:
+    def __init__(self, side_effect):
+        self.stream = MagicMock(side_effect=side_effect)
+        self.client_cls = MagicMock()
+        self.client_cls.return_value.__enter__.return_value.stream = self.stream
+        self._patch = patch("src.tools.web_fetch.httpx.Client", self.client_cls)
+
+    def __enter__(self):
+        self._patch.start()
+        return self.stream
+
+    def __exit__(self, *exc):
+        self._patch.stop()
 
 
 @pytest.fixture(autouse=True)
@@ -190,8 +208,7 @@ class TestErrors:
         assert "url" in result.lower()
 
     def test_http_error(self, agent_config):
-        with patch("src.tools.web_fetch.httpx.stream",
-                   side_effect=httpx.HTTPError("boom")):
+        with _ClientPatch(side_effect=httpx.HTTPError("boom")):
             result = exec_web_fetch({"url": "https://example.com/bad"}, agent_config)
         assert "Error fetching" in result
         assert "https://example.com/bad" in result
@@ -201,7 +218,7 @@ class TestInternalAddresses:
     @pytest.mark.parametrize("addr", ["127.0.0.1", "10.0.0.5", "169.254.169.254", "::1", "::ffff:127.0.0.1"])
     def test_non_public_address_is_refused(self, agent_config, _public_dns, addr):
         _public_dns.return_value = [(2, 1, 6, "", (addr, 0))]
-        with patch("src.tools.web_fetch.httpx.stream") as stream:
+        with _ClientPatch(side_effect=[]) as stream:
             result = exec_web_fetch({"url": "http://internal.example/x"}, agent_config)
         assert "non-public address" in result
         stream.assert_not_called()
@@ -223,13 +240,58 @@ class TestInternalAddresses:
         with _fetch_patch(hop, page) as stream:
             result = exec_web_fetch({"url": "https://example.com/go"}, agent_config)
         assert "Landed" in result
-        assert stream.call_args.args[1] == "https://example.com/final"
+        assert stream.call_args.kwargs["headers"]["Host"] == "example.com"
+        assert stream.call_args.args[1] == "https://93.184.216.34/final"
 
     def test_redirect_loop_stops(self, agent_config):
         hops = [_make_response(status_code=302, location="/again") for _ in range(10)]
         with _fetch_patch(*hops):
             result = exec_web_fetch({"url": "https://example.com/go"}, agent_config)
         assert "too many redirects" in result
+
+
+class TestConnectionPinning:
+    def test_request_goes_to_the_checked_address(self, agent_config):
+        page = _make_response(content=b"<html><body><article><p>Pinned page, with enough text.</p></article></body></html>")
+        with _fetch_patch(page) as stream:
+            exec_web_fetch({"url": "https://example.com:8443/p?q=1"}, agent_config)
+        assert stream.call_args.args[1] == "https://93.184.216.34:8443/p?q=1"
+        assert stream.call_args.kwargs["headers"]["Host"] == "example.com:8443"
+        assert stream.call_args.kwargs["extensions"] == {"sni_hostname": "example.com"}
+
+    def test_idn_host_builds_a_real_request(self, agent_config):
+        page = _make_response(content=b"<html><body><article><p>Idn page, with enough text.</p></article></body></html>")
+        with _fetch_patch(page) as stream:
+            exec_web_fetch({"url": "https://m\u00fcnchen.de:8443/p"}, agent_config)
+        kwargs = stream.call_args.kwargs
+        request = httpx.Request("GET", stream.call_args.args[1], headers=kwargs["headers"],
+                                extensions=kwargs["extensions"])
+        assert request.headers["host"] == "xn--mnchen-3ya.de:8443"
+        assert request.extensions["sni_hostname"] == "xn--mnchen-3ya.de"
+
+    def test_ipv6_address_is_bracketed(self, agent_config, _public_dns):
+        _public_dns.return_value = [(10, 1, 6, "", ("2606:2800:220:1::1", 0, 0, 0))]
+        page = _make_response(content=b"<html><body><article><p>Pinned page, with enough text.</p></article></body></html>")
+        with _fetch_patch(page) as stream:
+            exec_web_fetch({"url": "https://example.com/p"}, agent_config)
+        assert stream.call_args.args[1] == "https://[2606:2800:220:1::1]/p"
+
+    def test_proxy_environment_is_ignored(self, agent_config):
+        page = _make_response(content=b"<html><body><article><p>Direct page, with enough text.</p></article></body></html>")
+        patcher = _fetch_patch(page)
+        with patcher:
+            exec_web_fetch({"url": "https://example.com/p"}, agent_config)
+        assert patcher.client_cls.call_args.kwargs["trust_env"] is False
+
+
+class TestDeadline:
+    def test_slow_body_is_cut_off(self, agent_config):
+        from src.tools import web_fetch
+        page = _make_response(content=b"a" * 200_000)  # several chunks
+        with _fetch_patch(page), patch("src.tools.web_fetch.time.monotonic",
+                                       side_effect=[0, web_fetch._DEADLINE + 1, web_fetch._DEADLINE + 2]):
+            result = exec_web_fetch({"url": "https://example.com/slow"}, agent_config)
+        assert "took longer than" in result
 
 
 class TestEncoding:
@@ -264,10 +326,9 @@ class TestUrlValidation:
 
     def test_oversized_label_reaches_httpx_still_handled(self, agent_config):
         # Even if pre-flight validation were bypassed, a UnicodeError raised
-        # from httpx.get must be caught and returned, never propagated.
+        # from httpx must be caught and returned, never propagated.
         url = "https://example.com/ok"
-        with patch("src.tools.web_fetch.httpx.get",
-                   side_effect=UnicodeError("label too long")):
+        with _ClientPatch(side_effect=UnicodeError("label too long")):
             result = exec_web_fetch({"url": url}, agent_config)
         assert "Error fetching" in result
         assert url in result
@@ -283,8 +344,7 @@ class TestUrlValidation:
 
     def test_invalid_url_value_error_handled(self, agent_config):
         url = "https://example.com/ok"
-        with patch("src.tools.web_fetch.httpx.get",
-                   side_effect=httpx.InvalidURL("bad url")):
+        with _ClientPatch(side_effect=httpx.InvalidURL("bad url")):
             result = exec_web_fetch({"url": url}, agent_config)
         assert "Error fetching" in result
         assert url in result
