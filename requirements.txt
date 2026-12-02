@@ -9,7 +9,7 @@ rich
 prompt_toolkit
 httpx
 trafilatura
-pypdf[crypto]
+pypdf[crypto,fonts]
 python-docx
 openpyxl
 websockets
