@@ -10,7 +10,9 @@ per-feature detail; this page is the map.
 
 | Component | Owns | Where |
 |---|---|---|
-| Entry point | Boot, wiring, one `agent_worker` per agent, extraction and dreaming loops | `run.py` |
+| Entry point | Boot and wiring only | `run.py` |
+| Turn worker | One `agent_worker` per agent: runs a turn, saves the transcript, sends the reply | `src/worker.py` |
+| Memory loops | Extraction and dreaming passes, one loop each per container | `src/memory_loops.py` |
 | Container | The manifest, the agents, one inbound queue per agent, routing | `src/container.py` |
 | Agent | The turn loop, session history, system prompt, cancel | `src/agent/agent.py` |
 | Conversation store | Transcripts on disk, titles, resume | `src/agent/conversation_store.py` |
@@ -58,24 +60,24 @@ Example: `src/tools/dispatcher.py`.
 ### Messages between channels and the core
 One way: `IncomingMessage` / `OutgoingMessage` (`src/channels/base.py`) on asyncio queues.
 Example: `src/channels/router.py`.
-Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. **Direction (#642):** the channels build frames inline today; the direction is one `src/channels/frames.py` that defines them.
+Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. One way: the outbound reply, audio, hello and relay frames are built by `src/channels/frames.py`, and each channel adds its own routing fields (`session_id`, `handoffs`) at the call site. Not yet in it: the `agent_status`, `meta`, snapshot, upload and document-card frames of the local console.
 
 ### Storage
 Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; the portal uses its own database (`portal/db.py`, `portal/migrations/`).
-**Direction, SQLite connection and migration (#640):** `schedule_store/db.py`, `crm/db.py` and `portfolio/db.py` each define the same `connect(path, readonly=)`, and only `usage_store._migrate` can add a column. The direction is one shared helper for both.
+One way to open a store: `src/sqlite_util.py`, `connect(path, readonly=, pragmas=)`; each store's `db.py` passes its own pragma (schedules: WAL; CRM and portfolio: foreign keys). One way to add a column to an existing table: `add_missing_columns` in the same file (used by `src/usage_store.py`; the other stores call it when they first need a new column).
 
 ### Configuration
-**Direction (#639).** Three places hold settings today: `AgentConfig` fields (`src/config.py`), `os.environ` reads in `run.py:main` (46 of them, including every channel's settings), and manifest YAML (`src/container.py`). The direction is that each channel's config reads its own environment through a `from_env` method. Secrets are env only. Done for `EmailChannelConfig` and `LocalWebConfig` (#639): `run.py` calls `Config.from_env(os.environ)`. The WebSocket, portal and peer channels have no config dataclass yet; their env reads are still in `run.py:main`.
+Settings live in three places: `AgentConfig` fields (`src/config.py`), the container manifest (`src/container.py`), and `os.environ`. One way for a channel that has a config dataclass: the dataclass reads its own environment in `from_env`, and `run.py:main` calls it with `os.environ` (`EmailChannelConfig`, `LocalWebConfig` in `src/config.py`). The WebSocket, portal and peer channels have no config dataclass, so `run.py:main` still reads their variables. Secrets are env only.
 
 ### Errors and logging
 One way: module `logging.getLogger(__name__)`, configured once in `run.py:_configure_logging`. A tool never raises to the loop: executors return `"Error: ..."` strings and `Agent._run_tool_call` is the backstop.
 
 ### Calls to outside services
-LLM: `src/llm.py:call_llm`, with `_is_retryable`. Email: `fastmail.py` with its own send retry in `email.py`. Web: `web_fetch.py` calls `httpx` directly. **Open:** retry is implemented separately for the LLM and for email; that is probably right (different failure modes) but a human should say so.
+LLM: `src/llm.py:call_llm`, with `_is_retryable`. Email: `fastmail.py` with its own send retry in `email.py`. Web: `src/tools/web_fetch.py` calls `httpx` directly, connects to the address it checked (not a second DNS lookup), refuses non-public addresses on every redirect hop, ignores proxy variables, and caps the body at 5 MB and the fetch at 60 s. **Open:** retry is implemented separately for the LLM and for email; that is probably right (different failure modes) but a human should say so.
 
 ### Authentication
 WebSocket: pairing token in the first frame. Peer: bearer token, `hmac.compare_digest`. Portal client: bearer header. Portal service: sessions and CSRF in `portal/auth.py`, `portal/csrf.py`.
-**Direction (#637):** `ws.py` compares its pairing token with `!=`; peer and portal use `compare_digest`. All secret comparisons use `compare_digest`.
+All secret comparisons use `hmac.compare_digest` (`src/channels/ws.py`, `src/channels/peer.py`, `portal/csrf.py`).
 
 ### Skills and tools exposed to the model
 One way: a skill is markdown in `skills/<name>/SKILL.md`, loaded by `load_skill`. A tool is a schema in `src/tools/schemas.py` plus an executor in `src/tools/dispatcher.py`. A skill's `tools:` field unlocks an opt-in tool.
