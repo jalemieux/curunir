@@ -87,6 +87,6 @@ One way to run an eval: `python -m eval run <suite> --model <id>` (`eval/__main_
 
 ## Frontend
 
-One chat module, two hosts. The shared files live in `portal/static/chat/` (`chat.js`, `chat.css`, `connection.js`, `sidebar.js`, `uploads.js`): the portal serves them with its other static folders, and the local console mounts the same folder at `/static/chat` (`src/channels/local_web.py`). The portal is built from `portal/` alone, so the one copy sits there. `tests/js/` imports the files from that path.
+One chat module, two hosts. The shared files live in `portal/static/chat/` (`chat.js`, `chat.css`, `connection.js`, `sidebar.js`, `uploads.js`): the local console mounts the folder at `/static/chat` today (`src/channels/local_web.py`), and the portal will serve it with its other static folders once its pasted copy is replaced (second pull request). The portal is built from `portal/` alone, so the one copy sits there. `tests/js/` imports the files from that path.
 
 The local console page (`src/local_ui/static/index.html`) is the host: a sidebar of date-grouped, searchable chats, an agent picker in the header, the chat pane, an Artifacts page, and Settings pages (Schedules, Memory, Usage, plus persona modules). Under 48rem the sidebar is a drawer. The hosted portal still carries its own pasted copy of the chat code in `portal/static/index.html`; replacing it with the shared module is planned (design note: `docs/superpowers/specs/2026-12-03-web-chat-redesign-design.md`).

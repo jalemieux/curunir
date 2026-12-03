@@ -10,7 +10,7 @@ The portal is built from the `portal/` folder alone (`rootDir: portal` on Render
 
 ## Decision
 
-The shared chat files live in `portal/static/chat/`: `chat.js`, `chat.css`, `connection.js`, `sidebar.js`, `uploads.js`. The portal serves them like its other static folders. The local console adds one mount in `src/channels/local_web.py` that serves the same folder at `/static/chat`. There is one copy and no copy step. The node tests in `tests/js/` import from the new path.
+The shared chat files live in `portal/static/chat/`: `chat.js`, `chat.css`, `connection.js`, `sidebar.js`, `uploads.js`. The local console serves them today: it adds one mount in `src/channels/local_web.py` that serves the folder at `/static/chat`. The portal does not serve the folder yet; it will when the second pull request replaces its pasted copy and adds a mount in `portal/app.py`. There is one copy and no copy step. The node tests in `tests/js/` import from the new path.
 
 Fallback, if `src/` should not read a path under `portal/`: keep the canonical files in `src/local_ui/static/` and commit a copy under `portal/static/chat/`, made by a script and checked by a test that fails when the two differ.
 

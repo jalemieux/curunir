@@ -943,7 +943,7 @@ function appendMessage(role, thinking = false) {
 // within 48px of) the bottom. Updated on user scrolls; content growth fires
 // no scroll event, so a pinned reader stays pinned while the stream grows
 // the pane. The programmatic scroll lands at the bottom and re-confirms it.
-// (Canonical copy with node tests: src/local_ui/static/chat.js.)
+// (Canonical copy with node tests: portal/static/chat/chat.js.)
 let scrollPinned = true;
 messagesEl.addEventListener("scroll", () => {
   scrollPinned =

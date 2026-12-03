@@ -238,6 +238,12 @@ class LocalWebChannel:
                 StaticFiles(directory=str(_CHAT_STATIC_DIR)),
                 name="static-chat",
             )
+        else:
+            logger.warning(
+                "local console: shared chat files not found at %s; the chat "
+                "page will not load (is portal/ missing from this install?)",
+                _CHAT_STATIC_DIR,
+            )
         if _STATIC_DIR.is_dir():
             app.mount(
                 "/static", StaticFiles(directory=str(_STATIC_DIR)), name="static"
