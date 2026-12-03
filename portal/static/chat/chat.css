@@ -77,7 +77,7 @@
 }
 .cu-toolbar {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--border);
+  gap: 0.5rem 0.75rem; flex-wrap: wrap; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border);
   flex-shrink: 0; font-size: 12px; color: var(--header-text);
 }
 .cu-toolbar-right { display: flex; align-items: center; gap: 10px; }
