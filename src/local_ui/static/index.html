@@ -117,8 +117,12 @@
     border-radius: 0.5rem; display: flex; align-items: center; gap: 0.375rem; min-height: 2.5rem;
   }
   .conv-row:hover { background: var(--hover-bg); }
-  .conv-row.active { background: var(--accent-soft, var(--hover-bg)); font-weight: 600; }
-  .conv-title { font-size: 0.875rem; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .conv-row.active { background: var(--accent-soft, var(--hover-bg)); }
+  .conv-row.active .conv-title { font-weight: 600; }
+  .conv-title {
+    font: inherit; font-size: 0.875rem; color: var(--fg); text-align: left; background: transparent; border: 0; padding: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; min-height: 2.5rem; cursor: pointer;
+  }
   .conv-meta { display: flex; gap: 0.375rem; align-items: center; flex-shrink: 0; }
   .conv-time { display: none; }
   .conv-channel {
@@ -181,8 +185,8 @@
   .art-pb pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   @media (max-width: 48rem) {
     .menu-btn, .side-close { display: inline-grid; place-items: center; }
-    .conv-sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; transform: translateX(-100%); transition: transform .18s ease; width: min(20rem, 85vw); }
-    body.side-open .conv-sidebar { transform: none; box-shadow: 8px 0 24px rgba(0,0,0,.2); }
+    .conv-sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; transform: translateX(-100%); visibility: hidden; transition: transform .18s ease, visibility 0s .18s; width: min(20rem, 85vw); }
+    body.side-open .conv-sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: 8px 0 24px rgba(0,0,0,.2); }
     .art-preview { position: fixed; inset: 3.25rem 0 0 0; width: auto; max-width: none; background: var(--bg); z-index: 15; border-left: 0; }
     .files-list { padding: 0 1rem 1rem; }
     .files-filter, .art-head { margin-left: 1rem; margin-right: 1rem; padding-left: 0; padding-right: 0; }
@@ -567,9 +571,14 @@ const openArtifactsBtn = document.getElementById("open-artifacts");
 const openSettingsBtn = document.getElementById("open-settings");
 // Phone drawer for the conversation sidebar.
 function setSideOpen(open) {
+  const wasOpen = document.body.classList.contains("side-open");
   document.body.classList.toggle("side-open", open);
   document.getElementById("scrim").hidden = !open;
   document.getElementById("menu-btn").setAttribute("aria-expanded", open ? "true" : "false");
+  // Move focus into the drawer when it opens, and back to the menu button when
+  // it closes, so keyboard and screen-reader users are never left behind it.
+  if (open) document.getElementById("conv-new").focus();
+  else if (wasOpen) document.getElementById("menu-btn").focus();
 }
 document.getElementById("menu-btn").addEventListener("click", () => setSideOpen(true));
 document.getElementById("side-close").addEventListener("click", () => setSideOpen(false));
@@ -1430,11 +1439,9 @@ function renderConversations() {
     }
     const row = document.createElement("div");
     row.className = rowClass(c, activeSessionId, unread);
-    row.tabIndex = 0;
-    row.setAttribute("role", "button");
     if (row.classList.contains("unread")) row.title = "New reply";
     row.innerHTML =
-      '<div class="conv-title"></div>' +
+      '<button type="button" class="conv-title"></button>' +
       '<div class="conv-meta"><span class="conv-channel"></span></div>' +
       '<button class="conv-del" title="Delete conversation" aria-label="Delete conversation">✕</button>';
     row.querySelector(".conv-title").textContent = c.title || "New conversation";
@@ -1442,9 +1449,6 @@ function renderConversations() {
     if (c.channel && c.channel !== "local_web") chEl.textContent = c.channel; else chEl.remove();
     const open = () => { activateTab("chat"); switchConversation(c.session_id); };
     row.addEventListener("click", open);
-    row.addEventListener("keydown", (e) => {
-      if (e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); }
-    });
     row.querySelector(".conv-del").addEventListener("click", (e) => {
       e.stopPropagation();
       deleteConversation(c.session_id);
