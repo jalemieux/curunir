@@ -21,6 +21,7 @@ from pathlib import Path
 
 from croniter import croniter
 
+from src import artifacts
 from src.agent import conversation_store
 from src.config import AgentConfig
 from src.crm import engine as crm_engine
@@ -309,23 +310,23 @@ def memory_file(config: AgentConfig, relpath: str) -> dict:
     }
 
 
-def _generated_root(config: AgentConfig) -> Path:
-    # Deliverables are container-shared, not per-agent (config.shared_dir
-    # equals context_dir in the legacy single-agent layout).
-    return (Path(config.shared_dir) / "workspace" / "generated").resolve()
+_generated_root = artifacts.generated_root
 
 
 # Directories/files under the generated dir we never expose.
 _GEN_SKIP = {"__pycache__"}
 
 
-def generated_files(config: AgentConfig) -> list[dict]:
+def generated_files(config: AgentConfig, session_id: str | None = None) -> list[dict]:
     """Flat, newest-first listing of ``context/workspace/generated/``.
 
     Each row is ``{"relpath", "name", "size", "mtime", "mime"}`` — a posix
     relpath (subdirs reachable), the basename, byte size, mtime (epoch seconds),
     and a best-effort MIME type via :func:`mimetypes.guess_type`. Dotfiles and
-    ``__pycache__`` are skipped. Returns ``[]`` if the dir is absent — nothing
+    ``__pycache__`` are skipped. Each row also carries ``session_id``,
+    ``tool_call_id`` and ``created_at`` from the artifact index (src/artifacts.py),
+    all ``None`` for a file made before it existed; ``session_id`` filters the
+    list to one session. Returns ``[]`` if the dir is absent — nothing
     has been generated yet. The rail groups by day client-side; this stays a
     flat list sorted newest-first by mtime.
     """
@@ -333,6 +334,7 @@ def generated_files(config: AgentConfig) -> list[dict]:
     if not root.is_dir():
         return []
 
+    index = artifacts.load_index(config)
     rows: list[dict] = []
     for entry in root.rglob("*"):
         if not entry.is_file():
@@ -342,8 +344,15 @@ def generated_files(config: AgentConfig) -> list[dict]:
             continue
         stat = entry.stat()
         mime, _ = mimetypes.guess_type(entry.name)
+        relpath = entry.relative_to(root).as_posix()
+        source = index.get(relpath, {})
+        if session_id is not None and source.get("session_id") != session_id:
+            continue
         rows.append({
-            "relpath": entry.relative_to(root).as_posix(),
+            "relpath": relpath,
+            "session_id": source.get("session_id"),
+            "tool_call_id": source.get("tool_call_id"),
+            "created_at": source.get("ts"),
             "name": entry.name,
             "size": stat.st_size,
             "mtime": stat.st_mtime,
