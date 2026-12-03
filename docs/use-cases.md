@@ -86,9 +86,9 @@ What people come to Curunir to do, most common first. Walkthroughs of the web UI
 ## 10. Find and reuse what the agent made
 
 - **Who**: anyone who asked for a report, a PDF or a file in an earlier session.
-- **Goal**: get the file again, open it, download it.
-- **Start**: the conversation that made it, or a place that lists every file the agent made.
-- **Success**: the file can be previewed and downloaded, and the person can tell which conversation it came from. The local console has this today as a Files panel. The hosted portal does not list files.
+- **Goal**: get the file again and download it.
+- **Start**: the Files rail on the local console's Chat tab, which lists what the agent wrote to its generated folder, newest first. On the hosted portal a file reaches the person only as a card in the reply; there is no list.
+- **Success**: the file downloads. There is no preview, and the list does not say which conversation a file came from.
 - **Last verdict**: not yet walked.
 
 ## 11. Come back to an earlier conversation
@@ -102,9 +102,9 @@ What people come to Curunir to do, most common first. Walkthroughs of the web UI
 ## 12. See and change what the agent knows
 
 - **Who**: an owner who wants control over what is remembered.
-- **Goal**: read the profile and memory, and the identity the agent runs as; correct them.
-- **Start**: the Memory and Identity panels, or `/identity`, `/profile`, `/preferences`, `/personality`.
-- **Success**: the current text is shown first, a change is saved, and the next conversation reflects it.
+- **Goal**: read what the agent remembers about them, and correct it.
+- **Start**: the Memory tab on the local console, a read-only tree of the memory files. Changes are made by telling the agent in chat, or with `/identity`, `/profile`, `/preferences`, `/personality`.
+- **Success**: the memory text can be read, a correction made in chat is saved, and the next conversation reflects it. There is no edit-in-place and no Identity panel.
 - **Last verdict**: not yet walked.
 
 ## 13. Work with more than one agent
@@ -143,8 +143,8 @@ What people come to Curunir to do, most common first. Walkthroughs of the web UI
 
 - **Who**: a user of the hosted portal (not the local console).
 - **Goal**: reach their agent.
-- **Start**: the portal sign-in page.
-- **Success**: the person lands in their conversation. A wrong password or an expired session says what to do.
+- **Start**: the one-time sign-in link sent to them. The portal has no password. The link opens a confirm page showing the email, and confirming starts the session.
+- **Success**: the person lands in their conversation. A used, expired or invalid link shows an error page.
 - **Last verdict**: not yet walked.
 
 ## Open questions for the owner
