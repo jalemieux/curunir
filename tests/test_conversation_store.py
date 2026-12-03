@@ -230,3 +230,22 @@ def test_due_excludes_too_short_conversation(tmp_context):
     cs.save(tmp_context, "sess-1", short, now=_utc(2026, 5, 10, 12, 0, 0))
     now = _utc(2026, 5, 10, 13, 0, 0)
     assert cs.due_for_extraction(tmp_context, now=now) == []
+
+
+def test_rename_survives_later_saves(tmp_context):
+    cs.save(tmp_context, "sess-1", _grown_history())
+    assert cs.rename(tmp_context, "sess-1", "  Trip   plan ") is True
+    assert cs.list_conversations(tmp_context)[0]["title"] == "Trip plan"
+    cs.save(tmp_context, "sess-1", _grown_history() + [{"role": "assistant", "content": "a2"}])
+    assert cs.list_conversations(tmp_context)[0]["title"] == "Trip plan"
+
+
+def test_rename_to_blank_restores_the_derived_title(tmp_context):
+    cs.save(tmp_context, "sess-1", _grown_history())
+    cs.rename(tmp_context, "sess-1", "Mine")
+    cs.rename(tmp_context, "sess-1", "   ")
+    assert cs.list_conversations(tmp_context)[0]["title"] == "q1"
+
+
+def test_rename_of_a_missing_conversation_is_false(tmp_context):
+    assert cs.rename(tmp_context, "nope", "x") is False

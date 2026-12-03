@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 _TITLE_MAX = 60
+_TITLE_MAX_CUSTOM = 120  # a title the owner typed
 _PREVIEW_MAX = 140
 
 # A conversation is "settled" once this long has elapsed since its last turn;
@@ -170,7 +171,8 @@ def save(context_dir: Path, session_id: str, history: list[dict], *,
     record = {
         "session_id": session_id,
         "channel": channel if channel is not None else existing.get("channel"),
-        "title": _derive_title(history),
+        "title": existing.get("custom_title") or _derive_title(history),
+        "custom_title": existing.get("custom_title"),
         "preview": _derive_preview(history),
         "created_at": existing.get("created_at") or now.isoformat(),
         "updated_at": now.isoformat(),
@@ -179,6 +181,23 @@ def save(context_dir: Path, session_id: str, history: list[dict], *,
         "history": history,
     }
     _atomic_write(path, record)
+
+
+def rename(context_dir: Path, session_id: str, title: str) -> bool:
+    """Give a conversation a title of the owner's choosing.
+
+    The title survives later saves. A blank title goes back to the one derived
+    from the first message. Returns False if the conversation does not exist.
+    """
+    path = _path(context_dir, session_id)
+    record = _read(path)
+    if record is None:
+        return False
+    title = " ".join(title.split())[:_TITLE_MAX_CUSTOM]
+    record["custom_title"] = title or None
+    record["title"] = title or _derive_title(record.get("history", []))
+    _atomic_write(path, record)
+    return True
 
 
 def set_extracted(context_dir: Path, session_id: str, archive_path: str | None, *,
