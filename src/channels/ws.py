@@ -367,6 +367,8 @@ class WebSocketChannel:
         await self.in_queue.put(msg)
 
     async def send(self, msg: OutgoingMessage) -> None:
+        if msg.reasoning:
+            return  # the CLI has no reasoning view
         connection = self._connections.get(msg.session_id)
         if connection is None:
             logger.warning(

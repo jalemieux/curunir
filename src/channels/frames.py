@@ -55,3 +55,8 @@ def audio_frame(msg: OutgoingMessage) -> dict:
 def agent_message_frame(payload: dict) -> dict:
     """The portal relay envelope around a reply or audio frame."""
     return {"type": "agent_message", "payload": payload}
+
+
+def reasoning_frame(msg: OutgoingMessage) -> dict:
+    """A piece of the model's reasoning text, live only. Not part of the reply."""
+    return {"type": "reasoning_delta", "content": msg.reasoning, **({"agent": msg.agent} if msg.agent else {})}

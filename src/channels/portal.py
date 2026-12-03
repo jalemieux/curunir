@@ -56,7 +56,7 @@ from src.channels._attachments import (
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
-from src.channels.frames import agent_message_frame, audio_frame, reply_frame
+from src.channels.frames import agent_message_frame, audio_frame, reasoning_frame, reply_frame
 
 
 logger = logging.getLogger(__name__)
@@ -453,6 +453,11 @@ class PortalChannel:
         # on flush, the file may be gone by then.
         if msg.attachments:
             _enrich_attachments(msg.attachments, self.project_root)
+
+        if msg.reasoning:
+            payload = {**reasoning_frame(msg), "session_id": msg.session_id}
+            await self._deliver(json.dumps(agent_message_frame(payload)), ephemeral=True)
+            return
 
         if msg.audio:
             # Its own frame shape inside the relay envelope: the service only

@@ -60,7 +60,7 @@ Example: `src/tools/dispatcher.py`.
 ### Messages between channels and the core
 One way: `IncomingMessage` / `OutgoingMessage` (`src/channels/base.py`) on asyncio queues.
 Example: `src/channels/router.py`.
-Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. One way: the outbound reply, audio, hello and relay frames are built by `src/channels/frames.py`, and each channel adds its own routing fields (`session_id`, `handoffs`) at the call site. Not yet in it: the `agent_status`, `meta`, snapshot, upload and document-card frames of the local console.
+Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. One way: the outbound reply, audio, reasoning, hello and relay frames are built by `src/channels/frames.py`, and each channel adds its own routing fields (`session_id`, `handoffs`) at the call site. Not yet in it: the `agent_status`, `meta`, snapshot, upload and document-card frames of the local console. Reasoning text (`reasoning_delta`) is live only: it is never saved, the CLI and email channels drop it, and the portal delivers it ephemerally.
 
 ### Storage
 Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; the portal uses its own database (`portal/db.py`, `portal/migrations/`).

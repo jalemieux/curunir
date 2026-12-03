@@ -396,7 +396,7 @@ class EmailChannel:
         Replies with no matching ledger entry (proactive / non-email-originated)
         are best-effort: a failure is logged, nothing is queued.
         """
-        if not msg.final or not msg.content:
+        if msg.reasoning or not msg.final or not msg.content:
             return
         in_reply_to = msg.reply_address.get("in_reply_to")
         to = msg.reply_address.get("to")

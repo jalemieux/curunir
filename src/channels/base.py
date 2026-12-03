@@ -51,6 +51,10 @@ class OutgoingMessage:
     # message carrying it has no text: channels send it as its own frame
     # type and a client that does not know it ignores it.
     audio: dict | None = None
+    # A piece of the model's reasoning text, live only (never saved). A message
+    # carrying it has no reply text and is never final: channels that show
+    # reasoning send it as its own frame type, and the others drop it.
+    reasoning: str | None = None
 
 
 class Channel(Protocol):
