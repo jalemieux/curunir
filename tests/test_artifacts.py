@@ -105,6 +105,7 @@ async def test_agent_loop_records_a_written_file_under_its_session(agent_config)
     }])
     with patch("src.agent.agent.call_llm", new_callable=AsyncMock,
                side_effect=[call, LLMResponse(text="Done", tool_calls=None)]):
-        await Agent(agent_config).handle("make a report", "s1")
+        await Agent(agent_config).handle("make a report", "sched:daily-brief:1700000000")
     entry = artifacts.load_index(agent_config)["report.md"]
-    assert (entry["session_id"], entry["tool_call_id"]) == ("s1", "call_9")
+    # the full session id, not the 8-character log prefix
+    assert (entry["session_id"], entry["tool_call_id"]) == ("sched:daily-brief:1700000000", "call_9")

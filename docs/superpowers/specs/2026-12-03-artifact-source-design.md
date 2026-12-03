@@ -13,4 +13,5 @@ Design note, agreed with the architect in board thread 23160 (message 23172).
 
 ## Accepted limits
 - Two sessions running `bash` at the same moment can be misattributed. `write` is exact.
+- A file that is rewritten under a name already in the index keeps its first source, so a reused file name shows the chat that first made it.
 - The portal has no file listing or download yet. That is separate work.
