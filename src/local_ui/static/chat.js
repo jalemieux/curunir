@@ -162,7 +162,12 @@ export function createChat(config) {
       breaks: true,
     });
   }
-  const md = (text) => (window.marked ? window.marked.parse(text) : text);
+  // Agent text is untrusted (it can echo a web page or a mail): sanitize the HTML
+  // before it reaches innerHTML, and fall back to escaped text if either library is missing.
+  const md = (text) =>
+    window.marked && window.DOMPurify
+      ? window.DOMPurify.sanitize(window.marked.parse(text))
+      : escapeHtml(text);
 
   // Stable per-send id so the connection layer can buffer+replay a durable
   // frame across a reconnect without the server processing it twice (the

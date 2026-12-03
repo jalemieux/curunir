@@ -6,11 +6,18 @@
 <title>Curunir — Local Console</title>
 <!-- Pinned to v4: the setOptions({highlight}) API used by chat.js was removed
      in marked v5+. Matches the portal. -->
-<script src="https://cdn.jsdelivr.net/npm/marked@4/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"
+        integrity="sha384-QsSpx6a0USazT7nK7w8qXDgpSAPhFsb2XtpoLFQ5+X2yFN6hvCKnwEzN8M5FWaJb"
+        crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.5/dist/purify.min.js"
+        integrity="sha384-7FXQySTrDscwsLx1i8RIqZM/JHoUVstx4CuL2b7tziI4Glhp3/3dm/j3qUTheVXE"
+        crossorigin="anonymous"></script>
 <!-- Two highlight.js themes; chat.js toggles `disabled` to match light/dark. -->
 <link id="cu-hljs-light" rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release/build/styles/github.min.css" />
 <link id="cu-hljs-dark" rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release/build/styles/github-dark.min.css" disabled />
-<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release/build/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"
+        integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp"
+        crossorigin="anonymous"></script>
 <!-- Human-readable cron for the Schedules panel. Vendored locally (served from
      /static) so the loopback/Docker console works without CDN reachability. -->
 <script src="/static/cronstrue.min.js"></script>
@@ -976,7 +983,7 @@ async function openMemoryFile(relpath) {
   view.innerHTML = '<span class="muted">Loading…</span>';
   try {
     const d = await apiGet("/api/memory/file", agentParams({ path: relpath }));
-    view.innerHTML = marked.parse(d.content || "");
+    view.innerHTML = DOMPurify.sanitize(marked.parse(d.content || ""));
   } catch (e) { view.innerHTML = `<span class="err">${e.message}</span>`; }
 }
 
@@ -986,7 +993,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
 
 // Render a schedule prompt as Markdown using the same global `marked` the chat
 // and Memory panels already load; fall back to escaped text if it's unavailable.
-const md = (s) => (window.marked ? marked.parse(String(s ?? "")) : esc(s));
+const md = (s) => (window.marked ? DOMPurify.sanitize(marked.parse(String(s ?? ""))) : esc(s));
 
 // cron → human-readable English via the vendored cronstrue; null on any failure
 // (missing lib or unparseable expr) so callers can fall back to the raw cron.
