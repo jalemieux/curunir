@@ -299,6 +299,8 @@ async def main():
             cancel_session=container.request_cancel,
             uploads_dir=uploads_dir,
             project_root=str(config.repo_root),
+            config=config,
+            agent_configs=configs,
         )
         channels["portal"] = portal_channel
         logger.info("Portal channel enabled for %s", portal_url)

@@ -1013,3 +1013,87 @@ async def test_audio_chunk_rides_the_agent_message_envelope_and_is_ephemeral(por
         content="", channel="portal", session_id="s", reply_address={}, final=False, agent="default", audio=audio,
     ))
     assert sent == [{"type": "agent_message", "payload": {**audio, "session_id": "s", "agent": "default"}}]
+
+
+# --- generated files (artifacts) over the socket ---------------------------
+
+async def _files_roundtrip(portal_server, agent_config, payload, **kw):
+    ch = PortalChannel(in_queue=asyncio.Queue(), url=portal_server["url"], token="t",
+                       config=agent_config, **kw)
+    task = asyncio.create_task(ch.start())
+    try:
+        await portal_server["accept"]()
+        await portal_server["send"]({"type": "user_message", "payload": payload})
+        raw = await asyncio.wait_for(portal_server["received"].get(), timeout=2.0)
+        return json.loads(raw)
+    finally:
+        task.cancel()
+
+
+def _gen(agent_config):
+    d = agent_config.shared_dir / "workspace" / "generated"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+@pytest.mark.asyncio
+async def test_files_request_lists_generated_files(portal_server, agent_config):
+    (_gen(agent_config) / "memo.md").write_text("hi")
+    msg = await _files_roundtrip(
+        portal_server, agent_config, {"command": "files_request", "session_id": "tab-F"})
+    assert msg["type"] == "agent_message"
+    p = msg["payload"]
+    assert p["type"] == "files_snapshot" and p["session_id"] == "tab-F"
+    assert [f["relpath"] for f in p["files"]] == ["memo.md"]
+
+
+@pytest.mark.asyncio
+async def test_file_request_returns_any_mime_type_within_the_cap(portal_server, agent_config):
+    (_gen(agent_config) / "reply.mp3").write_bytes(b"\x00\x01audio")
+    msg = await _files_roundtrip(
+        portal_server, agent_config,
+        {"command": "file_request", "session_id": "tab-F", "path": "reply.mp3"})
+    p = msg["payload"]
+    assert p["type"] == "file_data" and p["session_id"] == "tab-F"
+    import base64
+    assert base64.b64decode(p["data"]) == b"\x00\x01audio"
+    assert p["name"] == "reply.mp3"
+
+
+@pytest.mark.asyncio
+async def test_file_request_refuses_a_path_outside_the_folder(portal_server, agent_config):
+    _gen(agent_config)
+    (agent_config.shared_dir / "secret.txt").write_text("no")
+    msg = await _files_roundtrip(
+        portal_server, agent_config,
+        {"command": "file_request", "session_id": "tab-F", "path": "../../secret.txt"})
+    p = msg["payload"]
+    assert p["error"] == "invalid path" and "data" not in p
+
+
+@pytest.mark.asyncio
+async def test_file_request_over_the_cap_gives_an_error(portal_server, agent_config, monkeypatch):
+    (_gen(agent_config) / "big.bin").write_bytes(b"x" * 20)
+    monkeypatch.setattr(portal_mod, "_MAX_DOC_BYTES", 10)
+    msg = await _files_roundtrip(
+        portal_server, agent_config,
+        {"command": "file_request", "session_id": "tab-F", "path": "big.bin"})
+    assert "larger" in msg["payload"]["error"]
+
+
+@pytest.mark.asyncio
+async def test_file_request_for_a_missing_file_or_unknown_agent(portal_server, agent_config):
+    _gen(agent_config)
+    msg = await _files_roundtrip(
+        portal_server, agent_config,
+        {"command": "file_request", "session_id": "tab-F", "path": "nope.md"})
+    assert msg["payload"]["error"] == "file not found"
+
+
+@pytest.mark.asyncio
+async def test_files_request_for_an_unknown_agent_is_an_error(portal_server, agent_config):
+    msg = await _files_roundtrip(
+        portal_server, agent_config,
+        {"command": "files_request", "session_id": "tab-F", "agent": "ghost"})
+    assert msg["payload"]["error"] == "unknown agent"
+    assert msg["payload"]["agent"] == "ghost"
