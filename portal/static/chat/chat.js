@@ -11,7 +11,7 @@
 // hooks.onSocketOpen(), hooks.onFollowHandoff(). Local passes none of them.
 //
 // Depends on globals `marked` and `hljs` (loaded via <script> in the host).
-// Canonical home: src/local_ui/static/. See the design doc:
+// Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). See the design doc:
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
 import {

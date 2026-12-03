@@ -9,7 +9,7 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { handoffTargets } = await import(
-  path.resolve(here, "../../src/local_ui/static/chat.js")
+  path.resolve(here, "../../portal/static/chat/chat.js")
 );
 
 // Absent / non-array → nothing to offer (every frame before this field existed).

@@ -1,6 +1,6 @@
 /* chat.css — shared chat-pane styles + console theme tokens.
  *
- * Canonical home: src/local_ui/static/. Designed to be lifted into the portal
+ * Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). Designed to be lifted into the portal
  * in Phase 2 (see docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md).
  *
  * All chat-pane rules are namespaced under `.cu-chat` (or the global overlay

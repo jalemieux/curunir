@@ -76,6 +76,8 @@ LOCAL_SESSION_ID = "local"
 _RECENT_MSG_CAP = 256
 
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "local_ui" / "static"
+# The shared chat module (also served by the portal) lives under portal/static/.
+_CHAT_STATIC_DIR = Path(__file__).resolve().parent.parent.parent / "portal" / "static" / "chat"
 
 
 class LocalWebChannel:
@@ -228,6 +230,14 @@ class LocalWebChannel:
     def _build_app(self) -> FastAPI:
         app = FastAPI()
 
+        # Mounted first: Starlette matches mounts in order, and "/static" would
+        # otherwise swallow "/static/chat/...".
+        if _CHAT_STATIC_DIR.is_dir():
+            app.mount(
+                "/static/chat",
+                StaticFiles(directory=str(_CHAT_STATIC_DIR)),
+                name="static-chat",
+            )
         if _STATIC_DIR.is_dir():
             app.mount(
                 "/static", StaticFiles(directory=str(_STATIC_DIR)), name="static"

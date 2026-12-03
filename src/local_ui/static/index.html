@@ -22,7 +22,7 @@
      /static) so the loopback/Docker console works without CDN reachability. -->
 <script src="/static/cronstrue.min.js"></script>
 <!-- Shared chat-pane styles + console theme tokens (light default / dark). -->
-<link rel="stylesheet" href="/static/chat.css" />
+<link rel="stylesheet" href="/static/chat/chat.css" />
 <style>
   /* Read-panel chrome only. Theme tokens (--bg, --fg, --border, --panel,
      --muted, --accent, --ok, --err …) come from chat.css so the panels
@@ -442,9 +442,9 @@
 </main>
 
 <script type="module">
-import { createConnection } from "/static/connection.js";
-import { createChat } from "/static/chat.js";
-import { routeUnhandledFrame, markRead, rowClass, agentsWithUnread } from "/static/sidebar.js";
+import { createConnection } from "/static/chat/connection.js";
+import { createChat } from "/static/chat/chat.js";
+import { routeUnhandledFrame, markRead, rowClass, agentsWithUnread } from "/static/chat/sidebar.js";
 
 // === Auth token ===
 // The operator opens http://host:port/?token=XXX. We read it once and reuse
