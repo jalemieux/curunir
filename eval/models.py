@@ -9,6 +9,7 @@ The list needs no key. Names come from outside, so control characters are remove
 
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import httpx
@@ -16,6 +17,7 @@ import httpx
 URL = "https://openrouter.ai/api/v1/models"
 SAVED = Path(__file__).parent / "model_sweep_models.txt"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_SAFE_ID = re.compile(r"[A-Za-z0-9._:/+-]+")
 
 
 def fetch(url: str = URL) -> list[dict]:
@@ -25,7 +27,8 @@ def fetch(url: str = URL) -> list[dict]:
 
 
 def clean(text) -> str:
-    return _CONTROL.sub("", str(text))
+    """Drop control characters and invisible format characters (such as a right-to-left override)."""
+    return "".join(c for c in _CONTROL.sub("", str(text)) if unicodedata.category(c) != "Cf")
 
 
 def per_million(price) -> float | None:
@@ -93,9 +96,9 @@ def parse_pick(text: str, count: int) -> list[int]:
 def save(ids: list[str], path: Path | None = None) -> None:
     """Replace the model lines in the saved file; its comment header stays."""
     path = path or SAVED
-    bad = [i for i in ids if re.search(r"[\s#@]", i)]
+    bad = [i for i in ids if not _SAFE_ID.fullmatch(i)]
     if bad:  # `run` reads this file as `id [provider]` with # comments, and @ splits a provider off
-        raise ValueError(f"cannot save {bad[0]!r}: ids may not hold a space, # or @")
+        raise ValueError(f"cannot save {clean(bad[0])!r}: an id may hold only letters, digits and . _ : / + -")
     keep = [ln for ln in path.read_text().splitlines() if ln.strip().startswith("#") or not ln.strip()] \
         if path.exists() else []
     while keep and not keep[-1].strip():

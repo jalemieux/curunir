@@ -106,7 +106,7 @@ def test_a_saved_list_reads_back_through_the_run_parser(tmp_path):
     assert parse_models(f.read_text().splitlines()) == [("openrouter/a/b", ""), ("openrouter/c/d:free", "")]
 
 
-@pytest.mark.parametrize("bad", ["a b", "a#b", "a@b"])
+@pytest.mark.parametrize("bad", ["a b", "a#b", "a@b", "a\u202eb", "a\nb", ""])
 def test_save_refuses_an_id_the_reader_would_misread(tmp_path, bad):
     with pytest.raises(ValueError):
         em.save([bad], tmp_path / "m.txt")
@@ -116,3 +116,7 @@ def test_pick_alone_saves(tmp_path, monkeypatch):
     monkeypatch.setattr(em, "SAVED", tmp_path / "m.txt")
     assert em.run(_args(words=["glm"], pick="1"), models=DATA) == 0
     assert "openrouter/z-ai/glm-5.2" in (tmp_path / "m.txt").read_text()
+
+
+def test_names_lose_invisible_direction_overrides():
+    assert em.clean("ab\u202ecd\u200b") == "abcd"
