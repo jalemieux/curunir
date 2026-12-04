@@ -7,6 +7,7 @@ Anything after the suite name that `run` does not know goes to the suite
 (`--id`, `--tag`, `--fixture`, `--no-grade`, `--list`, `-v`).
 
     python -m eval list
+    python -m eval models glm --tools --max-price 2 --save   # find models, save a choice
     python -m eval run default --model openrouter/z-ai/glm-5.2
     python -m eval run finance --id R6,F9                    # models from eval/model_sweep_models.txt
     python -m eval run dialogue --model a@baidu/fp8 --model b
@@ -196,6 +197,12 @@ def cmd_run(args, extra) -> int:
     return 1 if any(line.startswith("SKIP") or "(exit " in line for line in summary) else 0
 
 
+def cmd_models(args, _extra) -> int:
+    from eval import models
+
+    return models.run(args)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m eval", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -206,6 +213,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--model", action="append", default=[], metavar="ID[@PROVIDER]",
                    help=f"a model to run; repeat for several (default: the models in {MODELS_FILE.name})")
     r.set_defaults(fn=cmd_run)
+    m = sub.add_parser("models", help="search OpenRouter's models and save a choice")
+    m.add_argument("words", nargs="*", help="words the model id or name must contain")
+    m.add_argument("--tools", action="store_true", help="only models that support tool calls")
+    m.add_argument("--vision", action="store_true", help="only models that take images")
+    m.add_argument("--min-context", type=int, default=0, metavar="TOKENS")
+    m.add_argument("--max-price", type=float, default=None, metavar="USD", help="most you pay per million input tokens")
+    m.add_argument("--limit", type=int, default=40, help="rows to show (default 40)")
+    m.add_argument("--save", action="store_true", help="save the models you pick as the default list")
+    m.add_argument("--pick", metavar="N,N-N", help="row numbers to save, without the prompt")
+    m.set_defaults(fn=cmd_models)
     args, extra = p.parse_known_args(argv)
     return args.fn(args, [a for a in extra if a != "--"])
 
