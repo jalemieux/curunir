@@ -94,3 +94,5 @@ The local console page (`src/local_ui/static/index.html`) is the host: a sidebar
 The Memory page lists a file's `## ` sections as items (`GET /api/memory/items`), each with its source line and a Delete button. Delete hides the row and shows a 6-second Undo bar; the server delete (`DELETE /api/memory/item`) is sent when the bar closes or the page is left. A file with no sections shows as text. Headings and sources use `textContent`; bodies go through DOMPurify.
 
 The chat shows the model's reasoning as one line above the answer: `reasoning_delta` frames (live only, never saved) fill a collapsed-after-the-answer "Thought for N s" line (`renderReasoning` in `portal/static/chat/chat.js`). The text goes in with `textContent`.
+
+A chat can be renamed from the sidebar: the pencil on a row turns its title into a text box (Enter saves, Escape cancels). It sends `{command: "rename", content: <title>, session_id}`, handled in `src/worker.py`; a blank title restores the derived one.
