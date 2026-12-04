@@ -39,12 +39,12 @@ The judge for the graded tasks that need one is set by `JUDGE_MODEL` and does no
 CURUNIR_PERSONA=companion python run.py                       # shell A, MODEL=<model>
 python eval/run_evals.py --file eval/dialogue_evals.md        # shell B -> eval/eval_results/eval-<time>-<model>.json
 
-# 2. Compare the saved runs, the newest last. The judge must not be one of them.
-python eval/compare_runs.py eval/eval_results/<old>.json eval/eval_results/<new>.json --judge <judge-model>
+# 2. Compare any number of saved runs, one per model. The judge must not be one of them.
+python eval/compare_runs.py eval/eval_results/<a>.json eval/eval_results/<b>.json eval/eval_results/<c>.json --judge <judge-model>
 # -> dialogue-comparison.html
 ```
 
-How to read the page: the judge saw all answers to a prompt shuffled and unnamed, ranked them with a reason, and did it again in the reverse order. A prompt where the two orders pick a different best answer is marked **contested**: read those yourself. The page shows who won overall, then every prompt with every answer.
+How to read the page: the judge saw all answers to a prompt shuffled and unnamed, ranked them with a reason, and did it again in the reverse order. A prompt where the two orders pick a different best answer is marked **contested**: read those yourself. The page opens with one sentence per axis saying who is best on it (for example "Emotional intelligence: opus best, won 2 of 2 prompts. glm last."), then the contested prompts to read first, then the answers. The page opens on the first axis. Buttons pick another axis or all axes, and checkboxes pick which models' answers to show. These are plain links and form controls, so the page runs no script, but it needs a browser that supports the CSS `:has()` rule (from 2023); in an older one every prompt shows.
 
 **Adding a new model:** do step 1 for it, then step 2 with its run last. The earlier runs are not rerun. The comparison costs 64 judge calls, whatever the number of models.
 
