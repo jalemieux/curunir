@@ -115,3 +115,19 @@ def test_left_out_counts_against_every_run_even_when_the_first_is_short():
 def test_reasons_that_are_not_an_object_are_ignored(reasons):
     text = '{"ranking": ["A", "B"], "reasons": %s}' % reasons
     assert cr.parse_judgement(text, 2) == ([0, 1], {})
+
+
+def test_report_has_an_overall_table_a_prompt_grid_and_side_by_side_answers():
+    long = "x" * 500
+    entries = [{"category": "Politics", "question": "q one", "answers": ["short", long],
+                "first": ([1, 0], {1: "best"}), "second": ([1, 0], {})}]
+    page = cr.render(["m1", "m2"], entries, "j")
+    assert "prompts won" in page and "href='#p0'" in page and "class=cols" in page
+    assert "rest of the answer" in page      # the long answer is folded
+    assert page.count("rank 1") == 1 and "rank 2" in page
+
+
+def test_entry_ranks_average_the_orderings_and_skip_a_missing_one():
+    e = {"first": ([0, 1], {}), "second": ([1, 0], {})}
+    assert cr.entry_ranks(e, 2) == [1.5, 1.5]
+    assert cr.entry_ranks({"first": None, "second": ([1, 0], {})}, 2) == [2, 1]

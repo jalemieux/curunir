@@ -150,46 +150,95 @@ def mean_ranks(entries: list[dict], n: int) -> dict[str, list[float | None]]:
     return {c: [s / counts[c] if counts[c] else None for s in sums[c]] for c in sums}
 
 
+def entry_ranks(e: dict, n: int) -> list[float | None]:
+    """Each model's rank on one prompt, averaged over the orderings that gave a verdict."""
+    out = []
+    for i in range(n):
+        got = [j[0].index(i) + 1 for j in (e["first"], e["second"]) if j]
+        out.append(sum(got) / len(got) if got else None)
+    return out
+
+
+def shade(rank: float | None, n: int) -> str:
+    """Cell colour from green (best) through amber to red (worst); grey if unranked."""
+    if rank is None:
+        return "#eee"
+    t = 0 if n < 2 else (rank - 1) / (n - 1)
+    r, g = (int(150 + 100 * t * 2), 215) if t < .5 else (240, int(215 - 100 * (t - .5) * 2))
+    return f"rgb({min(r, 240)},{g},150)"
+
+
+def fmt_rank(r: float | None) -> str:
+    return "-" if r is None else f"{r:g}"
+
+
+def snippet(text: str, esc, limit: int = 380) -> str:
+    """The start of an answer, with the rest behind a fold-out."""
+    if len(text) <= limit:
+        return esc(text)
+    return f"{esc(text[:limit])}...<details><summary>rest of the answer</summary>{esc(text[limit:])}</details>"
+
+
 def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0) -> str:
+    """One page: who wins overall, a prompt-by-model grid to scan, then each prompt side by side."""
     esc = html.escape
-    ranks = mean_ranks(entries, len(models))
-    cats = list(ranks)
+    n = len(models)
+    names = [f"{m}{' (newest)' if i == n - 1 else ''}" for i, m in enumerate(models)]
     contested = sum(is_contested(e) for e in entries)
-    rows = []
-    for i, m in enumerate(models):
-        cells = "".join(
-            f"<td>{ranks[c][i]:.2f}</td>" if ranks[c][i] is not None else "<td>-</td>" for c in cats
-        )
-        rows.append(f"<tr><th>{esc(m)}{' (newest)' if i == len(models) - 1 else ''}</th>{cells}</tr>")
+    per_entry = [entry_ranks(e, n) for e in entries]
+    wins = [sum(1 for r in per_entry if r[i] is not None and r[i] == min(x for x in r if x is not None))
+            for i in range(n)]
+    ranks = mean_ranks(entries, n)
+    cats = list(ranks)
+
+    summary = "".join(
+        f"<tr><th>{esc(names[i])}</th><td><b>{wins[i]}</b></td>"
+        + "".join(
+            f"<td style='background:{shade(ranks[c][i], n)}'>{fmt_rank(round(ranks[c][i], 2) if ranks[c][i] else None)}</td>"
+            for c in cats)
+        + "</tr>" for i in range(n))
+    grid = "".join(
+        f"<tr><td>{esc(e['category'])}</td><td><a href='#p{k}'>{esc(e['question'][:80])}{'...' if len(e['question']) > 80 else ''}</a>"
+        f"{' <span class=c>contested</span>' if is_contested(e) else ''}</td>"
+        + "".join(f"<td class=r style='background:{shade(r, n)}'>{fmt_rank(r)}</td>" for r in per_entry[k])
+        + "</tr>" for k, e in enumerate(entries))
+    head = "".join(f"<th>{esc(x)}</th>" for x in names)
+
     parts = [
         "<!doctype html><meta charset=utf-8><title>Dialogue comparison</title>",
-        "<style>body{font:15px/1.5 system-ui;max-width:1100px;margin:2em auto;padding:0 1em}"
+        "<style>body{font:15px/1.5 system-ui;margin:1.5em auto;max-width:1400px;padding:0 1em}"
         "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.3em .7em;text-align:left}"
-        ".a{border:1px solid #ccc;border-radius:6px;padding:.6em;margin:.5em 0;white-space:pre-wrap}"
-        ".c{background:#fff3cd;padding:.1em .5em;border-radius:4px}</style>",
+        "td.r{text-align:center;font-weight:700;min-width:5em}thead th{position:sticky;top:0;background:#fff}"
+        ".c{background:#ffe08a;padding:.05em .5em;border-radius:4px;font-size:.85em}"
+        ".cols{display:grid;gap:.8em;margin:.5em 0 2em}"
+        ".col{border:1px solid #ccc;border-radius:6px;padding:.6em;white-space:pre-wrap}"
+        ".col h4{margin:0 0 .3em}.why{font-style:italic;margin:.2em 0 .6em}"
+        "details{margin-top:.4em}summary{cursor:pointer}</style>",
         "<h1>Dialogue comparison</h1>",
         f"<p>Judge: {esc(judge)}. {len(entries)} prompts"
-        f"{f' ({dropped} left out: not answered by every run)' if dropped else ''}, {contested} contested "
-        "(the two orderings disagree on the best answer: read those yourself). "
-        "Mean rank, 1 is best; lower is better.</p>",
-        f"<table><tr><th>model</th>{''.join(f'<th>{esc(c)}</th>' for c in cats)}</tr>{''.join(rows)}</table>",
+        f"{f' ({dropped} left out: not answered by every run)' if dropped else ''}. "
+        f"Rank 1 is best. <span class=c>contested</span> = the judge picked a different best answer "
+        f"when the order was reversed ({contested} here): read those yourself.</p>",
+        "<h2>Overall</h2>",
+        f"<table><thead><tr><th>model</th><th>prompts won</th>{''.join(f'<th>mean rank: {esc(c)}</th>' for c in cats)}</tr></thead>{summary}</table>",
+        "<h2>Every prompt</h2>",
+        f"<table><thead><tr><th>axis</th><th>prompt</th>{head}</tr></thead>{grid}</table>",
+        "<h2>Answers side by side</h2>",
     ]
-    for e in entries:
+    for k, e in enumerate(entries):
         reasons = {}
         for j in (e["first"], e["second"]):
             if j:
-                reasons.update({k: v for k, v in j[1].items() if k not in reasons})
-        tag = ' <span class="c">contested</span>' if is_contested(e) else ""
-        parts.append(f"<h3>{esc(e['category'])}{tag}</h3><p><b>{esc(e['question'])}</b></p>")
-        best = top_of(e["first"]) if e["first"] else None
-        for i, a in enumerate(e["answers"]):
-            ranked = [j[0].index(i) + 1 for j in (e["first"], e["second"]) if j]
-            parts.append(
-                f"<details><summary>{esc(models[i])}"
-                f"{' - judged first' if i == best else ''}"
-                f" (rank {', '.join(map(str, ranked)) or '-'})</summary>"
-                f"<p><i>{esc(reasons.get(i, ''))}</i></p><div class=a>{esc(a)}</div></details>"
-            )
+                reasons.update({i: v for i, v in j[1].items() if i not in reasons})
+        cols = "".join(
+            f"<div class=col style='border-top:5px solid {shade(per_entry[k][i], n)}'>"
+            f"<h4>{esc(names[i])}: rank {fmt_rank(per_entry[k][i])}</h4>"
+            f"<div class=why>{esc(reasons.get(i, ''))}</div>{snippet(a, esc)}</div>"
+            for i, a in enumerate(e["answers"]))
+        parts.append(
+            f"<h3 id='p{k}'>{esc(e['category'])}{' <span class=c>contested</span>' if is_contested(e) else ''}</h3>"
+            f"<p><b>{esc(e['question'])}</b></p>"
+            f"<div class=cols style='grid-template-columns:repeat({n},minmax(0,1fr))'>{cols}</div>")
     return "\n".join(parts)
 
 
