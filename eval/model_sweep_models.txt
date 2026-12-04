@@ -1,11 +1,10 @@
-# Models for eval/model_sweep.sh — one entry per line:  <model-id>  [provider]
+# Models for `python -m eval run` when no --model is given — one entry per line:  <model-id>  [provider]
 #   <model-id>  a LiteLLM model id (OpenRouter models need the openrouter/ prefix)
 #   [provider]  optional OpenRouter provider slug -> sets OPENROUTER_PROVIDER for
 #               that run (provider.order routing; same field as .env's z-ai/f8)
 # Blank lines and '#' comments are ignored. A line with no provider column runs
 # with NO provider pin (it does NOT inherit OPENROUTER_PROVIDER from .env).
-# Each model needs its provider key in .env. Positional args to model_sweep.sh
-# override this file (model ids only, no provider column).
+# Each model needs its provider key in .env. --model flags override this file.
 
 openrouter/anthropic/claude-opus-4.7     anthropic/2
 openrouter/deepseek/deepseek-v4-pro      baidu/fp8

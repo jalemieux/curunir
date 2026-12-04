@@ -37,7 +37,6 @@ suites carve out for routing.
 | File | Role |
 |------|------|
 | `reddit_research_tasks.py` | Tasks as data: `{id, name, intent, expected, tags, prompt, max_loops, grader, spec, budget}`. IDs: `RR*` |
-| `run_reddit_research_evals.py` | Thin shim: builds the `SuiteConfig` and calls `eval.harness.runner.main` |
 | `results/` | Timestamped JSON + markdown + HTML reports (git-ignored) |
 
 ## Quick start
@@ -48,14 +47,11 @@ source .venv/bin/activate
 #    .env needs:  BRAVE_API_KEY     (discovery — the agent can't fetch without it)
 #                 ANTHROPIC_API_KEY (the llm_judge for RR2/RR4)
 
-# 1. Terminal A — start the system under test
-CURUNIR_PERSONA=marketing python run.py
-
-# 2. Terminal B — run the graded suite against it
-python eval/skills/reddit_research/run_reddit_research_evals.py              # full suite
-python eval/skills/reddit_research/run_reddit_research_evals.py --tag method
-python eval/skills/reddit_research/run_reddit_research_evals.py --id RR3     # iterate cheap
-python eval/skills/reddit_research/run_reddit_research_evals.py --list       # no server needed
+# One command boots the marketing server for each model, runs the suite and stops it
+python -m eval run reddit-research              # full suite
+python -m eval run reddit-research --tag method
+python -m eval run reddit-research --id RR3     # iterate cheap
+python -m eval run reddit-research --list       # no server needed
 ```
 
 `marketing` and `finance` both allowlist `reddit-research`; any persona whose

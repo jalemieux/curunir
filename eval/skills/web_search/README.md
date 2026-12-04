@@ -49,7 +49,6 @@ suites carve out for routing.
 | File | Role |
 |------|------|
 | `web_search_tasks.py` | Tasks as data: `{id, name, intent, expected, tags, prompt, max_loops, grader, spec, budget}`. IDs: `WS*` |
-| `run_web_search_evals.py` | Thin shim: builds a `SuiteConfig` and calls `eval.harness.runner.main` |
 | `results/` | Per-run JSON/MD/HTML reports (git-ignored) |
 
 ## Tasks (the four eval-design sources)
@@ -72,14 +71,11 @@ rather than a clean pass.
 ## Running
 
 ```bash
-# Terminal A — the system under test (any persona that allowlists web-search)
-CURUNIR_PERSONA=default python run.py
-
-# Terminal B — the graded suite
-python eval/skills/web_search/run_web_search_evals.py            # all tasks
-python eval/skills/web_search/run_web_search_evals.py --tag method
-python eval/skills/web_search/run_web_search_evals.py --id WS2,WS3
-python eval/skills/web_search/run_web_search_evals.py --list     # no server needed
+# One command boots the default-persona server for each model, runs the suite and stops it
+python -m eval run web-search            # all tasks
+python -m eval run web-search --tag method
+python -m eval run web-search --id WS2,WS3
+python -m eval run web-search --list     # no server needed
 ```
 
 **Keys.** The `action_used` graders only check the call was

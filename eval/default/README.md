@@ -16,7 +16,6 @@ across the widest (hence most collision-prone) catalog.
 | File | Role |
 |------|------|
 | `default_tasks.py` | Tasks as data (see the family map below) |
-| `run_default_evals.py` | Thin shim: builds the `SuiteConfig` and calls `eval.harness.runner.main` |
 | `_schedules.py` | Anchor/cleanup helper for K1: reads and deletes rows in `context/schedules.db` via the same `schedule_store.engine` the agent uses |
 | `fixtures/memory/baseline/` | Seeded memory for the fixture-tagged tasks (K2's dentist fact, K3's delegation passphrase) |
 | `results/` | Timestamped JSON + markdown + HTML reports (git-ignored) |
@@ -39,19 +38,15 @@ tasks keep their original ids for result-history continuity.
 ## Quick start
 
 ```bash
-# Terminal A — the system under test
-CURUNIR_PERSONA=default python run.py
-
-# Terminal B — the graded suite
-python eval/default/run_default_evals.py --fixture baseline   # everything (K2/K3 need the fixture)
-python eval/default/run_default_evals.py --tag routing        # just the routing tripwires
-python eval/default/run_default_evals.py --tag routing-sweep  # just the RS sweep
-python eval/default/run_default_evals.py --id G1,S3           # iterate cheap
-python eval/default/run_default_evals.py --list               # no server needed
+# One command boots the server for each model, runs the suite, and stops it
+python -m eval run default --model <id>         # everything (K2/K3 use the baseline fixture, seeded for you)
+python -m eval run default --tag routing        # just the routing tripwires
+python -m eval run default --tag routing-sweep  # just the RS sweep
+python -m eval run default --id G1,S3           # iterate cheap
+python -m eval run default --list               # no server needed
 ```
 
-For a cross-model sweep: `SUITE=eval/default/run_default_evals.py
-EVAL_ARGS="--fixture baseline" eval/model_sweep.sh`.
+For a cross-model sweep, repeat `--model`, or leave it out to use `eval/model_sweep_models.txt`.
 
 **Keys.** The `action_used` tasks (S, K1/K4/K5, RS, WS/RR) pass without API
 keys — they check the call was *attempted*. The `llm_judge` tasks (G-family,

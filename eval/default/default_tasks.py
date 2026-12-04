@@ -81,11 +81,9 @@ user-phrased trigger); ``superheroes``/``humanizer`` (S-family).
 
 Run everything (G + S + K + RS) for a model-swap smoke:
 
-    CURUNIR_PERSONA=default python run.py                      # SUT
-    python eval/default/run_default_evals.py --fixture baseline
+    python -m eval run default --model <id>
 
-or across models: SUITE=eval/default/run_default_evals.py \
-EVAL_ARGS="--fixture baseline" eval/model_sweep.sh
+or across models: repeat --model.
 """
 
 TASKS: list[dict] = [

@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,6 +21,9 @@ import websockets
 DEFAULT_EVALS_FILE = Path(__file__).parent / "simple_evals.md"
 RESULTS_DIR = Path(__file__).parent / "eval_results"
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from src.container import context_root  # noqa: E402
 
 
 def load_pairing_token() -> str | None:
@@ -32,7 +36,7 @@ def load_pairing_token() -> str | None:
     if env:
         return env.strip() or None
     try:
-        return (REPO_ROOT / "context" / ".ws-token").read_text().strip() or None
+        return (REPO_ROOT / context_root() / ".ws-token").read_text().strip() or None
     except OSError:
         return None
 

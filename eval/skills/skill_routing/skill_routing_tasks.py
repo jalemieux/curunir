@@ -19,7 +19,7 @@ duplicate of finance R1.
 Run under a persona that allowlists all three skills (`finance` does):
 
     CURUNIR_PERSONA=finance python run.py                       # SUT, one shell
-    python eval/skill-routing/run_skill_routing_evals.py        # this suite, another
+    python -m eval run skill-routing        # this suite, another
 
 Routing graders (`action_used`) check that the call was ATTEMPTED, so they pass
 without API keys. Adherence checks that read live values (YF4's anchored P/E,

@@ -7,8 +7,7 @@ task to a running Curunir instance over the WebSocket channel, captures a
 markdown/JSON/HTML reports. Unlike `eval/run_evals.py` (capture-only, human
 eyeballed), this scores each task pass/fail/pass-slow with a one-line reason.
 
-This was extracted verbatim from the finance runner; `run_finance_evals.py` is
-now a thin shim that builds a finance `SuiteConfig` and calls `main()`. The
+`python -m eval run <suite>` (eval/suites.py) builds each suite's `SuiteConfig` and calls `main()`. The
 graders live in `eval.harness.graders` (re-exported here as `G`).
 
 Prereqs (the SUT runs the persona being evaluated):
@@ -35,12 +34,18 @@ from pathlib import Path
 import websockets
 
 from eval.harness import graders as G
+from src.container import context_root
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # The SUT has a single context/memory/, regardless of persona; fixture seeding
 # stashes it here and restores on exit.
-CONTEXT_MEMORY = REPO_ROOT / "context" / "memory"
-MEMORY_STASH = CONTEXT_MEMORY.with_name("memory.eval-stash")
+def _memory_dir() -> Path:
+    """The SUT's memory dir: under CURUNIR_CONTEXT_ROOT when set, else context/."""
+    return REPO_ROOT / context_root() / "memory"
+
+
+def _stash_dir() -> Path:
+    return _memory_dir().with_name("memory.eval-stash")
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
@@ -80,16 +85,17 @@ def seed_fixture(name: str, fixture_memory_dir: Path):
     src = fixture_memory_dir / name
     if not src.is_dir():
         raise SystemExit(f"--fixture {name!r}: no such directory {src}")
-    if MEMORY_STASH.exists():
+    memory, stash = _memory_dir(), _stash_dir()
+    if stash.exists():
         raise SystemExit(
-            f"refusing to seed: a stash already exists at {MEMORY_STASH} "
+            f"refusing to seed: a stash already exists at {stash} "
             "(a prior run aborted before restoring). Move it back to "
-            f"{CONTEXT_MEMORY} by hand, then re-run."
+            f"{memory} by hand, then re-run."
         )
-    stashed = CONTEXT_MEMORY.exists()
+    stashed = memory.exists()
     if stashed:
-        CONTEXT_MEMORY.rename(MEMORY_STASH)
-    shutil.copytree(src, CONTEXT_MEMORY)
+        memory.rename(stash)
+    shutil.copytree(src, memory)
     return stashed
 
 
@@ -97,10 +103,11 @@ def restore_fixture(stashed: bool) -> None:
     """Undo seed_fixture: remove the seeded memory, move the real one back."""
     import shutil
 
-    if CONTEXT_MEMORY.exists():
-        shutil.rmtree(CONTEXT_MEMORY)
-    if stashed and MEMORY_STASH.exists():
-        MEMORY_STASH.rename(CONTEXT_MEMORY)
+    memory, stash = _memory_dir(), _stash_dir()
+    if memory.exists():
+        shutil.rmtree(memory)
+    if stashed and stash.exists():
+        stash.rename(memory)
 
 
 def load_pairing_token() -> str | None:
@@ -113,7 +120,7 @@ def load_pairing_token() -> str | None:
     if env:
         return env.strip() or None
     try:
-        return (REPO_ROOT / "context" / ".ws-token").read_text().strip() or None
+        return (REPO_ROOT / context_root() / ".ws-token").read_text().strip() or None
     except OSError:
         return None
 

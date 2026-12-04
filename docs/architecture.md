@@ -81,3 +81,6 @@ All secret comparisons use `hmac.compare_digest` (`src/channels/ws.py`, `src/cha
 
 ### Skills and tools exposed to the model
 One way: a skill is markdown in `skills/<name>/SKILL.md`, loaded by `load_skill`. A tool is a schema in `src/tools/schemas.py` plus an executor in `src/tools/dispatcher.py`. A skill's `tools:` field unlocks an opt-in tool.
+
+### Evals
+One way to run an eval: `python -m eval run <suite> --model <id>` (`eval/__main__.py`). It boots the server for each model on a free port and a private state directory (`CURUNIR_CONTEXT_ROOT`), runs the suite, and stops the server. The suites are one table, `eval/suites.py`. `python -m eval list` prints it. The engines behind it are `eval/harness/runner.py` (graded) and `eval/run_evals.py` (capture); `eval/compare_runs.py` compares collected dialogue answers across models.
