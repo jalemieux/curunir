@@ -29,6 +29,9 @@ def test_server_env_holds_the_model_and_a_private_root_without_touching_the_pare
     assert env["CURUNIR_PERSONA"] == "companion" and env["CURUNIR_CONTEXT_ROOT"] == str(tmp_path)
     assert env["WS_PORT"] == "4321" and env["KEEP"] == "1"
     assert env["EMAIL_ENABLED"] == "false" and env["SCHEDULER_ENABLED"] == "false"
+    base2 = {"CURUNIR_CONTAINER": "container.yaml", "WS_HOST": "0.0.0.0"}
+    env2 = cli.server_env(SUITES["default"], "m/x", "", tmp_path, 1, base=base2)
+    assert env2["CURUNIR_CONTAINER"] == "" and env2["WS_HOST"] == "127.0.0.1"
     assert base["MODEL"] == "judge-side"           # the caller's environment is unchanged
 
 
@@ -93,3 +96,8 @@ def test_run_passes_unknown_flags_to_the_suite(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "run_model", lambda suite, m, p, extra: got.append((m, p, extra)) or f"RAN {m}")
     assert cli.main(["run", "default", "--model", "a@p", "--id", "G1", "--", "-v"]) == 0
     assert got == [("a", "p", ["--id", "G1", "-v"])]
+
+
+def test_run_exits_nonzero_when_a_suite_reports_failures(monkeypatch):
+    monkeypatch.setattr(cli, "run_model", lambda *a: "RAN   m  (exit 1)")
+    assert cli.main(["run", "default", "--model", "m"]) == 1

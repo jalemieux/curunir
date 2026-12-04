@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -44,6 +45,8 @@ SERVER_CMD = [sys.executable, "run.py"]  # a test swaps in a stub
 QUIET_SERVER = {
     "EMAIL_ENABLED": "false", "LOCAL_UI_ENABLED": "false",
     "CURUNIR_PORTAL_URL": "", "CURUNIR_PORTAL_TOKEN": "",
+    "CURUNIR_CONTAINER": "",       # the suite's persona, not the owner's multi-agent manifest
+    "WS_HOST": "127.0.0.1",        # a model with a shell must not listen on every interface
     "MEMORY_EXTRACTION_ENABLED": "false", "DREAMING_ENABLED": "false", "SCHEDULER_ENABLED": "false",
 }
 
@@ -95,12 +98,17 @@ def wait_for_port(port: int, proc, seconds: int = BOOT_SECONDS) -> bool:
 
 
 def stop(proc) -> None:
-    proc.terminate()
-    try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
+    """Stop the server and anything it started: it runs in its own process group."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            break
+        try:
+            proc.wait(timeout=10)
+            break
+        except subprocess.TimeoutExpired:
+            continue
 
 
 def run_suite(suite, port: int, extra: list[str]) -> int:
@@ -136,7 +144,7 @@ def run_model(suite, model: str, provider: str, extra: list[str]) -> str:
     port = free_port()
     print(f"\n=========== MODEL: {label} (persona {suite.persona}, port {port}) ===========")
     with open(log, "w") as logf:
-        proc = subprocess.Popen(SERVER_CMD, cwd=REPO_ROOT, stdout=logf, stderr=subprocess.STDOUT,
+        proc = subprocess.Popen(SERVER_CMD, cwd=REPO_ROOT, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True,
                                 env=server_env(suite, model, provider, root, port))
     previous = os.environ.get("CURUNIR_CONTEXT_ROOT")
     try:
@@ -181,7 +189,7 @@ def cmd_run(args, extra) -> int:
     print("\n=========== summary ===========")
     print("\n".join(summary))
     print(f"server logs in {LOG_DIR}")
-    return 1 if any(line.startswith("SKIP") for line in summary) else 0
+    return 1 if any(line.startswith("SKIP") or "(exit " in line for line in summary) else 0
 
 
 def main(argv: list[str] | None = None) -> int:

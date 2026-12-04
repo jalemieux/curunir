@@ -18,7 +18,7 @@ python -m eval run dialogue --model a/b --model c/d               # collect the 
 python eval/compare_runs.py eval/eval_results/<a>.json eval/eval_results/<b>.json --judge <judge-model>
 ```
 
-For each model, `run` boots the server on a free port with a private state directory (so your memory and `context/` are never touched), runs the suite, stops the server, and moves to the next model. It ends with a summary that names any model whose server did not start. Server logs are in `/tmp/curunir-eval-logs`.
+For each model, `run` boots the server on a free port with a private state directory (so your memory and `context/` are never touched), runs the suite, stops the server, and moves to the next model. It ends with a summary that names any model whose server did not start. The exit code is 1 if a server did not start or a suite reported failures, so a script can tell. Server logs are in `/tmp/curunir-eval-logs`.
 
 - **`--model ID` or `--model ID@PROVIDER`:** an OpenRouter model id, optionally with the provider slug to pin. With no `--model`, the models in `eval/model_sweep_models.txt` run.
 - **Anything else after the suite name goes to the suite:** `--id R6,F9` (these tasks), `--tag regression` (tasks with a matching tag), `--list` (print the tasks, no server needed), `--no-grade` (capture only), `-v` (stream each task live), `--fixture NAME` (seed a memory fixture; the `default` suite seeds `baseline` unless you pass another).
