@@ -47,9 +47,8 @@ def _no_cache_headers() -> dict[str, str]:
 @router.get("/sign-in", response_class=HTMLResponse)
 async def sign_in_get(request: Request, token: str = ""):
     if _rate_limited(_client_ip(request)):
-        return HTMLResponse(
-            "Too many attempts. Try again in a minute.",
-            status_code=429,
+        return templates.TemplateResponse(
+            request, "sign_in_limited.html", {}, status_code=429,
             headers=_no_cache_headers(),
         )
     user = await db.get_active_user_by_sign_in_token(token)
@@ -68,7 +67,10 @@ async def sign_in_get(request: Request, token: str = ""):
 @router.post("/sign-in")
 async def sign_in_post(request: Request, token: str = Form(...)):
     if _rate_limited(_client_ip(request)):
-        return HTMLResponse("Too many attempts.", status_code=429)
+        return templates.TemplateResponse(
+            request, "sign_in_limited.html", {}, status_code=429,
+            headers=_no_cache_headers(),
+        )
     user = await db.get_active_user_by_sign_in_token(token)
     if user is None:
         return templates.TemplateResponse(
@@ -99,8 +101,10 @@ async def sign_in_request(request: Request, email: str = Form(..., max_length=32
     cannot be used to find out who has one.
     """
     if _rate_limited(_client_ip(request)):
-        return HTMLResponse("Too many attempts. Try again in a minute.", status_code=429,
-                            headers=_no_cache_headers())
+        return templates.TemplateResponse(
+            request, "sign_in_limited.html", {}, status_code=429,
+            headers=_no_cache_headers(),
+        )
     email = email.strip()
     if _EMAIL_SHAPE.match(email):
         await db.request_signin_link(email)

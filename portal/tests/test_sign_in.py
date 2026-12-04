@@ -75,6 +75,9 @@ async def test_rate_limit_blocks_after_threshold(client, monkeypatch):
         await client.get("/sign-in?token=x")
     blocked = await client.get("/sign-in?token=x")
     assert blocked.status_code == 429
+    # the same page on every route that rate limits, no-store like the others
+    assert "Too many attempts" in blocked.text and "<main>" in blocked.text
+    assert blocked.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.asyncio

@@ -1,19 +1,12 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign-in failed</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 420px; margin: 80px auto; padding: 0 16px; color: #222; }
-  </style>
-</head>
-<body>
-  <h1>Sign-in link is invalid.</h1>
+{% extends "_page.html" %}
+{% block title %}Sign-in failed{% endblock %}
+{% block body %}
+  <h1 role="alert">Sign-in link is invalid.</h1>
   <p>Ask for a new one. The admin will send it to you.</p>
   <form method="post" action="/sign-in/request">
-    <input name="email" type="email" required maxlength="320" placeholder="your email" autocomplete="email" style="padding:6px 10px;">
-    <button type="submit" style="padding:6px 12px;">Ask for a new link</button>
+    <label for="email">Your email</label>
+    <input id="email" name="email" type="email" required maxlength="320" autocomplete="email">
+    <button type="submit">Ask for a new link</button>
   </form>
-</body>
-</html>
+  <p class="muted note">The admin sends links by hand, so it may take a while.</p>
+{% endblock %}
