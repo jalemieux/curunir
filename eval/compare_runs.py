@@ -91,7 +91,7 @@ def judge_once(judge: str, category: str, question: str, answers: list[str], ord
         resp = litellm.completion(model=judge, messages=[{"role": "user", "content": prompt}],
                                   temperature=0, max_tokens=1500)
     except Exception as exc:  # one failed call must not lose the other 63
-        print(f"judge call failed: {exc}", file=sys.stderr)
+        print(f"judge call failed: {type(exc).__name__}", file=sys.stderr)  # the text may quote a key
         return None
     msg = resp["choices"][0]["message"]
     parsed = parse_judgement(msg.get("content") or msg.get("reasoning_content") or "", len(order))
@@ -120,6 +120,11 @@ def judge_is_compared(judge: str, models: list[str]) -> bool:
     """True if the judge is one of the models, ignoring the provider prefix."""
     name = judge.rsplit("/", 1)[-1]
     return any(m.rsplit("/", 1)[-1] == name for m in models)
+
+
+def count_left_out(runs: list[dict], entries: list[dict]) -> int:
+    """Prompts some run answered that were not compared because another run lacks them."""
+    return len(set().union(*(r["answers"] for r in runs))) - len(entries)
 
 
 def top_of(judgement):
@@ -210,7 +215,7 @@ def main() -> None:
         return judge_once(judge, category, question, answers, order)
 
     entries = compare(runs, judge_fn)
-    dropped = len(runs[0]["answers"]) - len(entries)
+    dropped = count_left_out(runs, entries)
     args.out.write_text(render(models, entries, judge, dropped))
     print(f"{len(entries)} prompts compared ({dropped} left out), report in {args.out}")
 
