@@ -1,3 +1,4 @@
+import re
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -85,6 +86,25 @@ async def sign_in_post(request: Request, token: str = Form(...)):
         path="/",
     )
     return response
+
+
+_EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@router.post("/sign-in/request", response_class=HTMLResponse)
+async def sign_in_request(request: Request, email: str = Form(..., max_length=320)):
+    """A user without a working link asks for a new one. The admin sends it.
+
+    The answer is the same whether or not the address has an account, so the form
+    cannot be used to find out who has one.
+    """
+    if _rate_limited(_client_ip(request)):
+        return HTMLResponse("Too many attempts. Try again in a minute.", status_code=429,
+                            headers=_no_cache_headers())
+    email = email.strip()
+    if _EMAIL_SHAPE.match(email):
+        await db.request_signin_link(email)
+    return templates.TemplateResponse(request, "sign_in_requested.html", {}, headers=_no_cache_headers())
 
 
 @router.get("/needs-invite", response_class=HTMLResponse)

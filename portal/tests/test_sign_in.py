@@ -94,3 +94,48 @@ async def test_needs_invite_page_renders(client):
     resp = await client.get("/needs-invite")
     assert resp.status_code == 200
     assert "invite" in resp.text.lower()
+
+
+# --- asking for a new link ---------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_the_error_page_offers_a_request_form(client):
+    resp = await client.get("/sign-in?token=not-a-real-token")
+    assert 'action="/sign-in/request"' in resp.text and 'name="email"' in resp.text
+
+
+@pytest.mark.asyncio
+async def test_a_request_is_recorded_for_an_active_user(client):
+    user = await db.create_user("cat@example.com")
+    resp = await client.post("/sign-in/request", data={"email": "  CAT@example.com "})
+    assert resp.status_code == 200 and "Request sent" in resp.text
+    assert resp.headers["cache-control"] == "no-store"
+    assert [u.id for u, _ in await db.list_signin_requests()] == [user.id]
+
+
+@pytest.mark.asyncio
+async def test_the_answer_is_the_same_for_an_unknown_or_deactivated_address(client):
+    gone = await db.create_user("gone@example.com")
+    await db.deactivate_user(gone.id)
+    known = await client.post("/sign-in/request", data={"email": "nobody@example.com"})
+    gone_resp = await client.post("/sign-in/request", data={"email": "gone@example.com"})
+    bad = await client.post("/sign-in/request", data={"email": "not an email"})
+    assert known.status_code == gone_resp.status_code == bad.status_code == 200
+    assert known.text == gone_resp.text == bad.text
+    assert await db.list_signin_requests() == []
+
+
+@pytest.mark.asyncio
+async def test_asking_twice_keeps_one_pending_request(client):
+    await db.create_user("dan@example.com")
+    for _ in range(3):
+        await client.post("/sign-in/request", data={"email": "dan@example.com"})
+    assert len(await db.list_signin_requests()) == 1
+
+
+@pytest.mark.asyncio
+async def test_requests_are_rate_limited_per_ip(client, monkeypatch):
+    monkeypatch.setattr("portal.sign_in.settings.rate_limit_per_min", 2)
+    codes = [(await client.post("/sign-in/request", data={"email": "x@example.com"})).status_code
+             for _ in range(3)]
+    assert codes == [200, 200, 429]

@@ -160,6 +160,35 @@ async def list_users() -> list[User]:
     return [_row_to_user(r) for r in rows]
 
 
+async def request_signin_link(email: str) -> None:
+    """Record that the active user with this email asked for a new sign-in link.
+
+    One pending request per user. An unknown or inactive address records nothing,
+    and the caller answers the same either way.
+    """
+    async with get_pool().acquire() as conn:
+        await conn.execute(
+            "INSERT INTO signin_requests (user_id) "
+            "SELECT id FROM users WHERE email = $1 AND is_active "
+            "ON CONFLICT (user_id) DO NOTHING",
+            email.strip().lower(),
+        )
+
+
+async def list_signin_requests() -> list[tuple[User, object]]:
+    """Users with a pending request, oldest first, with when they asked."""
+    async with get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT u.id, u.email, u.sign_in_token, u.container_token, u.is_active, r.requested_at "
+            "FROM signin_requests r JOIN users u ON u.id = r.user_id ORDER BY r.requested_at")
+    return [(_row_to_user(r), r["requested_at"]) for r in rows]
+
+
+async def clear_signin_request(user_id: int) -> None:
+    async with get_pool().acquire() as conn:
+        await conn.execute("DELETE FROM signin_requests WHERE user_id = $1", user_id)
+
+
 async def deactivate_user(user_id: int) -> None:
     async with get_pool().acquire() as conn:
         await conn.execute("UPDATE users SET is_active = FALSE WHERE id = $1", user_id)
