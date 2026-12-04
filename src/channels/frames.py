@@ -55,3 +55,19 @@ def audio_frame(msg: OutgoingMessage) -> dict:
 def agent_message_frame(payload: dict) -> dict:
     """The portal relay envelope around a reply or audio frame."""
     return {"type": "agent_message", "payload": payload}
+
+
+def files_snapshot_frame(files: list[dict], *, error: str | None = None) -> dict:
+    """The generated-files listing: the rows ``readers.generated_files`` returns."""
+    return {"type": "files_snapshot", "files": files, **({"error": error} if error else {})}
+
+
+def file_data_frame(path: str, *, name: str = "", mime: str | None = None,
+                    data: str | None = None, error: str | None = None) -> dict:
+    """One generated file as base64 ``data``, or an ``error`` saying why not."""
+    frame: dict = {"type": "file_data", "path": path}
+    if error:
+        frame["error"] = error
+    else:
+        frame.update(name=name, mime=mime, data=data)
+    return frame
