@@ -221,6 +221,7 @@ export function createChat(config) {
 
   const $ = (sel) => container.querySelector(sel);
   const messagesEl = $(".cu-messages");
+  const footerEl = $(".cu-footer");
   const inputEl = $(".cu-input");
   const sendBtn = $(".cu-send");
   const composerEl = $(".cu-composer");
@@ -270,6 +271,10 @@ export function createChat(config) {
     statusText.textContent = state;
     agentOnline = state === "online";
     offlineOverlay.hidden = state === "online";
+    // While the card shows, the messages and the composer behind it are out of
+    // the tab order and the accessibility tree; the toolbar stays usable.
+    messagesEl.inert = state !== "online";
+    footerEl.inert = state !== "online";
     if (state === "reconnecting") {
       offlineTitle.textContent = "Connecting to your agent…";
       offlineSub.textContent = "This screen will clear automatically once it connects.";
