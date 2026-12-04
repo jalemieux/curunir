@@ -144,7 +144,7 @@ What people come to Curunir to do, most common first. Walkthroughs of the web UI
 - **Who**: a user of the hosted portal (not the local console).
 - **Goal**: reach their agent.
 - **Start**: the one-time sign-in link sent to them. The portal has no password. The link opens a confirm page showing the email, and confirming starts the session.
-- **Success**: the person lands in their conversation. A used, expired or invalid link shows an error page.
+- **Success**: the person lands in their conversation. An invalid or rotated link shows an error page with a form to ask for a new one. The portal sends no email, so the request goes to the admin, who sends the link by hand; the form answers the same whether or not the address has an account.
 - **Last verdict**: not yet walked.
 
 ## Open questions for the owner

@@ -514,3 +514,12 @@ def test_a_heading_with_trailing_space_is_listed_as_it_is_and_can_be_deleted(con
     assert items[0]["heading"] == "Spaced "
     readers.delete_memory_item(config, "odd.md", items[0]["heading"])
     assert [i["heading"] for i in readers.memory_items(config, "odd.md")] == ["Next"]
+
+
+def test_delete_memory_item_does_not_write_through_a_planted_symlink(facts, tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("untouched")
+    (facts.context_dir / "memory" / "prefs.md.tmp").symlink_to(victim)
+    readers.delete_memory_item(facts, "prefs.md", "Coffee")
+    assert victim.read_text() == "untouched"
+    assert "Coffee" not in (facts.context_dir / "memory" / "prefs.md").read_text()

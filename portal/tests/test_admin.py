@@ -243,3 +243,11 @@ async def test_requests_do_not_show_on_the_admin_page_when_there_are_none(client
     _, cookies = await _signed_cookie_for("admin@example.com")
     resp = await client.get("/admin", cookies=cookies)
     assert "Sign-in link requests" not in resp.text
+
+
+@pytest.mark.asyncio
+async def test_a_request_from_a_user_deactivated_since_is_not_listed(client):
+    user = await db.create_user("later@example.com")
+    await db.request_signin_link("later@example.com")
+    await db.deactivate_user(user.id)
+    assert await db.list_signin_requests() == []
