@@ -84,3 +84,9 @@ One way: a skill is markdown in `skills/<name>/SKILL.md`, loaded by `load_skill`
 
 ### Evals
 One way to run an eval: `python -m eval run <suite> --model <id>` (`eval/__main__.py`). It boots the server for each model on a free port and a private state directory (`CURUNIR_CONTEXT_ROOT`), runs the suite, and stops the server. The suites are one table, `eval/suites.py`. `python -m eval list` prints it, and `python -m eval models` searches OpenRouter's public model list and saves a choice (`eval/models.py`). The engines behind it are `eval/harness/runner.py` (graded) and `eval/run_evals.py` (capture); `eval/compare_runs.py` compares collected dialogue answers across models.
+
+## Frontend
+
+One chat module, two hosts. The shared files live in `portal/static/chat/` (`chat.js`, `chat.css`, `connection.js`, `sidebar.js`, `uploads.js`): the local console mounts the folder at `/static/chat` today (`src/channels/local_web.py`), and the portal will serve it with its other static folders once its pasted copy is replaced (second pull request). The portal is built from `portal/` alone, so the one copy sits there. `tests/js/` imports the files from that path.
+
+The local console page (`src/local_ui/static/index.html`) is the host: a sidebar of date-grouped, searchable chats, an agent picker in the header, the chat pane, an Artifacts page, and Settings pages (Schedules, Memory, Usage, plus persona modules). Under 48rem the sidebar is a drawer. The hosted portal still carries its own pasted copy of the chat code in `portal/static/index.html`; replacing it with the shared module is planned (design note: `docs/superpowers/specs/2026-12-03-web-chat-redesign-design.md`).

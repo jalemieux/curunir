@@ -10,7 +10,7 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mod = await import(
-  path.resolve(here, "../../src/local_ui/static/connection.js")
+  path.resolve(here, "../../portal/static/chat/connection.js")
 );
 const { decorateFrame } = mod;
 

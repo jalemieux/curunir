@@ -6,7 +6,7 @@
 // transitions via `onStatus`. Reusable by the chat pane and (Phase 2) the
 // portal's sidebar/scratchpad on the same socket.
 //
-// Canonical home: src/local_ui/static/. See the design doc:
+// Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). See the design doc:
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
 const MAX_BACKOFF = 30000;

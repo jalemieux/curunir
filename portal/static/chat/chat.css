@@ -1,6 +1,6 @@
 /* chat.css — shared chat-pane styles + console theme tokens.
  *
- * Canonical home: src/local_ui/static/. Designed to be lifted into the portal
+ * Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). Designed to be lifted into the portal
  * in Phase 2 (see docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md).
  *
  * All chat-pane rules are namespaced under `.cu-chat` (or the global overlay
@@ -19,10 +19,11 @@
   --user: #16a34a;
   --tool: #6b7280;
   --accent: #4f46e5;
+  --accent-soft: #eef0ff;
   --bubble: #f4f4f8;
   --border: #e5e7eb;
   --border-strong: #d1d5db;
-  --header-text: #6b7280;
+  --header-text: #5f6672;
   --hint: #9ca3af;
   --code-bg: #f3f4f6;
   --btn-disabled-bg: #e5e7eb;
@@ -34,7 +35,7 @@
   --stop-hover: #b91c1c;
   /* host read-panels */
   --panel: #f4f4f8;
-  --muted: #6b7280;
+  --muted: #5f6672;
   --ok: #16a34a;
   --warn: #b8860b;
   --err: #dc2626;
@@ -45,6 +46,7 @@
   --user: #4ade80;
   --tool: #555;
   --accent: #6366f1;
+  --accent-soft: #1a1a2e;
   --bubble: #12121c;
   --border: #1a1a22;
   --border-strong: #2a2a3e;
@@ -75,7 +77,7 @@
 }
 .cu-toolbar {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--border);
+  gap: 0.5rem 0.75rem; flex-wrap: wrap; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border);
   flex-shrink: 0; font-size: 12px; color: var(--header-text);
 }
 .cu-toolbar-right { display: flex; align-items: center; gap: 10px; }
@@ -320,68 +322,65 @@
 .cu-chat .msg.assistant .attachments { margin-top: 6px; }
 
 /* === Footer / composer === */
+/* One rounded row: attach, text, send. The row wrapper uses display: contents so
+   its children join the composer grid; the hint and the collapse handle of the
+   old layout are hidden (the markup stays so chat.js keeps working). */
 .cu-footer {
-  padding: 10px 14px 14px; border-top: 1px solid var(--border);
-  max-width: 760px; width: 100%; margin: 0 auto; flex-shrink: 0;
+  padding: 0.5rem 1rem 1rem;
+  max-width: 48rem; width: 100%; margin: 0 auto; flex-shrink: 0;
 }
 .cu-staged:empty { display: none; }
-.cu-staged { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.cu-staged { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem; }
 .cu-staged .attachment { cursor: pointer; }
-.cu-staged .attachment:hover { color: #f87171; }
+.cu-staged .attachment:hover { color: var(--stop); }
 .cu-composer {
-  position: relative; background: var(--bubble);
-  border: 1px solid var(--border-strong); border-radius: 14px;
-  padding: 10px 10px 8px 14px; display: flex; flex-direction: column; gap: 6px;
-  transition: border-color 120ms ease, background 120ms ease;
+  position: relative; background: var(--bg);
+  border: 1px solid var(--border-strong); border-radius: 1.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.5rem;
+  display: grid; grid-template-columns: auto 1fr auto; align-items: end; gap: 0.25rem;
+  box-shadow: 0 1px 4px rgba(0,0,0,.06);
+  transition: border-color 120ms ease;
 }
 .cu-composer:focus-within { border-color: var(--accent); }
-.cu-collapse {
-  position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
-  width: 46px; height: 20px; border-radius: 10px;
-  background: var(--bubble); border: 1px solid var(--border-strong);
-  color: var(--header-text); cursor: pointer; z-index: 1;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 11px; line-height: 1; font-family: inherit; transition: color .12s, border-color .12s;
-}
-.cu-collapse:hover { color: var(--accent); border-color: var(--accent); }
-.cu-composer.collapsed .cu-input { min-height: 0; height: 26px !important; overflow: hidden; }
+.cu-composer-row { display: contents; }
+.cu-collapse, .cu-hint { display: none; }
 .cu-chat.dragging .cu-composer {
   border-color: var(--accent); border-style: dashed;
-  background: color-mix(in srgb, var(--accent) 6%, var(--bubble));
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
 }
 .cu-drop-hint {
   position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
-  border-radius: 14px; color: var(--accent); font-size: 13px; font-weight: 600;
+  border-radius: 1.5rem; color: var(--accent); font-size: 0.8125rem; font-weight: 600;
   pointer-events: none; background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .cu-chat.dragging .cu-drop-hint { display: flex; }
 .cu-input {
+  grid-column: 2; grid-row: 1;
   background: transparent; color: var(--fg); border: 0; outline: 0; resize: none; width: 100%;
-  font-family: inherit; font-size: 14px; line-height: 1.5; min-height: 60px; max-height: 30dvh;
+  font-family: inherit; font-size: 1rem; line-height: 1.5; min-height: 2.5rem;
+  max-height: 30dvh; padding: 0.5rem 0.25rem; box-sizing: border-box;
 }
-.cu-composer-row { display: flex; align-items: center; gap: 8px; }
 .cu-attach {
-  height: 32px; padding: 0 12px; border-radius: 8px; cursor: pointer;
-  background: transparent; border: 1px solid var(--border-strong);
-  color: var(--accent); font-family: inherit; font-size: 13px; font-weight: 600;
-  white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
-  transition: background .12s, color .12s, border-color .12s;
+  grid-column: 1; grid-row: 1;
+  width: 2.5rem; height: 2.5rem; border-radius: 50%; cursor: pointer; padding: 0;
+  background: transparent; border: 0; color: var(--muted);
+  font-size: 0; display: inline-flex; align-items: center; justify-content: center;
 }
-.cu-attach:hover { border-color: var(--accent); background: var(--hover-bg); }
-.cu-attach .glyph { font-size: 16px; line-height: 1; }
-.cu-hint { color: var(--hint); font-size: 11px; flex: 1; text-align: right; margin-right: 4px; }
+.cu-attach .glyph { font-size: 1.5rem; line-height: 1; }
+.cu-attach:hover { background: var(--hover-bg); color: var(--fg); }
 .cu-send {
-  background: var(--accent); color: white; border: 0;
-  width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
-  font-size: 16px; padding: 6px; box-sizing: content-box;
+  grid-column: 3; grid-row: 1;
+  background: var(--fg); color: var(--bg); border: 0;
+  width: 2.5rem; height: 2.5rem; border-radius: 50%; cursor: pointer;
+  font-size: 1.125rem; padding: 0; box-sizing: border-box;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .cu-send:disabled { background: var(--btn-disabled-bg); color: var(--btn-disabled-fg); cursor: not-allowed; }
-.cu-send[data-mode="stop"] { background: var(--stop); }
+.cu-send[data-mode="stop"] { background: var(--stop); color: #fff; }
 .cu-send[data-mode="stop"]:hover { background: var(--stop-hover); }
+.cu-chat button:focus-visible, .cu-chat textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 480px) {
-  .cu-hint { display: none; }
-  .cu-chat .msg.user .body { margin-left: 36px; }
+  .cu-chat .msg.user .body { margin-left: 2rem; }
 }
 
 /* === Offline modal (pane-scoped, so the read-panel tabs stay usable when the

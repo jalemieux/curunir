@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const mod = await import(path.resolve(here, "../../src/local_ui/static/chat.js"));
+const mod = await import(path.resolve(here, "../../portal/static/chat/chat.js"));
 const { newTurnText, applyTextFrame, applyHistoryText, turnTextFull } = mod;
 
 const run = (frames) => frames.reduce(applyTextFrame, newTurnText());

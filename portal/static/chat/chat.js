@@ -11,7 +11,7 @@
 // hooks.onSocketOpen(), hooks.onFollowHandoff(). Local passes none of them.
 //
 // Depends on globals `marked` and `hljs` (loaded via <script> in the host).
-// Canonical home: src/local_ui/static/. See the design doc:
+// Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). See the design doc:
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
 import {
@@ -202,7 +202,7 @@ export function createChat(config) {
       <div class="cu-staged"></div>
       <div class="cu-composer">
         <button class="cu-collapse" type="button" title="Collapse input" aria-label="Collapse input">⌄</button>
-        <textarea class="cu-input" rows="1" placeholder="What would you like to do?"></textarea>
+        <textarea class="cu-input" rows="1" placeholder="Message Curunir" aria-label="Message"></textarea>
         <div class="cu-composer-row">
           ${feat.attachments ? '<button class="cu-attach" title="Attach files"><span class="glyph">+</span>Attach</button>' : ""}
           <span class="cu-hint">Enter to send · Shift+Enter for newline${feat.attachments ? " · drop or paste files to attach" : ""}</span>
