@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .agent.system_prompt import load_memory_instructions
 from .config import AgentConfig
 from .llm import call_llm
 from .memory_indexer import update_indexes
@@ -112,9 +113,10 @@ async def _extract(
     skill_content = load_skill("extract-learnings", config.skill_dirs, paths=config.path_vars)
     if skill_content.startswith("Skill not found"):
         skill_content = ""
-    memory_taxonomy = (
-        render_paths(taxonomy_path.read_text(), config.path_vars)
-        if taxonomy_path.exists() else ""
+    memory_taxonomy = render_paths(
+        load_memory_instructions()
+        + ("\n\n" + taxonomy_path.read_text() if taxonomy_path.exists() else ""),
+        config.path_vars,
     )
 
     profile_path = config.profile_file

@@ -76,6 +76,15 @@ def build_static_prompt(config: AgentConfig, announce: bool = True) -> str:
     return render_paths("\n\n".join(parts), config.path_vars)
 
 
+_MEMORY_INSTRUCTIONS = Path(__file__).with_name("memory_instructions.md")
+
+
+def load_memory_instructions() -> str:
+    """The repo-owned memory rules, read from the package so they are always
+    current. The README in ``context/`` keeps only the owner's two lists."""
+    return _MEMORY_INSTRUCTIONS.read_text()
+
+
 def build_memory_block(config: AgentConfig) -> str:
     """Coalesce memory/README.md, the shared profile and the agent's own
     user notes for the system prompt.
@@ -84,10 +93,11 @@ def build_memory_block(config: AgentConfig) -> str:
     in context. The README is the agent's own (``<context>/memory/README.md``);
     the profile is the container's single ``<shared>/profile.md``, so every
     agent sees the same one; ``<context>/memory/user.md`` is what the user
-    told this agent alone and follows the profile. All are optional — missing
-    files are silently skipped. Returns an empty string when none exists.
+    told this agent alone and follows the profile. The framework's
+    ``memory_instructions.md`` comes first and is always present; the others
+    are optional and silently skipped when missing.
     """
-    parts: list[str] = []
+    parts: list[str] = [load_memory_instructions()]
 
     readme = config.context_dir / "memory" / "README.md"
     if readme.exists():

@@ -5,7 +5,10 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from src.agent.agent import Agent
-from src.agent.system_prompt import build_memory_block, build_static_prompt
+from src.agent.system_prompt import (
+    build_memory_block,
+    build_static_prompt,
+)
 from src.config import AgentConfig
 from src.llm import LLMResponse
 
@@ -85,6 +88,21 @@ def test_skill_allowlist_forwarded_to_manifest(tmp_context, tmp_skills, agent_co
 
 
 class TestBuildMemoryBlock:
+    def test_repo_instructions_come_first_even_with_an_old_seeded_readme(self, tmp_context):
+        memory = tmp_context / "memory"
+        memory.mkdir()
+        (memory / "README.md").write_text("# Old seeded copy")
+
+        block = build_memory_block(AgentConfig(context_dir=tmp_context))
+
+        assert block.startswith("# Memory instructions")
+        assert block.index("Routing for the extractor") < block.index("# Old seeded copy")
+
+    def test_repo_instructions_present_without_any_memory_files(self, tmp_context):
+        block = build_memory_block(AgentConfig(context_dir=tmp_context))
+
+        assert "Routing for the extractor" in block
+
     def test_coalesces_readme_and_shared_profile(self, tmp_context):
         memory = tmp_context / "memory"
         memory.mkdir()
@@ -124,9 +142,10 @@ class TestBuildMemoryBlock:
         assert "coach-only note" not in block("scout")
         assert "Name: Alice" in block("scout")
 
-    def test_empty_when_memory_dir_missing(self, tmp_context):
+    def test_only_repo_instructions_when_memory_dir_missing(self, tmp_context):
         block = build_memory_block(AgentConfig(context_dir=tmp_context))
-        assert block == ""
+        assert block.startswith("# Memory instructions")
+        assert "Routing for the extractor" in block
 
     def test_skips_missing_readme(self, tmp_context):
         (tmp_context / "profile.md").write_text("# Owner Profile\nName: Alice")
@@ -331,3 +350,4 @@ def test_legacy_static_prompt_renders_placeholders_to_context(tmp_context, tmp_s
         skill_dirs=[tmp_skills],
     )
     assert "context/memory and context/workspace" in build_static_prompt(config)
+
