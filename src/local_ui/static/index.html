@@ -1582,10 +1582,13 @@ function settleRename(id) {
   requestConversations();
   return true;
 }
-// The ack is an empty final reply for that session.
+// The ack is an empty final reply for that session. A real turn's reply carries
+// `stats` and a `segment`; the worker's ack carries neither, so a turn of the same
+// chat that happens to end with no text is not mistaken for it.
 function isRenameAck(msg) {
   return msg && !msg.type && msg.final === true && msg.content === "" &&
-    !(msg.tool_calls && msg.tool_calls.length) && pendingRenames.has(msg.session_id);
+    !(msg.tool_calls && msg.tool_calls.length) && msg.stats == null && msg.segment == null &&
+    pendingRenames.has(msg.session_id);
 }
 function startRename(c, row) {
   const old = row.querySelector(".conv-title");
