@@ -165,6 +165,21 @@
 }
 .cu-chat .system-msg { color: var(--system-text); }
 
+/* === Reasoning line ("Thinking…" / "Thought for N s") === */
+.cu-chat .msg details.thinking { margin: 4px 0 6px; }
+.cu-chat .msg details.thinking > summary {
+  cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: .375rem;
+  color: var(--muted); font-size: .875rem; min-height: 2rem;
+}
+.cu-chat .msg details.thinking > summary::-webkit-details-marker { display: none; }
+.cu-chat .msg details.thinking > summary::before { content: "\25B8"; font-size: .75rem; transition: transform .12s; }
+.cu-chat .msg details.thinking[open] > summary::before { transform: rotate(90deg); }
+.cu-chat .msg details.thinking .think-body {
+  border-left: 2px solid var(--border); margin: .125rem 0 .25rem .375rem; padding: .125rem 0 .125rem .875rem;
+  color: var(--muted); font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) { .cu-chat .msg details.thinking > summary::before { transition: none; } }
+
 /* === Activity indicator (tool ticker) === */
 .cu-chat .msg details.tools { margin: 8px 0 2px; }
 .cu-chat .msg details.tools > summary { list-style: none; cursor: pointer; user-select: none; outline: none; }
