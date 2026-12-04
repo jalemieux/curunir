@@ -36,9 +36,11 @@ Enabled when both CURUNIR_PORTAL_URL and CURUNIR_PORTAL_TOKEN are set.
 """
 
 import asyncio
+import base64
 import hashlib
 import json
 import logging
+import mimetypes
 import os
 import random
 import time
@@ -51,12 +53,16 @@ import websockets.exceptions
 from src.channels._agent_field import agent_of, call_provider, request_cancel
 from src.voice.listener import VOICE_FRAME_TYPES, handle_voice_frame, listeners as voice_listeners
 from src.channels._attachments import (
+    _MAX_DOC_BYTES,
     _decode_attachments,
     _enrich_attachments,
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
-from src.channels.frames import agent_message_frame, audio_frame, reasoning_frame, reply_frame
+from src.local_ui import readers
+from src.channels.frames import (
+    agent_message_frame, audio_frame, file_data_frame, files_snapshot_frame, reasoning_frame, reply_frame,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -102,6 +108,23 @@ def _backoff_with_jitter(attempt: int) -> float:
     return max(0.0, base + jitter)
 
 
+def _read_generated_file(cfg, path: str) -> dict:
+    """One generated file as a ``file_data`` frame; any mime type, up to 10 MB."""
+    try:
+        target = readers.generated_file_path(cfg, path)
+        if target.stat().st_size > _MAX_DOC_BYTES:
+            return file_data_frame(path, error="file is larger than 10 MB")
+        mime, _ = mimetypes.guess_type(target.name)
+        return file_data_frame(
+            path, name=target.name, mime=mime or "application/octet-stream",
+            data=base64.b64encode(target.read_bytes()).decode("ascii"),
+        )
+    except ValueError:
+        return file_data_frame(path, error="invalid path")
+    except OSError:
+        return file_data_frame(path, error="file not found")
+
+
 class PortalChannel:
     def __init__(
         self,
@@ -114,6 +137,8 @@ class PortalChannel:
         uploads_dir: str | None = None,
         cancel_session: "callable[[str], bool] | None" = None,
         project_root: str | None = None,
+        config=None,
+        agent_configs: dict | None = None,
     ):
         self.in_queue = in_queue
         self.url = url
@@ -128,6 +153,10 @@ class PortalChannel:
         )
         self.project_root = project_root or os.getcwd()
         self.cancel_session = cancel_session
+        # Whose generated files a files_request lists: the default agent's
+        # config, or a named agent's from agent_configs.
+        self.config = config
+        self.agent_configs = dict(agent_configs or {})
         self._connection: Any = None
         self._terminate = False
         # Serialized agent_message frames that couldn't be sent because the
@@ -298,6 +327,14 @@ class PortalChannel:
             await self._handle_conversations_request({"session_id": session_id, "agent": agent})
             return
 
+        if payload.get("command") == "files_request":
+            await self._handle_files_request(session_id, agent)
+            return
+
+        if payload.get("command") == "file_request":
+            await self._handle_file_request(session_id, agent, payload.get("path"))
+            return
+
         if payload.get("command") == "scratch_discard":
             # Ephemeral session reset — bypass the dedup window so two rapid
             # Start-overs (or a Start-over right after a switch-away) both
@@ -432,6 +469,32 @@ class PortalChannel:
             }))
         except websockets.exceptions.ConnectionClosed:
             logger.warning("Portal closed during conversations snapshot send")
+
+    def _files_config(self, agent: str | None):
+        """The config a files request addresses, or None for an unknown agent."""
+        return self.config if not agent else self.agent_configs.get(agent)
+
+    async def _send_reply(self, frame: dict, session_id: str, agent: str | None) -> None:
+        """Send a reply frame inside the relay envelope, routed by session id."""
+        payload = {**frame, "session_id": session_id, **({"agent": agent} if agent else {})}
+        await self._deliver(json.dumps(agent_message_frame(payload)), ephemeral=True)
+
+    async def _handle_files_request(self, session_id: str, agent: str | None) -> None:
+        cfg = self._files_config(agent)
+        if cfg is None:
+            frame = files_snapshot_frame([], error="unknown agent")
+        else:
+            frame = files_snapshot_frame(await asyncio.to_thread(readers.generated_files, cfg))
+        await self._send_reply(frame, session_id, agent)
+
+    async def _handle_file_request(self, session_id: str, agent: str | None, path) -> None:
+        cfg = self._files_config(agent)
+        path = path if isinstance(path, str) else ""
+        if cfg is None:
+            frame = file_data_frame(path, error="unknown agent")
+        else:
+            frame = await asyncio.to_thread(_read_generated_file, cfg, path)
+        await self._send_reply(frame, session_id, agent)
 
     async def _flush_outbound(self, ws) -> None:
         """Replay buffered frames over a freshly-opened socket, in order.

@@ -19,7 +19,7 @@ from src.channels.ws import WebSocketChannel
 from src.channels.router import route_outbound
 from src.config import AgentConfig, EmailChannelConfig, LocalWebConfig
 from src.container import (
-    Container, build_agent_config, check_airtight, resolve_manifest, route_inbound,
+    Container, build_agent_config, check_airtight, context_root, resolve_manifest, route_inbound,
 )
 from src.persona import load_persona, warn_missing_keys
 from onboarding.bootstrap import bootstrap_context, bootstrap_shared
@@ -139,7 +139,7 @@ async def main():
     # container, else a one-agent container synthesized from CURUNIR_PERSONA
     # with its context at the root — today's deployment, unchanged.
     manifest = resolve_manifest(os.environ)
-    container_root = Path("./context")
+    container_root = context_root(os.environ)
     env_overrides = dict(
         **({"model": model} if model else {}),
         **({"api_base": api_base} if api_base else {}),
@@ -299,6 +299,8 @@ async def main():
             cancel_session=container.request_cancel,
             uploads_dir=uploads_dir,
             project_root=str(config.repo_root),
+            config=config,
+            agent_configs=configs,
         )
         channels["portal"] = portal_channel
         logger.info("Portal channel enabled for %s", portal_url)

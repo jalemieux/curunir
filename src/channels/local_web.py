@@ -383,10 +383,10 @@ class LocalWebChannel:
                 return JSONResponse({"error": str(e)}, status_code=404)
 
         @app.get("/api/files")
-        async def api_files(request: Request) -> JSONResponse:
+        async def api_files(request: Request, session_id: str | None = Query(None)) -> JSONResponse:
             if not self._token_ok(self._rest_token(request)):
                 return JSONResponse({"error": "unauthorized"}, status_code=401)
-            return JSONResponse(readers.generated_files(self.config))
+            return JSONResponse(readers.generated_files(self.config, session_id))
 
         @app.get("/api/files/download")
         async def api_files_download(

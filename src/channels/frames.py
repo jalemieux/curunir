@@ -60,3 +60,19 @@ def agent_message_frame(payload: dict) -> dict:
 def reasoning_frame(msg: OutgoingMessage) -> dict:
     """A piece of the model's reasoning text, live only. Not part of the reply."""
     return {"type": "reasoning_delta", "content": msg.reasoning, **({"agent": msg.agent} if msg.agent else {})}
+
+
+def files_snapshot_frame(files: list[dict], *, error: str | None = None) -> dict:
+    """The generated-files listing: the rows ``readers.generated_files`` returns."""
+    return {"type": "files_snapshot", "files": files, **({"error": error} if error else {})}
+
+
+def file_data_frame(path: str, *, name: str = "", mime: str | None = None,
+                    data: str | None = None, error: str | None = None) -> dict:
+    """One generated file as base64 ``data``, or an ``error`` saying why not."""
+    frame: dict = {"type": "file_data", "path": path}
+    if error:
+        frame["error"] = error
+    else:
+        frame.update(name=name, mime=mime, data=data)
+    return frame

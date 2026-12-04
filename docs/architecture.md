@@ -60,10 +60,10 @@ Example: `src/tools/dispatcher.py`.
 ### Messages between channels and the core
 One way: `IncomingMessage` / `OutgoingMessage` (`src/channels/base.py`) on asyncio queues.
 Example: `src/channels/router.py`.
-Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. One way: the outbound reply, audio, reasoning, hello and relay frames are built by `src/channels/frames.py`, and each channel adds its own routing fields (`session_id`, `handoffs`) at the call site. Not yet in it: the `agent_status`, `meta`, snapshot, upload and document-card frames of the local console. Reasoning text (`reasoning_delta`) is live only: it is never saved, the CLI and email channels drop it, and the portal delivers it ephemerally.
+Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. One way: the outbound reply, audio, reasoning, hello and relay frames are built by `src/channels/frames.py`, and each channel adds its own routing fields (`session_id`, `handoffs`) at the call site. The generated-files frames of the portal are in it too: the browser sends `command: files_request` or `command: file_request` with a `path`, and the container answers with a `files_snapshot` (the rows of `readers.generated_files`) or a `file_data` (base64, any mime type, up to 10 MB, or an `error`), inside an `agent_message` envelope routed by `session_id`. The bytes travel in the frame, so there is no streaming and no link to open in a new tab. Not yet in it: the `agent_status`, `meta`, snapshot, upload and document-card frames of the local console. Reasoning text (`reasoning_delta`) is live only: it is never saved, the CLI and email channels drop it, and the portal delivers it ephemerally.
 
 ### Storage
-Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; the portal uses its own database (`portal/db.py`, `portal/migrations/`).
+Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; an append-only `generated/.artifacts.jsonl` index of which session made each generated file, read and written only through `src/artifacts.py`; the portal uses its own database (`portal/db.py`, `portal/migrations/`).
 One way to open a store: `src/sqlite_util.py`, `connect(path, readonly=, pragmas=)`; each store's `db.py` passes its own pragma (schedules: WAL; CRM and portfolio: foreign keys). One way to add a column to an existing table: `add_missing_columns` in the same file (used by `src/usage_store.py`; the other stores call it when they first need a new column).
 
 ### Configuration
@@ -81,3 +81,6 @@ All secret comparisons use `hmac.compare_digest` (`src/channels/ws.py`, `src/cha
 
 ### Skills and tools exposed to the model
 One way: a skill is markdown in `skills/<name>/SKILL.md`, loaded by `load_skill`. A tool is a schema in `src/tools/schemas.py` plus an executor in `src/tools/dispatcher.py`. A skill's `tools:` field unlocks an opt-in tool.
+
+### Evals
+One way to run an eval: `python -m eval run <suite> --model <id>` (`eval/__main__.py`). It boots the server for each model on a free port and a private state directory (`CURUNIR_CONTEXT_ROOT`), runs the suite, and stops the server. The suites are one table, `eval/suites.py`. `python -m eval list` prints it, and `python -m eval models` searches OpenRouter's public model list and saves a choice (`eval/models.py`). The engines behind it are `eval/harness/runner.py` (graded) and `eval/run_evals.py` (capture); `eval/compare_runs.py` compares collected dialogue answers across models.

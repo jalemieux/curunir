@@ -23,7 +23,7 @@ Run under a persona that allowlists `reddit-research` (`marketing` and `finance`
 both do):
 
     CURUNIR_PERSONA=marketing python run.py                       # SUT, one shell
-    python eval/skills/reddit_research/run_reddit_research_evals.py      # this suite, another
+    python -m eval run reddit-research      # this suite, another
 
 Routing graders (`action_used`) check the call was ATTEMPTED, so they pass even
 without keys — but the prompts genuinely need `BRAVE_API_KEY` + network for the

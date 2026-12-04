@@ -8,6 +8,7 @@ from pathlib import Path
 
 import litellm
 
+from src import artifacts
 from src.agent import conversation_store
 from src.agent.scratch import is_scratch
 from src.agent.system_prompt import build_memory_block, build_static_prompt
@@ -902,6 +903,7 @@ class Agent:
                                 "_tool_name": name,
                             }
 
+                        started_ns = time.time_ns()
                         try:
                             result = await execute_tool_call(
                                 name,
@@ -911,6 +913,9 @@ class Agent:
                                 on_tool_call=on_tool_call,
                                 agent=self,
                             )
+                            await asyncio.to_thread(
+                                artifacts.note_tool_call,
+                                self.config, name, args, session_id, tool_call["id"], started_ns)
                         except Exception as exc:
                             # Systemic backstop: no single tool's unanticipated
                             # exception may crash the turn. asyncio.gather runs

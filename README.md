@@ -611,11 +611,10 @@ name, all prompts, responses, and tool calls.
 **Graded suites** add pure-function graders plus an LLM judge (a separate
 model from the system under test) and emit a self-contained interactive HTML
 report. The persona-agnostic engine is `eval/harness/` (`graders.py` +
-`runner.py`); a suite is a thin shim that builds a `SuiteConfig` and calls
-`runner.main`:
+`runner.py`); a suite is one entry in `eval/suites.py`:
 
 ```bash
-python eval/finance/run_finance_evals.py     # ~34 graded finance tasks
+python -m eval run finance --model <id>    # ~34 graded finance tasks
 python eval/harness/test_runner_sync.py      # zero-cost frame-sync regression
 ```
 

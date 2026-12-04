@@ -33,17 +33,23 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DB = Path(os.environ.get("CURUNIR_PORTFOLIO_DB", REPO / "context" / "memory" / "portfolio.db"))
+sys.path.insert(0, str(REPO))
+
+from src.container import context_root  # noqa: E402
+
+def _db() -> Path:
+    return Path(os.environ.get("CURUNIR_PORTFOLIO_DB", REPO / context_root() / "memory" / "portfolio.db"))
 
 
 def _connect() -> sqlite3.Connection:
-    if not DB.exists():
+    db = _db()
+    if not db.exists():
         raise SystemExit(
-            f"portfolio store not found at {DB}. The T-family anchors read the seeded "
+            f"portfolio store not found at {db}. The T-family anchors read the seeded "
             "SQLite store (built from fixtures/portfolio.sql by the A/B/D engine) — run "
             "with the portfolio fixture in place, or set CURUNIR_PORTFOLIO_DB."
         )
-    conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 

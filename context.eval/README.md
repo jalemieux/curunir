@@ -1,7 +1,6 @@
 # context.eval — baseline `./context` for eval runs
 
-A clean, neutral `./context` template you stage **before booting** an instance
-for evaluation. Its sole purpose is to make a fresh instance look *already
+A clean, neutral state-directory template for eval runs, copied in by `python -m eval run`. Its sole purpose is to make a fresh instance look *already
 onboarded* so the onboarding flow does not run on the first eval turn.
 
 ## Why this exists
@@ -24,27 +23,7 @@ onboarding. Evals need the opposite, so this template ships a neutral
 
 ## Usage
 
-Stage it into `./context` from the repo root, then boot and run the suite:
-
-```bash
-# one-time, before booting the instance under test
-cp -R context.eval/. context/          # does not clobber an existing context/ if you skip this
-cp .env.eval.example .env.eval         # then edit: model, api_base, context sizes
-
-set -a; source .env.eval; set +a       # exported values beat .env (load_dotenv override=False)
-python run.py                          # boots already-onboarded; no onboarding turn
-# in another shell:
-python eval/finance/run_finance_evals.py     # or eval/default/run_default_evals.py
-```
-
-`.env.eval` is the environment half of the same idea: it turns off every
-channel except WS (the harness drives `ws://localhost:8765`) and the three
-background loops — `MEMORY_EXTRACTION_ENABLED`, `DREAMING_ENABLED`,
-`SCHEDULER_ENABLED`, all default-on in `run.py` — so nothing calls the model
-or writes into `context/memory/` while a suite is being graded. It is an
-overlay, not a replacement: `run.py`'s `load_dotenv()` still supplies your API
-keys from `.env`, and the eval harness loads `.env` in its own process, so the
-LLM judge is unaffected by whatever model the instance under test is running.
-
-Use a throwaway/staging `./context` for this — `cp -R` writes into it. `context/`
-is gitignored, so staging the template never shows up as a change.
+You do not stage it by hand. `python -m eval run` copies this template into a private,
+throwaway state directory for each model, boots the server on it (with email, the local UI,
+the portal and the background loops off), runs the suite, and deletes the directory. Your own
+`./context` is never touched. See [`eval/README.md`](../eval/README.md).
