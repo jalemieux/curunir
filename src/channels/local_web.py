@@ -58,7 +58,7 @@ from src.channels._attachments import (
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
-from src.channels.frames import audio_frame, reply_frame
+from src.channels.frames import audio_frame, reasoning_frame, reply_frame
 from src.channels.ws import _DEFAULT_LOCALHOST_ORIGINS, _origin_allowed
 from src.config import AgentConfig
 from src.local_ui import readers
@@ -767,6 +767,9 @@ class LocalWebChannel:
     async def send(self, msg: OutgoingMessage) -> None:
         ws = self._socket
         if ws is None:
+            return
+        if msg.reasoning:
+            await self._send_frame(ws, {**reasoning_frame(msg), "session_id": msg.session_id})
             return
         if msg.audio:
             await self._send_frame(ws, {**audio_frame(msg), "session_id": msg.session_id})

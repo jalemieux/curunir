@@ -57,6 +57,11 @@ def agent_message_frame(payload: dict) -> dict:
     return {"type": "agent_message", "payload": payload}
 
 
+def reasoning_frame(msg: OutgoingMessage) -> dict:
+    """A piece of the model's reasoning text, live only. Not part of the reply."""
+    return {"type": "reasoning_delta", "content": msg.reasoning, **({"agent": msg.agent} if msg.agent else {})}
+
+
 def files_snapshot_frame(files: list[dict], *, error: str | None = None) -> dict:
     """The generated-files listing: the rows ``readers.generated_files`` returns."""
     return {"type": "files_snapshot", "files": files, **({"error": error} if error else {})}

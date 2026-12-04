@@ -191,6 +191,7 @@ class LLMResponse:
 async def _consume_stream(
     response_iter,
     on_text_delta: Callable[[str], Awaitable[None]],
+    on_reasoning_delta: Callable[[str], Awaitable[None]] | None = None,
 ) -> tuple[str, dict[int, dict], LLMUsage, str | None]:
     """Drain a LiteLLM streaming response.
 
@@ -218,6 +219,10 @@ async def _consume_stream(
         if fr:
             finish_reason = fr
         delta = chunk.choices[0].delta
+
+        reasoning_piece = getattr(delta, "reasoning_content", None)
+        if reasoning_piece and on_reasoning_delta:
+            await on_reasoning_delta(reasoning_piece)
 
         text_piece = getattr(delta, "content", None)
         if text_piece:
@@ -249,12 +254,16 @@ async def call_llm(
     api_base: str | None = None,
     openrouter_provider: str | None = None,
     on_text_delta: Callable[[str], Awaitable[None]] | None = None,
+    on_reasoning_delta: Callable[[str], Awaitable[None]] | None = None,
 ) -> LLMResponse:
     """Call LLM via LiteLLM, return normalized response.
 
     When ``on_text_delta`` is provided, switches to streaming mode and fires
     the callback for each text chunk. Tool calls and usage are still returned
-    as a complete ``LLMResponse``.
+    as a complete ``LLMResponse``. ``on_reasoning_delta`` gets the model's
+    reasoning text as it streams, for models that return it; it is not kept,
+    and it does not count as visible text, so a stream that drops after
+    thinking is still retried (and may show its reasoning again).
     """
     kwargs = {
         "model": model,
@@ -332,7 +341,7 @@ async def call_llm(
                 # an upstream idle timeout) is only catchable — and retryable —
                 # from within the loop.
                 text, tc_by_index, usage, finish_reason = await _consume_stream(
-                    response, _emit
+                    response, _emit, on_reasoning_delta
                 )
             break
         except Exception as exc:
