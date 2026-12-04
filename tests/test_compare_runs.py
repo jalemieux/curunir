@@ -162,11 +162,12 @@ def test_the_page_opens_on_the_first_axis_and_filters_need_no_script():
     assert "<script" not in page
     assert "body:not(:has(.anc:target)) .card:not(.x0){display:none}" in page
     assert "id=m1 checked" in page and ".m1{display:none}" in page
+    assert "Tick fewer models to shorten the page." in page
 
 
 def test_more_than_four_models_show_the_top_three_and_the_rest_behind_a_control():
     page = cr.render([f"m{i}" for i in range(6)], _entries(6), "j")
-    assert "Show 3 more" in page
+    assert "Show 3 more" in page and "Show fewer" in page
     assert "more</summary>" not in cr.render(["m0", "m1", "m2"], _entries(), "j")
 
 

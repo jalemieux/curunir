@@ -218,7 +218,8 @@ h1{font-size:1.5rem;margin:.5rem 0}h2{font-size:1.15rem;margin:2rem 0 .5rem}h3{f
 .ord li,.more li{border:1px solid var(--bd);border-radius:.5rem;padding:.1rem .6rem;background:var(--bg)}
 .ord li.first{border-color:var(--ac);background:var(--acs);font-weight:700}
 .pos,.avg{color:var(--muted);font-weight:400}.avg{margin-left:.2rem}
-.more{margin-top:.4rem}.more summary{cursor:pointer;min-height:2.5rem;display:inline-flex;align-items:center;color:var(--ac)}
+.more{margin-top:.4rem}.more:not([open]) .mc,.more[open] .mo{display:none}
+.more summary{cursor:pointer;min-height:2.5rem;display:inline-flex;align-items:center;color:var(--ac)}
 .ctl{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;margin:1rem 0}
 .seg{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.seg .lg{font-size:.85rem;color:var(--muted);width:100%}
 .seg a{border:1px solid var(--bd);border-radius:.5rem;padding:.5rem .8rem;color:var(--fg);text-decoration:none;min-height:2.5rem;display:inline-flex;align-items:center}
@@ -279,7 +280,7 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
     for c in cats:
         order = axis_order(means, c)
         rest = order[cap:]
-        more = (f"<details class=more><summary>Show {len(rest)} more</summary><ol start={cap + 1}>"
+        more = (f"<details class=more><summary><span class=mo>Show {len(rest)} more</span><span class=mc>Show fewer</span></summary><ol start={cap + 1}>"
                 f"{''.join(chip(p, t, i, c) for p, t, i in rest)}</ol></details>") if rest else ""
         axis_html += (f"<div class=ax><p class=sent>{sentence(c)}</p>"
                       f"<ol class=ord>{''.join(chip(p, t, i, c) for p, t, i in order[:cap])}</ol>{more}</div>")
@@ -344,7 +345,7 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
         f"<h2>Who is best, axis by axis</h2><div class=box><p class=head>Number next to a name: average rank out of {n} "
         f"models. <b>Lower is better</b>: 1.0 means first on every prompt.</p>{axis_html}</div>"
         f"<div class=ctl><div class=seg role=group aria-label='Show prompts from'><span class=lg>Show prompts from</span>{seg}</div>"
-        f"<fieldset><legend>Show answers from</legend>{boxes}</fieldset></div>"
+        f"<fieldset><legend>Show answers from</legend>{boxes}<p class=how>Tick fewer models to shorten the page.</p></fieldset></div>"
         f"<h2>Read these first: contested prompts</h2><ul>{read_first}</ul>"
         f"<p class=how><b>How to read ranks.</b> The judge ranks every prompt twice, with the answers in opposite orders, "
         f"to cancel the bias of reading one first. When both rankings agree you see one rank (“1st of {n}”). "
