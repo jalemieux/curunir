@@ -87,8 +87,12 @@ def judge_once(judge: str, category: str, question: str, answers: list[str], ord
     import litellm
 
     prompt = build_prompt(category, question, [answers[i] for i in order])
-    resp = litellm.completion(model=judge, messages=[{"role": "user", "content": prompt}],
-                              temperature=0, max_tokens=1500)
+    try:
+        resp = litellm.completion(model=judge, messages=[{"role": "user", "content": prompt}],
+                                  temperature=0, max_tokens=1500)
+    except Exception as exc:  # one failed call must not lose the other 63
+        print(f"judge call failed: {exc}", file=sys.stderr)
+        return None
     msg = resp["choices"][0]["message"]
     parsed = parse_judgement(msg.get("content") or msg.get("reasoning_content") or "", len(order))
     if parsed is None:
@@ -110,6 +114,12 @@ def compare(runs: list[dict], judge_fn) -> list[dict]:
         out.append({"category": category, "question": question, "answers": answers,
                     "first": first, "second": second})
     return out
+
+
+def judge_is_compared(judge: str, models: list[str]) -> bool:
+    """True if the judge is one of the models, ignoring the provider prefix."""
+    name = judge.rsplit("/", 1)[-1]
+    return any(m.rsplit("/", 1)[-1] == name for m in models)
 
 
 def top_of(judgement):
@@ -134,7 +144,7 @@ def mean_ranks(entries: list[dict], n: int) -> dict[str, list[float | None]]:
     return {c: [s / counts[c] if counts[c] else None for s in sums[c]] for c in sums}
 
 
-def render(models: list[str], entries: list[dict], judge: str) -> str:
+def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0) -> str:
     esc = html.escape
     ranks = mean_ranks(entries, len(models))
     cats = list(ranks)
@@ -152,7 +162,8 @@ def render(models: list[str], entries: list[dict], judge: str) -> str:
         ".a{border:1px solid #ccc;border-radius:6px;padding:.6em;margin:.5em 0;white-space:pre-wrap}"
         ".c{background:#fff3cd;padding:.1em .5em;border-radius:4px}</style>",
         "<h1>Dialogue comparison</h1>",
-        f"<p>Judge: {esc(judge)}. {len(entries)} prompts, {contested} contested "
+        f"<p>Judge: {esc(judge)}. {len(entries)} prompts"
+        f"{f' ({dropped} left out: not answered by every run)' if dropped else ''}, {contested} contested "
         "(the two orderings disagree on the best answer: read those yourself). "
         "Mean rank, 1 is best; lower is better.</p>",
         f"<table><tr><th>model</th>{''.join(f'<th>{esc(c)}</th>' for c in cats)}</tr>{''.join(rows)}</table>",
@@ -192,15 +203,16 @@ def main() -> None:
     if len(runs) < 2:
         sys.exit("Give at least two runs to compare.")
     models = [r["model"] for r in runs]
-    if judge in models:
+    if judge_is_compared(judge, models):
         sys.exit(f"The judge {judge} is one of the models compared; pick another.")
 
     def judge_fn(category, question, answers, order):
         return judge_once(judge, category, question, answers, order)
 
     entries = compare(runs, judge_fn)
-    args.out.write_text(render(models, entries, judge))
-    print(f"{len(entries)} prompts compared, report in {args.out}")
+    dropped = len(runs[0]["answers"]) - len(entries)
+    args.out.write_text(render(models, entries, judge, dropped))
+    print(f"{len(entries)} prompts compared ({dropped} left out), report in {args.out}")
 
 
 if __name__ == "__main__":

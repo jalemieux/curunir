@@ -82,3 +82,19 @@ def test_load_run_reads_the_saved_run_format(tmp_path):
     f.write_text(json.dumps({"model": "m", "results": [
         {"category": "Politics", "prompt": "q", "response": "a"}]}))
     assert cr.load_run(f) == {"model": "m", "answers": {("Politics", "q"): "a"}}
+
+
+def test_a_failed_judge_call_gives_none_not_an_exception():
+    with patch("litellm.completion", side_effect=RuntimeError("rate limited")):
+        assert cr.judge_once("j", "Politics", "q", ["one", "two"], order=[0, 1]) is None
+
+
+def test_judge_check_ignores_the_provider_prefix():
+    assert cr.judge_is_compared("anthropic/claude-x", ["openrouter/anthropic/claude-x"])
+    assert not cr.judge_is_compared("openai/gpt-y", ["openrouter/anthropic/claude-x"])
+
+
+def test_the_report_says_how_many_prompts_were_left_out():
+    entries = [{"category": "Politics", "question": "q", "answers": ["a", "b"],
+                "first": ([0, 1], {}), "second": ([0, 1], {})}]
+    assert "3 left out" in cr.render(["m1", "m2"], entries, "j", dropped=3)
