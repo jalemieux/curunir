@@ -1112,6 +1112,10 @@ function onServerMessage(msg) {
     renderConversations();
     return;
   }
+  // A frame type this page does not know (reasoning_delta, voice frames) is
+  // not an answer chunk: ignore it, in the scratchpad too. Reply chunks have
+  // no `type`.
+  if (msg.type) return;
   // Scratchpad frames are routed to the modal's transcript, not the main
   // chat. Checked before the main session_id filter because scratch traffic
   // intentionally has a different id than `sessionId` and would otherwise
