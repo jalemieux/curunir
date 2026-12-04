@@ -222,6 +222,7 @@
   .mem-tree .file:hover { text-decoration: underline; }
   .mem-tree .dir { color: var(--fg); font-weight: 600; }
   @media (max-width: 48rem) { .mem-layout { flex-direction: column; height: auto; } .mem-tree { width: auto; } }
+  .mem-whole { background: transparent; border: 1px solid var(--border-strong); border-radius: 0.5rem; color: var(--fg); padding: 0.375rem 0.75rem; font: inherit; font-size: 0.875rem; cursor: pointer; min-height: 2.5rem; margin-bottom: 0.5rem; }
   .mem-item { border-bottom: 1px solid var(--border); padding: 0.75rem 0; }
   .mem-item[hidden] { display: none; }
   .mem-item-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
@@ -1069,6 +1070,17 @@ function renderMemoryItems(view, relpath, items) {
   note.textContent = "Curunir uses these between chats. Delete one and it stops using it. " +
     "It can come back if the chat it came from is looked at again.";
   view.appendChild(note);
+  const whole = document.createElement("button");
+  whole.type = "button"; whole.className = "mem-whole"; whole.textContent = "Show the whole file";
+  whole.addEventListener("click", async () => {
+    try {
+      const d = await apiGet("/api/memory/file", agentParams({ path: relpath }));
+      view.innerHTML = DOMPurify.sanitize(marked.parse(d.content || ""));
+    } catch (e) { alert("Could not load the file: " + e.message); }
+  });
+  view.appendChild(whole);
+  const seen = new Map();
+  for (const it of items) seen.set(it.heading, (seen.get(it.heading) || 0) + 1);
   for (const it of items) {
     const row = document.createElement("section");
     row.className = "mem-item";
@@ -1079,8 +1091,18 @@ function renderMemoryItems(view, relpath, items) {
     const del = document.createElement("button");
     del.type = "button"; del.className = "mem-del"; del.textContent = "Delete";
     del.setAttribute("aria-label", "Delete: " + it.heading);
-    head.append(h, del);
+    // The server deletes the first section with a given heading, so with two of the
+    // same name it could remove the wrong one: no button, and a line saying why.
+    const dup = seen.get(it.heading) > 1;
+    head.append(h);
+    if (!dup) head.append(del);
     row.appendChild(head);
+    if (dup) {
+      const why = document.createElement("div");
+      why.className = "muted mem-src";
+      why.textContent = "Two items share this heading, so it cannot be deleted here. Rename one in the file first.";
+      row.appendChild(why);
+    }
     if (it.source) {
       const src = document.createElement("div");
       src.className = "muted mem-src";
@@ -1089,7 +1111,8 @@ function renderMemoryItems(view, relpath, items) {
     }
     const body = document.createElement("div");
     body.className = "mem-body";
-    body.innerHTML = md(it.body || "");
+    // the source is already shown above; drop its line from the body
+    body.innerHTML = md((it.body || "").replace(/^\s*\*\*Source:\*\*.*$/m, "").trim());
     row.appendChild(body);
     del.addEventListener("click", () => startMemoryDelete(relpath, it.heading, row));
     view.appendChild(row);
