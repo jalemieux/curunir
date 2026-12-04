@@ -568,3 +568,16 @@ async def test_scheduled_session_is_forgotten_after_the_run(agent_config):
         await _run_task(agent, agent_config, "t1", "sched:t1:1", "do it")
 
     assert "sched:t1:1" not in agent.sessions
+
+
+@pytest.mark.asyncio
+async def test_rename_command_sets_the_title_and_acks(agent_config, memory_dir):
+    agent = Agent(agent_config)
+    cs.save(agent_config.context_dir, "sess-x", _history())
+    in_q, out_q = asyncio.Queue(), asyncio.Queue()
+    await in_q.put(IncomingMessage(
+        content="Quarterly plan", channel="local_web", session_id="sess-x",
+        reply_address={}, command="rename",
+    ))
+    await _drive_worker_once(in_q, out_q, agent)
+    assert cs.list_conversations(agent_config.context_dir)[0]["title"] == "Quarterly plan"

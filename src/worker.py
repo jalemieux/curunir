@@ -378,6 +378,16 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
             ))
             continue
 
+        # Rename: the new title is the message content; ack so the client
+        # can re-request its conversation list.
+        if msg.command == "rename":
+            conversation_store.rename(agent.config.context_dir, msg.session_id, msg.content)
+            await out_queue.put(OutgoingMessage(
+                content="", channel=msg.channel, session_id=msg.session_id,
+                reply_address=msg.reply_address, agent=agent_name,
+            ))
+            continue
+
         # Delete (clear/reset): capture the conversation's learnings into
         # long-term memory, then remove its transcript. Extraction is awaited
         # so the memory summary lands before the transcript file is gone; the
