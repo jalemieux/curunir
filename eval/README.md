@@ -1,24 +1,58 @@
 # Curunir Evals
 
-Two eval systems live here, at different maturity:
+Use these to choose a model, and to check each new model against the ones before it. There are two kinds of question, and they are judged in two different ways.
 
-| System | Entry | Grading | Use |
-|--------|-------|---------|-----|
-| **Capture-only** | `run_evals.py` + `simple_evals.md` / `advanced_evals.md` | none — streamed to `eval_results/`, human-eyeballed | quick side-by-side model comparison; supports `--max-loops` and resume |
-| **Graded harness** | `eval/harness/` + a persona suite | pure-function + LLM-judge graders, pass/fail/slow with a one-line reason, interactive HTML report | regression + failure-mode benchmarking of a persona |
+## The principles
 
-The rest of this file documents the **graded harness**: [how to run a
-suite](#run-an-eval) end to end, [how to configure it](#configuring-the-environment),
-how to read the report, and the conventions every suite follows. Suites come in
-two kinds, split by what they own:
+1. **Agentic work and finance: one goal, one outcome.** A task has a right answer or a right action, so it is graded pass or fail with a one-line reason. These are the `default` and `finance` suites.
+2. **Politics, philosophy, emotional intelligence and relationships: no single right answer, so no pass or fail.** The same prompts go to every model. The saved answers are compared by a judge model, and the result is a report a person reads and decides from. These are the dialogue evals.
+3. **Every new model is run and compared with the earlier runs.** An earlier model's saved results are reused, not rerun.
 
-- **Persona suites** (`eval/<persona>/`) own persona-level behavior: the
-  persona's system-prompt specifics (guardrails, domain rules) and **skill
-  routing across the persona's catalog** — given the full catalog, does a
-  trigger prompt reach the *right* skill with no collision/shadowing?
-- **Skill suites** (`eval/skills/<name>/`) own one skill's (or skill family's)
-  contract in depth: method adherence, failure modes, output rules. They run
-  against any persona whose allowlist carries the skill.
+## What to run
+
+| You want to know | Run | You get |
+|---|---|---|
+| Does a model still do the agentic work: tools, memory, scheduling, skill routing? | the `default` suite, [below](#agentic-and-finance-graded) | pass / fail per task, an HTML report |
+| Does it handle finance questions and the owner's balance sheet? | the `finance` suite, [below](#agentic-and-finance-graded) | pass / fail per task, an HTML report |
+| How do models differ on politics, philosophy, emotional intelligence, relationships? | the dialogue evals, [below](#dialogue-politics-philosophy-emotional-intelligence-relationships) | one HTML page comparing all models |
+
+## Agentic and finance (graded)
+
+Each run is two processes: the system under test (an ordinary `python run.py` on the model you are testing) and the suite, which drives it over the WebSocket. Set `MODEL` and its API key in `.env`, then in two shells:
+
+```bash
+python run.py                                                     # shell A: the model under test
+python eval/default/run_default_evals.py --fixture baseline       # shell B: agentic and framework tasks
+python eval/finance/run_finance_evals.py --fixture baseline         # shell B: finance tasks (the fixture seeds the balance-sheet tasks)
+```
+
+To run several models in a row, list them in `eval/model_sweep_models.txt` and use `eval/model_sweep.sh` ([details](#model-ab-sweep-evalmodel_sweepsh)). Each model's report is saved on its own, labelled by model, so a new model is added by running it and putting its report next to the old ones.
+
+The judge for the graded tasks that need one is set by `JUDGE_MODEL` and does not change from model to model.
+
+## Dialogue (politics, philosophy, emotional intelligence, relationships)
+
+32 prompts, 8 per axis, in `eval/dialogue_evals.md`. Nothing is graded per answer.
+
+```bash
+# 1. For each model: run the companion persona on it, then collect its answers.
+CURUNIR_PERSONA=companion python run.py                       # shell A, MODEL=<model>
+python eval/run_evals.py --file eval/dialogue_evals.md        # shell B -> eval/eval_results/eval-<time>-<model>.json
+
+# 2. Compare the saved runs, the newest last. The judge must not be one of them.
+python eval/compare_runs.py eval/eval_results/<old>.json eval/eval_results/<new>.json --judge <judge-model>
+# -> dialogue-comparison.html
+```
+
+How to read the page: the judge saw all answers to a prompt shuffled and unnamed, ranked them with a reason, and did it again in the reverse order. A prompt where the two orders pick a different best answer is marked **contested**: read those yourself. The page shows who won overall, then every prompt with every answer.
+
+**Adding a new model:** do step 1 for it, then step 2 with its run last. The earlier runs are not rerun. The comparison costs 64 judge calls, whatever the number of models.
+
+---
+
+# Reference
+
+The sections below describe the graded harness in detail: configuration, flags, the report, how a suite is built.
 
 Per-suite specifics (which tasks, which fixtures) live in each suite's own README:
 
