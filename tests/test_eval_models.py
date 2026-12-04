@@ -96,3 +96,23 @@ def test_run_reports_a_failed_fetch(monkeypatch, capsys):
         raise httpx.ConnectError("no network")
     monkeypatch.setattr(em, "fetch", boom)
     assert em.run(_args()) == 1 and "Could not read" in capsys.readouterr().out
+
+
+def test_a_saved_list_reads_back_through_the_run_parser(tmp_path):
+    from eval.__main__ import parse_models
+    f = tmp_path / "m.txt"
+    f.write_text("# header\n")
+    em.save(["a/b", "c/d:free"], f)
+    assert parse_models(f.read_text().splitlines()) == [("openrouter/a/b", ""), ("openrouter/c/d:free", "")]
+
+
+@pytest.mark.parametrize("bad", ["a b", "a#b", "a@b"])
+def test_save_refuses_an_id_the_reader_would_misread(tmp_path, bad):
+    with pytest.raises(ValueError):
+        em.save([bad], tmp_path / "m.txt")
+
+
+def test_pick_alone_saves(tmp_path, monkeypatch):
+    monkeypatch.setattr(em, "SAVED", tmp_path / "m.txt")
+    assert em.run(_args(words=["glm"], pick="1"), models=DATA) == 0
+    assert "openrouter/z-ai/glm-5.2" in (tmp_path / "m.txt").read_text()

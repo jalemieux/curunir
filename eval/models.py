@@ -93,6 +93,9 @@ def parse_pick(text: str, count: int) -> list[int]:
 def save(ids: list[str], path: Path | None = None) -> None:
     """Replace the model lines in the saved file; its comment header stays."""
     path = path or SAVED
+    bad = [i for i in ids if re.search(r"[\s#@]", i)]
+    if bad:  # `run` reads this file as `id [provider]` with # comments, and @ splits a provider off
+        raise ValueError(f"cannot save {bad[0]!r}: ids may not hold a space, # or @")
     keep = [ln for ln in path.read_text().splitlines() if ln.strip().startswith("#") or not ln.strip()] \
         if path.exists() else []
     while keep and not keep[-1].strip():
@@ -118,7 +121,7 @@ def run(args, models: list[dict] | None = None) -> int:
     pick = args.pick
     if pick is None and args.save and sys.stdin.isatty():
         pick = input("\nNumbers to save (for example 1,3 or 2-4), empty to cancel: ")
-    if not args.save:
+    if not (args.save or pick is not None):   # --pick means save
         return 0
     try:
         chosen = parse_pick(pick or "", len(shown))
@@ -128,6 +131,10 @@ def run(args, models: list[dict] | None = None) -> int:
     if not chosen:
         print("Nothing saved.")
         return 0
-    save([shown[i]["id"] for i in chosen])
+    try:
+        save([shown[i]["id"] for i in chosen])
+    except ValueError as e:
+        print(e)
+        return 2
     print(f"Saved {len(chosen)} model(s) to {SAVED.name}; `python -m eval run <suite>` runs them.")
     return 0
