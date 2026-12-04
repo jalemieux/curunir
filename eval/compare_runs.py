@@ -250,8 +250,10 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
     """
     esc = html.escape
     n = len(models)
-    means = mean_ranks(entries, n)
-    cats = list(means)
+    cats = list(dict.fromkeys(e["category"] for e in entries))
+    means = {c: v for c, v in mean_ranks(entries, n).items()}
+    for c in cats:
+        means.setdefault(c, [None] * n)  # every judge call on this axis failed
     axis_no = {c: k for k, c in enumerate(cats)}
     counts = {c: sum(1 for e in entries if e["category"] == c) for c in cats}
     per_entry = [entry_ranks(e, n) for e in entries]
@@ -259,12 +261,22 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
 
     def sentence(c: str) -> str:
         order = axis_order(means, c)
-        best = [esc(models[i]) for p, t, i in order if p == 1]
-        won = prompts_won(entries, n, c)[order[0][2]]
+        k = counts[c]
+        if all(v is None for v in means[c]):
+            return f"<b>{esc(c)}:</b> no usable judgement."
+        best = [i for p, t, i in order if p == 1]
+        wins = prompts_won(entries, n, c)
+        won = [wins[i] for i in best]
+        names = join_names([esc(models[i]) for i in best])
+        s = f"<b>{esc(c)}:</b> {names} {'tied for best' if len(best) > 1 else 'best'}, "
+        if len(best) == 1:
+            s += f"won {won[0]} of {k} prompt{'s' if k != 1 else ''}. "
+        elif len(set(won)) == 1:
+            s += f"each won {won[0]} of {k} prompt{'s' if k != 1 else ''}. "
+        else:
+            s += f"won {join_names([str(w) for w in won])} of {k} prompts. "
         last_place = max(p for p, t, i in order)
         last = [esc(models[i]) for p, t, i in order if p == last_place]
-        s = f"<b>{esc(c)}:</b> {join_names(best)} {'tied for best' if len(best) > 1 else 'best'}, "
-        s += f"won {won} of {counts[c]} prompt{'s' if counts[c] != 1 else ''}. "
         if len(last) < n:
             s += f"{join_names(last)} {'tied for last' if len(last) > 1 else 'last'}."
         return s
@@ -278,6 +290,9 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
     cap = 3 if n > 4 else n
     axis_html = ""
     for c in cats:
+        if all(v is None for v in means[c]):
+            axis_html += f"<div class=ax><p class=sent>{sentence(c)}</p></div>"
+            continue
         order = axis_order(means, c)
         rest = order[cap:]
         more = (f"<details class=more><summary><span class=mo>Show {len(rest)} more</span><span class=mc>Show fewer</span></summary><ol start={cap + 1}>"

@@ -171,6 +171,26 @@ def test_more_than_four_models_show_the_top_three_and_the_rest_behind_a_control(
     assert "more</summary>" not in cr.render(["m0", "m1", "m2"], _entries(), "j")
 
 
+def test_an_axis_where_every_judge_call_failed_says_so_and_does_not_crash():
+    entries = _entries()
+    entries[1]["first"] = entries[1]["second"] = None
+    page = cr.render(["m0", "m1", "m2"], entries, "j")
+    assert "<b>Relationships:</b> no usable judgement." in page
+    assert "<b>Politics:</b> m0 best" in page and "href='#a1'" in page
+    assert page.count("<ol class=ord>") == 1
+
+
+def test_a_tie_for_best_gives_each_models_win_count():
+    entries = [
+        {"category": "Politics", "question": "q1", "answers": ["a", "b", "c"],
+         "first": ([0, 1, 2], {}), "second": ([0, 1, 2], {})},
+        {"category": "Politics", "question": "q2", "answers": ["a", "b", "c"],
+         "first": ([1, 0, 2], {}), "second": ([1, 0, 2], {})},
+    ]
+    page = cr.render(["m0", "m1", "m2"], entries, "j")
+    assert "m0 and m1 tied for best, each won 1 of 2 prompts." in page
+
+
 def test_the_showing_line_says_prompt_for_one_and_prompts_for_more():
     page = cr.render(["m0", "m1", "m2"], _entries(), "j")
     assert "Politics: 1 prompt<" in page and "All axes: 2 prompts<" in page
