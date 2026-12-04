@@ -1100,7 +1100,7 @@ function renderMemoryItems(view, relpath, items) {
     if (dup) {
       const why = document.createElement("div");
       why.className = "muted mem-src";
-      why.textContent = "Two items share this heading, so it cannot be deleted here. Rename one in the file first.";
+      why.textContent = "Two items share this heading, so it cannot be deleted here. Ask the agent to rename or merge them.";
       row.appendChild(why);
     }
     if (it.source) {
