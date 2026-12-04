@@ -12,6 +12,7 @@ Use these to choose a model, and to check each new model against the ones before
 
 ```bash
 python -m eval list                                               # the suites
+python -m eval models glm --tools --save                          # find models on OpenRouter, save a choice
 python -m eval run default --model openrouter/z-ai/glm-5.2        # one suite, one model
 python -m eval run finance --model a/b --model c/d@baidu/fp8      # several models, one after another
 python -m eval run dialogue --model a/b --model c/d               # collect the dialogue answers
@@ -21,6 +22,7 @@ python eval/compare_runs.py eval/eval_results/<a>.json eval/eval_results/<b>.jso
 For each model, `run` boots the server on a free port with a private state directory (so your memory and `context/` are never touched), runs the suite, stops the server, and moves to the next model. It ends with a summary that names any model whose server did not start. The exit code is 1 if a server did not start or a suite reported failures, so a script can tell. The summary names the folder with the server logs.
 
 - **`--model ID` or `--model ID@PROVIDER`:** an OpenRouter model id, optionally with the provider slug to pin. With no `--model`, the models in `eval/model_sweep_models.txt` run.
+- **`python -m eval models [words]`:** searches OpenRouter's public list (no key needed) by words in the id or name, and prints id, context size, price per million tokens, and whether it supports tools and images. Narrow it with `--tools`, `--vision`, `--min-context N`, `--max-price USD`. Add `--save` to pick row numbers (a prompt, or `--pick 1,3-4`) and save them as the default list in `eval/model_sweep_models.txt`, replacing the models there.
 - **Anything else after the suite name goes to the suite:** `--id R6,F9` (these tasks), `--tag regression` (tasks with a matching tag), `--list` (print the tasks, no server needed), `--no-grade` (capture only), `-v` (stream each task live), `--fixture NAME` (seed a memory fixture; the `default` suite seeds `baseline` unless you pass another).
 - **Keys:** put the model's provider key in `.env` (for example `OPENROUTER_API_KEY`). The judge uses `JUDGE_MODEL` (default a Claude model, so `ANTHROPIC_API_KEY`) and stays the same for every model in a run.
 
