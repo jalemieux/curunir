@@ -469,3 +469,40 @@ def test_generated_root_is_the_shared_area(tmp_path):
     names = [f["relpath"] for f in readers.generated_files(cfg)]
     assert names == ["memo.md"]
     assert readers.generated_file_path(cfg, "memo.md") == (shared / "workspace" / "generated" / "memo.md").resolve()
+
+
+# --- memory items: read and delete one fact --------------------------------
+
+FACTS = ("## Dentist\n**Source:** companion - 2026-11-02\n**Fact:** Appointment on the 5th.\n\n"
+         "## Coffee\n**Fact:** Likes it black.\n\n### Detail\nstays with Coffee\n\n"
+         "## Gym\n**Source:** local_web - 2026-12-01\n**Fact:** Goes on Tuesdays.\n")
+
+
+@pytest.fixture
+def facts(config):
+    (config.context_dir / "memory" / "prefs.md").write_text("# Prefs\n\n" + FACTS)
+    return config
+
+
+def test_memory_items_lists_each_section_with_its_source_line(facts):
+    items = readers.memory_items(facts, "prefs.md")
+    assert [i["heading"] for i in items] == ["Dentist", "Coffee", "Gym"]
+    assert items[0]["source"] == "companion - 2026-11-02" and items[1]["source"] is None
+    assert "stays with Coffee" in items[1]["body"]
+
+
+def test_delete_memory_item_removes_only_that_section(facts):
+    readers.delete_memory_item(facts, "prefs.md", "Coffee")
+    text = (facts.context_dir / "memory" / "prefs.md").read_text()
+    assert "Coffee" not in text and "stays with Coffee" not in text      # its ### detail goes too
+    assert "## Dentist" in text and "## Gym" in text and text.startswith("# Prefs")
+    assert not list((facts.context_dir / "memory").glob("*.tmp"))
+
+
+def test_delete_memory_item_unknown_heading_and_bad_paths(facts):
+    with pytest.raises(KeyError):
+        readers.delete_memory_item(facts, "prefs.md", "Nope")
+    with pytest.raises(ValueError):
+        readers.delete_memory_item(facts, "../identity.md", "x")
+    with pytest.raises(FileNotFoundError):
+        readers.delete_memory_item(facts, "missing.md", "x")

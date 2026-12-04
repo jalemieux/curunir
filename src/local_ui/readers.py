@@ -310,6 +310,50 @@ def memory_file(config: AgentConfig, relpath: str) -> dict:
     }
 
 
+def _memory_target(config: AgentConfig, relpath: str) -> Path:
+    """The memory file at `relpath`, guarded like `memory_file` (ValueError, FileNotFoundError)."""
+    if os.path.isabs(relpath):
+        raise ValueError(f"absolute paths not allowed: {relpath!r}")
+    root = _memory_root(config)
+    target = (root / relpath).resolve()
+    if root != target and root not in target.parents:
+        raise ValueError(f"path escapes memory sandbox: {relpath!r}")
+    if not target.is_file():
+        raise FileNotFoundError(f"no memory file at {relpath!r}")
+    return target
+
+
+_SOURCE_LINE = re.compile(r"^\*\*Source:\*\*\s*(.+)$", re.M)
+
+
+def memory_items(config: AgentConfig, relpath: str) -> list[dict]:
+    """The `## ` sections of one memory file as items: heading, the Source line as written, body."""
+    text = _memory_target(config, relpath).read_text(encoding="utf-8", errors="replace")
+    items = []
+    for part in re.split(r"(?m)^(?=## )", text):
+        if not part.startswith("## "):
+            continue
+        heading, _, body = part[3:].partition("\n")
+        source = _SOURCE_LINE.search(body)
+        items.append({"heading": heading.strip(), "source": source.group(1).strip() if source else None,
+                      "body": body.strip()})
+    return items
+
+
+def delete_memory_item(config: AgentConfig, relpath: str, heading: str) -> None:
+    """Remove the section `## heading` from a memory file. KeyError if there is no such section."""
+    from src.memory_extractor import remove_section
+
+    target = _memory_target(config, relpath)
+    text = target.read_text(encoding="utf-8")
+    new = remove_section(text, heading)
+    if new is None:
+        raise KeyError(heading)
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(new, encoding="utf-8")
+    os.replace(tmp, target)
+
+
 _generated_root = artifacts.generated_root
 
 
