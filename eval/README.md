@@ -288,6 +288,24 @@ so the judge keeps your real model and keys no matter what the SUT is running.
 The same mechanism is what lets `eval/model_sweep.sh` pin `MODEL` per server
 subprocess while the judge stays fixed.
 
+## Dialogue evals (politics, philosophy, emotional intelligence, relationships)
+
+These answers are a matter of judgment, so no answer gets a pass or fail. The same 32 prompts (`eval/dialogue_evals.md`) go to each model, and a judge model compares the saved answers. The output is a page a person reads, not a score.
+
+```bash
+# 1. For each model: boot the SUT on the companion persona, then collect its answers.
+CURUNIR_PERSONA=companion python run.py                       # shell A, MODEL=<model>
+python eval/run_evals.py --file eval/dialogue_evals.md        # shell B -> eval/eval_results/eval-<ts>-<model>.json
+
+# 2. Compare the saved runs, the newest last. The judge must not be one of them.
+python eval/compare_runs.py eval/eval_results/<old>.json eval/eval_results/<old2>.json eval/eval_results/<new>.json \
+    --judge <judge-model>                                      # writes dialogue-comparison.html
+```
+
+The judge sees all answers to a prompt shuffled and unnamed, ranks them with a reason, and does it again in the reverse order. A prompt where the two orders pick a different best answer is marked **contested**: read those yourself. The page opens with the mean rank of each model per axis, then every prompt with every answer in full.
+
+To test a new model: collect its run (step 1), then compare it with the earlier runs, which are not rerun. Cost is 64 judge calls (32 prompts, two orders), whatever the number of models. The agentic and finance suites stay graded as before.
+
 ## Swapping a model or quant? Run the smoke suite
 
 The default suite doubles as the regression signal for a model or quant change:
