@@ -18,7 +18,7 @@ python -m eval run dialogue --model a/b --model c/d               # collect the 
 python eval/compare_runs.py eval/eval_results/<a>.json eval/eval_results/<b>.json --judge <judge-model>
 ```
 
-For each model, `run` boots the server on a free port with a private state directory (so your memory and `context/` are never touched), runs the suite, stops the server, and moves to the next model. It ends with a summary that names any model whose server did not start. The exit code is 1 if a server did not start or a suite reported failures, so a script can tell. Server logs are in `/tmp/curunir-eval-logs`.
+For each model, `run` boots the server on a free port with a private state directory (so your memory and `context/` are never touched), runs the suite, stops the server, and moves to the next model. It ends with a summary that names any model whose server did not start. The exit code is 1 if a server did not start or a suite reported failures, so a script can tell. The summary names the folder with the server logs.
 
 - **`--model ID` or `--model ID@PROVIDER`:** an OpenRouter model id, optionally with the provider slug to pin. With no `--model`, the models in `eval/model_sweep_models.txt` run.
 - **Anything else after the suite name goes to the suite:** `--id R6,F9` (these tasks), `--tag regression` (tasks with a matching tag), `--list` (print the tasks, no server needed), `--no-grade` (capture only), `-v` (stream each task live), `--fixture NAME` (seed a memory fixture; the `default` suite seeds `baseline` unless you pass another).
@@ -225,7 +225,7 @@ fields can reuse `eval/harness/graders.py` unchanged.
 
 | Symptom | Cause / fix |
 |---------|-------------|
-| `received 1008 (policy violation) auth` | The WS pairing token wasn't sent. The runner reads `.ws-token` from the run's private state directory; if it cannot find it the server did not finish starting: see its log in `/tmp/curunir-eval-logs`. |
+| `received 1008 (policy violation) auth` | The WS pairing token wasn't sent. The runner reads `.ws-token` from the run's private state directory; if it cannot find it the server did not finish starting: see its log, in the folder the summary names. |
 | `1001 (going away)` mid-run | The server stopped/restarted. Re-run; the command boots a fresh server per model. |
 | Judge tasks all `ERR … no JUDGE_MODEL/MODEL` | `ANTHROPIC_API_KEY` missing from `.env`, or set `JUDGE_MODEL` to a model whose key you have. |
 | Memory/context changed mid-run, or a turn the suite never sent | Should not happen: `python -m eval run` boots the server with email, the local UI, the portal and the background loops off, on a private state directory. If you boot the server yourself, turn those off. |

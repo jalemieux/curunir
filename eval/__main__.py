@@ -37,7 +37,7 @@ except ImportError:
 from eval.suites import SUITES  # noqa: E402
 
 MODELS_FILE = Path(__file__).parent / "model_sweep_models.txt"
-LOG_DIR = Path(tempfile.gettempdir()) / "curunir-eval-logs"
+LOG_DIR = Path(tempfile.gettempdir()) / "curunir-eval-logs"  # cmd_run swaps in a private (0700) one
 BOOT_SECONDS = 90
 SERVER_CMD = [sys.executable, "run.py"]  # a test swaps in a stub
 
@@ -100,6 +100,8 @@ def wait_for_port(port: int, proc, seconds: int = BOOT_SECONDS) -> bool:
 def stop(proc) -> None:
     """Stop the server and anything it started: it runs in its own process group."""
     for sig in (signal.SIGTERM, signal.SIGKILL):
+        if proc.poll() is not None:   # reaped: the pid may belong to another process now
+            break
         try:
             os.killpg(proc.pid, sig)
         except ProcessLookupError:
@@ -136,7 +138,7 @@ def run_suite(suite, port: int, extra: list[str]) -> int:
 def run_model(suite, model: str, provider: str, extra: list[str]) -> str:
     """Boot, run, stop, clean up for one model. Returns the summary line."""
     label = f"{model}{f' [{provider}]' if provider else ''}"
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     log = LOG_DIR / f"server-{(model + provider).replace('/', '_').replace(':', '_').replace('@', '_')}.log"
     root = Path(tempfile.mkdtemp(prefix="curunir-eval-"))
     # An onboarded baseline (identity.md and an empty memory), so the first turn is not onboarding.
@@ -185,6 +187,8 @@ def cmd_run(args, extra) -> int:
     if not models:
         print(f"No models. Pass --model <id> (or <id>@<provider>), or list them in {MODELS_FILE.name}.")
         return 2
+    global LOG_DIR
+    LOG_DIR = Path(tempfile.mkdtemp(prefix="curunir-eval-logs-"))  # mkdtemp is 0700, and not guessable
     summary = [run_model(suite, m, p, extra) for m, p in models]
     print("\n=========== summary ===========")
     print("\n".join(summary))

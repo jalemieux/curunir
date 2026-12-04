@@ -101,3 +101,20 @@ def test_run_passes_unknown_flags_to_the_suite(tmp_path, monkeypatch):
 def test_run_exits_nonzero_when_a_suite_reports_failures(monkeypatch):
     monkeypatch.setattr(cli, "run_model", lambda *a: "RAN   m  (exit 1)")
     assert cli.main(["run", "default", "--model", "m"]) == 1
+
+
+def test_stop_does_not_signal_a_process_that_already_exited(monkeypatch):
+    class Done:
+        pid = 1
+        def poll(self): return 0
+        def wait(self, timeout=None): raise AssertionError("must not wait")
+    monkeypatch.setattr(cli.os, "killpg", lambda *a: (_ for _ in ()).throw(AssertionError("signalled")))
+    cli.stop(Done())
+
+
+def test_run_logs_go_to_a_private_folder(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "run_model", lambda *a: seen.append(cli.LOG_DIR) or "RAN m (ok)")
+    monkeypatch.setattr(cli, "LOG_DIR", cli.LOG_DIR)
+    cli.main(["run", "default", "--model", "m"])
+    assert seen and oct(seen[0].stat().st_mode & 0o777) == "0o700" and "curunir-eval-logs-" in seen[0].name

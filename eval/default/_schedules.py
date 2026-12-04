@@ -22,15 +22,16 @@ sys.path.insert(0, str(REPO_ROOT))
 from src.container import context_root  # noqa: E402
 from src.schedule_store import engine  # noqa: E402
 
-# Under CURUNIR_CONTEXT_ROOT when a run uses a private state directory.
-DB = str(REPO_ROOT / context_root() / "schedules.db")
+def _db() -> str:
+    """Under CURUNIR_CONTEXT_ROOT when a run uses a private state directory."""
+    return str(REPO_ROOT / context_root() / "schedules.db")
 
 
 def main() -> None:
     verb, task_id = sys.argv[1], sys.argv[2]
     if verb == "show":
         try:
-            rows = [t for t in engine.load(DB) if t.get("id") == task_id]
+            rows = [t for t in engine.load(_db()) if t.get("id") == task_id]
         except Exception:  # noqa: BLE001 — absent/locked db reads as "no row"
             rows = []
         row = rows[0] if rows else {}
@@ -42,7 +43,7 @@ def main() -> None:
         }))
     elif verb == "delete":
         try:
-            engine.delete(DB, task_id)
+            engine.delete(_db(), task_id)
         except Exception:  # noqa: BLE001 — deleting an absent row is fine
             pass
         print(json.dumps({"deleted": task_id}))
