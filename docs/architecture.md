@@ -63,7 +63,7 @@ Example: `src/channels/router.py`.
 Frames on the wire (WebSocket, portal, local web) are JSON with a `type` field. One way: the outbound reply, audio, hello and relay frames are built by `src/channels/frames.py`, and each channel adds its own routing fields (`session_id`, `handoffs`) at the call site. The generated-files frames of the portal are in it too: the browser sends `command: files_request` or `command: file_request` with a `path`, and the container answers with a `files_snapshot` (the rows of `readers.generated_files`) or a `file_data` (base64, any mime type, up to 10 MB, or an `error`), inside an `agent_message` envelope routed by `session_id`. The bytes travel in the frame, so there is no streaming and no link to open in a new tab. Not yet in it: the `agent_status`, `meta`, snapshot, upload and document-card frames of the local console.
 
 ### Storage
-Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; the portal uses its own database (`portal/db.py`, `portal/migrations/`).
+Markdown files for memory and identity; SQLite for schedules, usage, portfolio, CRM; JSON for email state; an append-only `generated/.artifacts.jsonl` index of which session made each generated file, read and written only through `src/artifacts.py`; the portal uses its own database (`portal/db.py`, `portal/migrations/`).
 One way to open a store: `src/sqlite_util.py`, `connect(path, readonly=, pragmas=)`; each store's `db.py` passes its own pragma (schedules: WAL; CRM and portfolio: foreign keys). One way to add a column to an existing table: `add_missing_columns` in the same file (used by `src/usage_store.py`; the other stores call it when they first need a new column).
 
 ### Configuration
