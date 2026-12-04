@@ -67,7 +67,7 @@ def test_report_escapes_answers_and_marks_contested_prompts():
                 "first": ([0, 1], {0: "r"}), "second": ([1, 0], {})}]
     page = cr.render(["m1", "m2"], entries, "judge-x")
     assert "<script>x</script>" not in page and "&lt;script&gt;" in page
-    assert "contested" in page and "m2 (newest)" in page
+    assert "Contested" in page
 
 
 def test_judge_once_maps_the_ranking_back_to_original_indexes():
@@ -117,14 +117,71 @@ def test_reasons_that_are_not_an_object_are_ignored(reasons):
     assert cr.parse_judgement(text, 2) == ([0, 1], {})
 
 
-def test_report_has_an_overall_table_a_prompt_grid_and_side_by_side_answers():
-    long = "x" * 500
-    entries = [{"category": "Politics", "question": "q one", "answers": ["short", long],
-                "first": ([1, 0], {1: "best"}), "second": ([1, 0], {})}]
-    page = cr.render(["m1", "m2"], entries, "j")
-    assert "prompts won" in page and "href='#p0'" in page and "class=cols" in page
-    assert "rest of the answer" in page      # the long answer is folded
-    assert page.count("rank 1") == 1 and "rank 2" in page
+def _entries(n=3):
+    """Two prompts on two axes for n models: model 0 is best on Politics; on Relationships the two orderings are opposite, so every model ties."""
+    return [
+        {"category": "Politics", "question": "q1", "answers": [f"a{i}" for i in range(n)],
+         "first": (list(range(n)), {0: "why0"}), "second": (list(range(n)), {})},
+        {"category": "Relationships", "question": "q2", "answers": [f"b{i}" for i in range(n)],
+         "first": (list(range(n))[::-1], {}), "second": (list(range(n)), {})},
+    ]
+
+
+def test_report_says_who_is_best_on_each_axis_in_a_sentence():
+    page = cr.render(["m0", "m1", "m2"], _entries(), "j")
+    assert "<b>Politics:</b> m0 best, won 1 of 1 prompt. m2 last." in page
+    assert "Lower is better" in page and "out of 3 models" in page
+
+
+def test_tied_models_share_a_place_and_the_sentence_says_tied():
+    page = cr.render(["m0", "m1", "m2"], _entries(), "j")
+    assert "<b>Relationships:</b> m0, m1 and m2 tied for best" in page
+    assert "=1.</span> m0" in page and "=1.</span> m2" in page
+    assert "tied for last" not in page
+
+
+def test_each_card_says_its_rank_of_n_and_both_when_the_orderings_differ():
+    page = cr.render(["m0", "m1", "m2"], _entries(), "j")
+    assert "1st of 3" in page and "1st or 3rd of 3" in page
+
+
+def test_prompts_won_counts_a_tie_for_each_model_and_says_so():
+    page = cr.render(["m0", "m1", "m2"], _entries(), "j")
+    assert "a tie counts for each tied model" in page
+    assert "<b>m0</b>: won 2 of 2 prompts" in page and "<b>m2</b>: won 1 of 2 prompts" in page
+
+
+def test_contested_prompts_link_to_their_axis_and_come_first_in_the_cards():
+    page = cr.render(["m0", "m1", "m2"], _entries(), "j")
+    assert "<a href='#a1'>Relationships</a>: q2" in page
+    assert page.index("<h3>q2</h3>") < page.index("<h3>q1</h3>")
+
+
+def test_the_page_opens_on_the_first_axis_and_filters_need_no_script():
+    page = cr.render(["m0", "m1", "m2"], _entries(), "j")
+    assert "<script" not in page
+    assert "body:not(:has(.anc:target)) .card:not(.x0){display:none}" in page
+    assert "id=m1 checked" in page and ".m1{display:none}" in page
+
+
+def test_more_than_four_models_show_the_top_three_and_the_rest_behind_a_control():
+    page = cr.render([f"m{i}" for i in range(6)], _entries(6), "j")
+    assert "Show 3 more" in page
+    assert "more</summary>" not in cr.render(["m0", "m1", "m2"], _entries(), "j")
+
+
+def test_the_showing_line_says_prompt_for_one_and_prompts_for_more():
+    page = cr.render(["m0", "m1", "m2"], _entries(), "j")
+    assert "Politics: 1 prompt<" in page and "All axes: 2 prompts<" in page
+
+
+def test_report_addresses_axes_and_models_by_number_never_by_name():
+    entries = _entries()
+    entries[0]["category"] = "x</style><b onload=1>"
+    page = cr.render(["<i>", "m1", "m2"], entries, "j")
+    assert "<i>" not in page and "&lt;i&gt;" in page
+    assert "</style><b" not in page.split("</style>", 1)[1].split("<div class=wrap>")[0]
+    assert "x</style><b onload=1>" not in page
 
 
 def test_entry_ranks_average_the_orderings_and_skip_a_missing_one():
