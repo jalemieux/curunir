@@ -555,17 +555,24 @@ export function createChat(config) {
   // above the answer: "Thinking…" while it streams, "Thought for N s" once the
   // answer starts. It opens to show the text. The text goes in with textContent:
   // it is model output, never HTML.
-  const reasoning = new WeakMap();  // assistant message element -> {el, raw, ms, since}
+  const reasoning = new WeakMap();  // assistant message element -> {el, node, ms, since}
   function renderReasoning(m) {
     if (typeof m.content !== "string" || !m.content) return;
-    if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
+    // A frame with no reply in progress is a stray (it arrived after the turn
+    // ended): ignore it rather than open an empty bubble. send() creates the
+    // in-progress bubble, so reasoning during a turn the user started is kept.
+    if (!inProgressMsg) return;
     let st = reasoning.get(inProgressMsg);
     if (!st) {
       const el = document.createElement("details");
       el.className = "thinking";
       el.innerHTML = '<summary><span class="think-label"></span></summary><div class="think-body"></div>';
       inProgressMsg.insertBefore(el, inProgressMsg.querySelector(".body"));
-      st = { el, raw: "", ms: 0, since: null };
+      // One text node that each frame appends to, so a long stream does not
+      // rewrite the whole text on every piece.
+      const node = document.createTextNode("");
+      el.querySelector(".think-body").appendChild(node);
+      st = { el, node, ms: 0, since: null };
       reasoning.set(inProgressMsg, st);
     }
     if (st.since === null) {
@@ -573,8 +580,7 @@ export function createChat(config) {
       st.el.querySelector(".think-label").textContent = "Thinking…";
       st.el.open = true;
     }
-    st.raw += m.content;
-    st.el.querySelector(".think-body").textContent = st.raw;
+    st.node.appendData(m.content);
     scrollToBottom();
   }
 
