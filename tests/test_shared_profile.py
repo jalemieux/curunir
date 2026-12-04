@@ -260,3 +260,15 @@ def test_legacy_single_agent_may_write_its_profile(tmp_path):
     cfg = AgentConfig(context_dir=tmp_path)
     out = exec_write({"file_path": str(tmp_path / "profile.md"), "content": "Ana"}, cfg)
     assert out.startswith("Wrote")
+
+
+def test_a_path_that_lands_on_the_shared_profile_is_that_file(tmp_path):
+    """The memory README names the profile by its real path, so a model may write ../profile.md."""
+    from src.memory_extractor import _safe_path
+    memory = tmp_path / "memory"
+    memory.mkdir()
+    profile = tmp_path / "profile.md"
+    assert _safe_path(memory, "../profile.md", profile_path=profile) == profile.resolve()
+    assert _safe_path(memory, "profile.md", profile_path=profile) == profile.resolve()
+    assert _safe_path(memory, "../identity.md", profile_path=profile) is None       # another file: still refused
+    assert _safe_path(memory, "../profile.md", profile_path=None) is None           # no shared profile: refused

@@ -212,10 +212,15 @@ def _safe_path(memory_dir, file_path: str, profile_path=None) -> "Path | None":
     ``profile.md`` is the one exception: when ``profile_path`` is given it
     resolves to the container's shared profile (``<shared>/profile.md``)
     instead, so a fact about the user reaches the single profile from any
-    agent's conversation.
+    agent's conversation. A relative path that lands on that file (``../profile.md``
+    from a single-agent ``context/memory/``) is the same file.
     """
-    if profile_path is not None and Path(file_path).as_posix() == PROFILE_FILE:
-        return Path(profile_path).resolve()
+    if profile_path is not None:
+        profile = Path(profile_path).resolve()
+        # The memory README names the profile by its real path, so a model may write it relative
+        # to memory/ (`../profile.md`). Any spelling that lands on the shared profile is that file.
+        if Path(file_path).as_posix() == PROFILE_FILE or (memory_dir / file_path).resolve() == profile:
+            return profile
     resolved = (memory_dir / file_path).resolve()
     memory_resolved = memory_dir.resolve()
     if not str(resolved).startswith(str(memory_resolved) + "/") and resolved != memory_resolved:
