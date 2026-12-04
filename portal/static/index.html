@@ -1112,6 +1112,10 @@ function onServerMessage(msg) {
     renderConversations();
     return;
   }
+  // A frame with a type this page does not handle (reasoning_delta, files_snapshot,
+  // ...) is not a reply: dropping it here keeps it out of the chat and the scratchpad,
+  // where it would overwrite the answer. mobile.html does the same.
+  if (msg.type) return;
   // Scratchpad frames are routed to the modal's transcript, not the main
   // chat. Checked before the main session_id filter because scratch traffic
   // intentionally has a different id than `sessionId` and would otherwise
