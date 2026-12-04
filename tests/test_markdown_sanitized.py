@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ["portal/static/index.html", "portal/static/mobile.html", "src/local_ui/static/index.html", "webui.html"]
-SCRIPTS = PAGES + ["src/local_ui/static/chat.js"]
+PAGES = ["portal/static/index.html", "portal/static/mobile.html", "src/local_ui/static/index.html"]
+SCRIPTS = PAGES + ["portal/static/chat/chat.js"]
 
 
 @pytest.mark.parametrize("path", SCRIPTS)
