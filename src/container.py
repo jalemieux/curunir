@@ -339,6 +339,16 @@ def resolve_manifest(environ: Mapping[str, str] | None = None) -> ContainerManif
     return synthesize_container(environ.get("CURUNIR_PERSONA"))
 
 
+def context_root(environ: Mapping[str, str] | None = None) -> Path:
+    """Where this boot keeps its state: ``CURUNIR_CONTEXT_ROOT``, else ``./context``.
+
+    An eval run points it at a private directory so it never touches the
+    owner's memory.
+    """
+    environ = os.environ if environ is None else environ
+    return Path((environ.get("CURUNIR_CONTEXT_ROOT") or "").strip() or "./context")
+
+
 def peer_token(manifest: ContainerManifest, peer: str, environ: Mapping[str, str] | None = None) -> str:
     """The shared secret for the pair (this container, ``peer``)."""
     environ = os.environ if environ is None else environ

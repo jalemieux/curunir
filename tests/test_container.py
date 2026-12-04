@@ -335,3 +335,16 @@ def test_request_cancel_also_stops_the_sessions_voice_speaker(monkeypatch):
     c.agents["finance"].request_cancel.return_value = False
     assert c.request_cancel("s1", agent="finance", played_seq=3) is True  # nothing running, speaker stopped
     assert calls == [("s1", "finance", 3)]
+
+
+def test_context_root_defaults_to_the_local_context_dir():
+    from pathlib import Path
+    from src.container import context_root
+    assert context_root({}) == Path("./context")
+    assert context_root({"CURUNIR_CONTEXT_ROOT": "  "}) == Path("./context")
+
+
+def test_context_root_reads_the_override():
+    from pathlib import Path
+    from src.container import context_root
+    assert context_root({"CURUNIR_CONTEXT_ROOT": "/tmp/run-1"}) == Path("/tmp/run-1")
