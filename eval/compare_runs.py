@@ -77,8 +77,8 @@ def parse_judgement(text: str, n: int) -> tuple[list[int], dict] | None:
         return None
     if sorted(idx) != list(range(n)):
         return None
-    reasons = {ord(str(k).strip().upper()) - ord("A"): str(v) for k, v in (data.get("reasons") or {}).items()
-               if len(str(k).strip()) == 1}
+    reasons = {ord(k.upper()) - ord("A"): str(v) for k, v in (data.get("reasons") or {}).items()
+               if re.fullmatch(r"[A-Za-z]", str(k)) and ord(k.upper()) - ord("A") < n}
     return idx, reasons
 
 

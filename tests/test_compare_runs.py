@@ -98,3 +98,8 @@ def test_the_report_says_how_many_prompts_were_left_out():
     entries = [{"category": "Politics", "question": "q", "answers": ["a", "b"],
                 "first": ([0, 1], {}), "second": ([0, 1], {})}]
     assert "3 left out" in cr.render(["m1", "m2"], entries, "j", dropped=3)
+
+
+def test_odd_reason_keys_are_ignored_not_fatal():
+    text = '{"ranking": ["A", "B"], "reasons": {"ß": "x", "Z": "y", "A": "ok", "": "z"}}'
+    assert cr.parse_judgement(text, 2) == ([0, 1], {0: "ok"})
