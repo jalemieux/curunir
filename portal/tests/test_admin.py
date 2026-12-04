@@ -210,3 +210,36 @@ async def test_admin_beta_page_escapes_html_in_signup_fields(client):
     assert "onerror=1>" not in body
     assert "&quot;" in body or "&#34;" in body
     assert "&lt;svg/onload=1&gt;" in body
+
+
+# --- sign-in link requests ----------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_admin_sees_pending_requests_and_showing_the_link_clears_one(client):
+    admin_id, cookies = await _signed_cookie_for("admin@example.com")
+    asker = await db.create_user("lost@example.com")
+    await db.request_signin_link("lost@example.com")
+    resp = await client.get("/admin", cookies=cookies)
+    assert "Sign-in link requests (1)" in resp.text and "lost@example.com" in resp.text
+
+    resp = await client.post(f"/admin/users/{asker.id}/show-signin-link",
+                             data={"csrf": csrf.issue_csrf(admin_id)}, cookies=cookies)
+    assert resp.status_code == 200 and asker.sign_in_token in resp.text
+    assert await db.list_signin_requests() == []
+
+
+@pytest.mark.asyncio
+async def test_rotating_a_link_clears_the_request(client):
+    admin_id, cookies = await _signed_cookie_for("admin@example.com")
+    asker = await db.create_user("rot@example.com")
+    await db.request_signin_link("rot@example.com")
+    await client.post(f"/admin/users/{asker.id}/regenerate-sign-in",
+                      data={"csrf": csrf.issue_csrf(admin_id)}, cookies=cookies)
+    assert await db.list_signin_requests() == []
+
+
+@pytest.mark.asyncio
+async def test_requests_do_not_show_on_the_admin_page_when_there_are_none(client):
+    _, cookies = await _signed_cookie_for("admin@example.com")
+    resp = await client.get("/admin", cookies=cookies)
+    assert "Sign-in link requests" not in resp.text

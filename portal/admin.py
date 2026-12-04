@@ -48,6 +48,7 @@ async def _render_admin(request: Request, user: User, **extra):
     (e.g. the new_* fields shown after a create/show action)."""
     ctx = {
         "users": await db.list_users(),
+        "signin_requests": await db.list_signin_requests(),
         "csrf_token": csrf.issue_csrf(user.id),
         "online_ids": routing.online_agent_user_ids(),
         "new_container_token": None,
@@ -93,6 +94,7 @@ async def admin_send_signin_email(
     if target is None:
         raise HTTPException(404)
     _log_signin_link(target.email, _signin_link(target.sign_in_token))
+    await db.clear_signin_request(user_id)
     return RedirectResponse("/admin", status_code=303)
 
 
@@ -107,6 +109,7 @@ async def admin_show_signin_link(
     target = await db.get_user_by_id(user_id)
     if target is None:
         raise HTTPException(404)
+    await db.clear_signin_request(user_id)
     return await _render_admin(
         request, user,
         new_signin_link=_signin_link(target.sign_in_token),
@@ -140,6 +143,7 @@ async def admin_regenerate_sign_in(
 ):
     _verify_csrf_form(user, csrf_token)
     new_token = await db.regenerate_sign_in_token(user_id)
+    await db.clear_signin_request(user_id)
     target = await db.get_user_by_id(user_id)
     if target:
         _log_signin_link(target.email, _signin_link(new_token))

@@ -37,6 +37,26 @@
   </div>
   {% endif %}
 
+  {% if signin_requests %}
+  <h2>Sign-in link requests ({{ signin_requests|length }})</h2>
+  <p>These users asked for a new link. "Show sign-in link" gives you their link and clears the request.</p>
+  <table>
+    <tr><th>email</th><th>asked</th><th>action</th></tr>
+    {% for u, when in signin_requests %}
+    <tr>
+      <td>{{ u.email }}</td>
+      <td>{{ when.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>
+        <form class="inline" method="post" action="/admin/users/{{ u.id }}/show-signin-link">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <button>show sign-in link</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
   <h2>Create user</h2>
   <form method="post" action="/admin/users">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
