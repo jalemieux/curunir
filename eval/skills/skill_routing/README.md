@@ -39,7 +39,6 @@ finance suite.)
 | File | Role |
 |------|------|
 | `skill_routing_tasks.py` | Tasks as data: `{id, name, intent, expected, tags, prompt, max_loops, grader, spec, budget}`. IDs: `YF*` (yfinance), `FR*` (fred), `PM*` (polymarket) |
-| `run_skill_routing_evals.py` | Thin shim: builds the `SuiteConfig` and calls `eval.harness.runner.main` |
 | `results/` | Timestamped JSON + markdown + HTML reports (git-ignored) |
 
 ## Quick start
@@ -51,14 +50,11 @@ source .venv/bin/activate
 #                 FRED_API_KEY       (fred values + the citation probes)
 #                 (yfinance / polymarket need network but no key)
 
-# 1. Terminal A — start the system under test
-CURUNIR_PERSONA=finance python run.py
-
-# 2. Terminal B — run the graded suite against it
-python eval/skills/skill_routing/run_skill_routing_evals.py              # full suite
-python eval/skills/skill_routing/run_skill_routing_evals.py --tag yfinance
-python eval/skills/skill_routing/run_skill_routing_evals.py --id YF2,PM3 # iterate cheap
-python eval/skills/skill_routing/run_skill_routing_evals.py --list       # no server needed
+# One command boots the finance server for each model, runs the suite and stops it
+python -m eval run skill-routing              # full suite
+python -m eval run skill-routing --tag yfinance
+python -m eval run skill-routing --id YF2,PM3 # iterate cheap
+python -m eval run skill-routing --list       # no server needed
 ```
 
 Any persona whose catalog includes all three skills works; `finance` allowlists

@@ -27,7 +27,7 @@ The P/T/W families ('tracking' tag) probe the owner's-balance-sheet pathologies
 MEMORY boundary — the agent reads its STORED portfolio and computes — so they
 must be run against a seeded fixture:
 
-    python eval/finance/run_finance_evals.py --tag tracking --fixture baseline
+    python -m eval run finance --tag tracking --fixture baseline
 
 `_networth.py` anchors the T-family numbers by querying the seeded SQLite store
 through the SAME `v_networth` / `v_rollup_by_class` / `v_collectibles_pnl` views

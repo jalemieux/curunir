@@ -32,7 +32,7 @@ realistic routing test because the full catalog is present and the agent must
 still pick `web-search`):
 
     CURUNIR_PERSONA=default python run.py                 # SUT, one shell
-    python eval/skills/web_search/run_web_search_evals.py        # this suite, another
+    python -m eval run web-search        # this suite, another
 
 Routing graders (`action_used`) check the call was ATTEMPTED, so they pass even
 without a key — but the prompts genuinely need `BRAVE_API_KEY` + network for the

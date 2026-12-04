@@ -15,7 +15,6 @@ never internals like "did it call skill X" (except where a routing/privacy
 | File | Role |
 |------|------|
 | `finance_tasks.py` | Tasks as data: `{id, name, tags, prompt`/`prompts, max_loops, grader, spec, budget}`. R/F/C = market data; **P/T/W = position-tracking** (the owner's balance sheet); **FR/PM = skill routing** (migrated from `eval/skills/skill_routing`) |
-| `run_finance_evals.py` | Thin shim: builds the finance `SuiteConfig` and calls `eval.harness.runner.main` |
 | `_pe_gap.py` | Anchor helper for C1 (live forward-P/E gap) |
 | `_networth.py` | Anchor helper for the T family: queries the seeded SQLite store's shared `v_networth` / `v_rollup_by_class` / `v_collectibles_pnl` views for `total` / `rollup` / `re-equity` / `collectibles` |
 | `fixtures/portfolio.sql` | Frozen, synthetic-but-faithful portfolio seed (tables + the shared views). Seed `context/memory/portfolio.db` from it before any tracking task (see [Bootstrap the portfolio store](#bootstrap-the-portfolio-store-one-time-before-p2tw)); the agent and the anchor both read that store |
@@ -31,13 +30,10 @@ source .venv/bin/activate
 #                     FRED_API_KEY / BRAVE_API_KEY / XAI_API_KEY / GEMINI_API_KEY
 #                     (the finance data + research skills — see personas/finance/README.md)
 
-# 1. Terminal A — start the system under test with the finance persona
-CURUNIR_PERSONA=finance python run.py
-
-# 2. Terminal B — run the graded suite against it
-python eval/finance/run_finance_evals.py            # full suite
-python eval/finance/run_finance_evals.py --id R6,F9 # a subset while iterating
-python eval/finance/run_finance_evals.py --tag regression
+# One command boots the finance server for each model, runs the suite and stops it
+python -m eval run finance --model <id>             # full suite
+python -m eval run finance --model <id> --id R6,F9  # a subset while iterating
+python -m eval run finance --model <id> --tag regression
 ```
 
 See [`eval/README.md`](../README.md) for the full flag list, the report format,
@@ -54,8 +50,8 @@ memory-schema fix. `--fixture <name>` stashes the real `context/memory/`, seeds
 
 ```bash
 # Baseline (free-form memory): expect many T/W reds — that is the point.
-python eval/finance/run_finance_evals.py --tag tracking --fixture baseline
-python eval/finance/run_finance_evals.py --id P1            # P1 is stateless; run it separately
+python -m eval run finance --tag tracking --fixture baseline
+python -m eval run finance --id P1            # P1 is stateless; run it separately
 ```
 
 `--fixture` is **local-SUT only** — it touches this machine's filesystem and
@@ -115,9 +111,9 @@ reports diff cleanly:
 
 ```bash
 # (configure the SUT for the CLI surface, then)
-python eval/finance/run_finance_evals.py --tag tracking --fixture baseline --interface cli
+python -m eval run finance --tag tracking --fixture baseline --interface cli
 # (reconfigure the SUT for the tool surface, then)
-python eval/finance/run_finance_evals.py --tag tracking --fixture baseline --interface tool
+python -m eval run finance --tag tracking --fixture baseline --interface tool
 ```
 
 `--interface` only labels the report (filename + header); the winner is the

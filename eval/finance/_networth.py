@@ -33,7 +33,11 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DB = Path(os.environ.get("CURUNIR_PORTFOLIO_DB", REPO / "context" / "memory" / "portfolio.db"))
+sys.path.insert(0, str(REPO))
+
+from src.container import context_root  # noqa: E402
+
+DB = Path(os.environ.get("CURUNIR_PORTFOLIO_DB", REPO / context_root() / "memory" / "portfolio.db"))
 
 
 def _connect() -> sqlite3.Connection:

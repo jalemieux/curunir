@@ -19,9 +19,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
+from src.container import context_root  # noqa: E402
 from src.schedule_store import engine  # noqa: E402
 
-DB = str(REPO_ROOT / "context" / "schedules.db")
+# Under CURUNIR_CONTEXT_ROOT when a run uses a private state directory.
+DB = str(REPO_ROOT / context_root() / "schedules.db")
 
 
 def main() -> None:
