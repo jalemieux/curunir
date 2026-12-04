@@ -1142,7 +1142,8 @@ async function startMemoryDelete(relpath, heading, row) {
   const undo = document.createElement("button");
   undo.type = "button"; undo.textContent = "Undo";
   bar.append(msg, undo);
-  memUndo = { relpath, heading, row, timer: setTimeout(commitMemoryDelete, MEM_UNDO_MS) };
+  // the agent is kept: the delete is sent later, and the owner may have switched agent by then
+  memUndo = { relpath, heading, row, agent: activeAgent, timer: setTimeout(commitMemoryDelete, MEM_UNDO_MS) };
   undo.addEventListener("click", () => {
     if (!memUndo) return;
     clearTimeout(memUndo.timer);
@@ -1160,11 +1161,12 @@ async function commitMemoryDelete(keepalive = false) {
   clearTimeout(m.timer);
   const bar = document.getElementById("mem-undo");
   if (bar) bar.hidden = true;
+  const params = { path: m.relpath, heading: m.heading, ...(m.agent ? { agent: m.agent } : {}) };
   try {
     if (keepalive) {
-      fetch(apiUrl("/api/memory/item", agentParams({ path: m.relpath, heading: m.heading })), { method: "DELETE", keepalive: true });
+      fetch(apiUrl("/api/memory/item", params), { method: "DELETE", keepalive: true });
     } else {
-      await apiSend("DELETE", "/api/memory/item", null, agentParams({ path: m.relpath, heading: m.heading }));
+      await apiSend("DELETE", "/api/memory/item", null, params);
     }
   } catch (e) {
     m.row.hidden = false;  // the delete failed: the item is still stored, so show it again
