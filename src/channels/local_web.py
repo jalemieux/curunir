@@ -16,6 +16,8 @@ directly:
 - ``DELETE /api/schedules/{id}`` → remove a task (``engine.delete``)
 - ``GET /api/memory``     → ``context/memory/`` tree
 - ``GET /api/memory/file``→ one memory file (path-traversal guarded)
+- ``GET /api/memory/items``→ its ``## `` sections as items (heading, Source line, body)
+- ``DELETE /api/memory/item``→ remove one section from a memory file
 - ``GET /api/files``      → ``context/workspace/generated/`` deliverables listing
 - ``GET /api/files/download`` → stream one deliverable (path-traversal guarded)
 - ``WS  /ws/browser``     → chat bridged straight into the agent queues
@@ -381,6 +383,39 @@ class LocalWebChannel:
                 return JSONResponse({"error": str(e)}, status_code=400)
             except FileNotFoundError as e:
                 return JSONResponse({"error": str(e)}, status_code=404)
+
+        @app.get("/api/memory/items")
+        async def api_memory_items(
+            request: Request, path: str = Query(...)
+        ) -> JSONResponse:
+            if not self._token_ok(self._rest_token(request)):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            cfg, err = self._agent_config(request)
+            if err is not None:
+                return err
+            try:
+                return JSONResponse(readers.memory_items(cfg, path))
+            except ValueError as e:
+                return JSONResponse({"error": str(e)}, status_code=400)
+            except FileNotFoundError as e:
+                return JSONResponse({"error": str(e)}, status_code=404)
+
+        @app.delete("/api/memory/item")
+        async def api_memory_item_delete(
+            request: Request, path: str = Query(...), heading: str = Query(...)
+        ) -> JSONResponse:
+            if not self._token_ok(self._rest_token(request)):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            cfg, err = self._agent_config(request)
+            if err is not None:
+                return err
+            try:
+                await asyncio.to_thread(readers.delete_memory_item, cfg, path, heading)
+            except ValueError as e:
+                return JSONResponse({"error": str(e)}, status_code=400)
+            except (FileNotFoundError, KeyError) as e:
+                return JSONResponse({"error": f"not found: {e}"}, status_code=404)
+            return JSONResponse({"ok": True})
 
         @app.get("/api/files")
         async def api_files(request: Request, session_id: str | None = Query(None)) -> JSONResponse:

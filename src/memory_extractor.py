@@ -232,26 +232,27 @@ def _parse_first_heading(content: str) -> str | None:
     return None
 
 
+def _section_bounds(lines: list[str], heading: str) -> tuple[int, int] | None:
+    """Line range [start, end) of the section beginning `## {heading}`, up to the next `## ` or EOF."""
+    marker = f"## {heading}"
+    start = next((i for i, line in enumerate(lines) if line.rstrip("\r\n") == marker), None)
+    if start is None:
+        return None
+    end = next((j for j in range(start + 1, len(lines))
+                if lines[j].startswith("## ") and not lines[j].startswith("### ")), len(lines))
+    return start, end
+
+
 def _replace_section(text: str, heading: str, new_block: str) -> str | None:
     """Replace the section beginning with `## {heading}` (up to next `## ` or EOF).
 
     Returns the modified text, or None if the heading was not found.
     """
     lines = text.splitlines(keepends=True)
-    marker = f"## {heading}"
-    start_idx: int | None = None
-    for i, line in enumerate(lines):
-        if line.rstrip("\r\n") == marker:
-            start_idx = i
-            break
-    if start_idx is None:
+    bounds = _section_bounds(lines, heading)
+    if bounds is None:
         return None
-
-    end_idx = len(lines)
-    for j in range(start_idx + 1, len(lines)):
-        if lines[j].startswith("## ") and not lines[j].startswith("### "):
-            end_idx = j
-            break
+    start_idx, end_idx = bounds
 
     block = new_block.rstrip("\n")
     if end_idx < len(lines):
@@ -261,6 +262,15 @@ def _replace_section(text: str, heading: str, new_block: str) -> str | None:
         block += "\n"
 
     return "".join(lines[:start_idx]) + block + "".join(lines[end_idx:])
+
+
+def remove_section(text: str, heading: str) -> str | None:
+    """`text` without the section `## {heading}`, or None if there is no such section."""
+    lines = text.splitlines(keepends=True)
+    bounds = _section_bounds(lines, heading)
+    if bounds is None:
+        return None
+    return "".join(lines[:bounds[0]] + lines[bounds[1]:])
 
 
 def _collect_existing_headings(memory_dir, profile_path=None) -> dict[str, list[str]]:

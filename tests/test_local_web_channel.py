@@ -1120,3 +1120,34 @@ async def test_voice_frames_open_a_listener_and_enqueue_the_transcript(channel, 
     assert replies[-1]["type"] == "transcript" and replies[-1]["text"] == "hello there"
     await channel._handle_inbound_frame({"type": "voice_off", "session_id": "s1"}, respond=respond)
     assert listener_mod.listeners.get("local_web", "s1", None) is None
+
+
+# --- memory items ----------------------------------------------------------
+
+
+def _facts(config):
+    (config.context_dir / "memory" / "prefs.md").write_text(
+        "## Dentist\n**Source:** companion - 2026-11-02\n**Fact:** On the 5th.\n\n## Gym\n**Fact:** Tuesdays.\n")
+
+
+def test_api_memory_items_and_delete(client, config):
+    _facts(config)
+    h = {"X-Curunir-Token": TOKEN}
+    r = client.get("/api/memory/items", params={"path": "prefs.md"}, headers=h)
+    assert r.status_code == 200 and [i["heading"] for i in r.json()] == ["Dentist", "Gym"]
+    assert r.json()[0]["source"] == "companion - 2026-11-02"
+    r = client.delete("/api/memory/item", params={"path": "prefs.md", "heading": "Dentist"}, headers=h)
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    r = client.get("/api/memory/items", params={"path": "prefs.md"}, headers=h)
+    assert [i["heading"] for i in r.json()] == ["Gym"]
+
+
+def test_api_memory_item_errors_and_token(client, config):
+    _facts(config)
+    h = {"X-Curunir-Token": TOKEN}
+    p = {"path": "prefs.md", "heading": "Nope"}
+    assert client.delete("/api/memory/item", params=p).status_code == 401           # no token
+    assert client.delete("/api/memory/item", params=p, headers=h).status_code == 404
+    assert client.delete("/api/memory/item", params={"path": "../identity.md", "heading": "x"},
+                         headers=h).status_code == 400
+    assert client.get("/api/memory/items", params={"path": "prefs.md"}).status_code == 401
