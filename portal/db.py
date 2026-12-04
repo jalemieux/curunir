@@ -176,11 +176,12 @@ async def request_signin_link(email: str) -> None:
 
 
 async def list_signin_requests() -> list[tuple[User, object]]:
-    """Users with a pending request, oldest first, with when they asked."""
+    """Active users with a pending request, oldest first, with when they asked."""
     async with get_pool().acquire() as conn:
         rows = await conn.fetch(
             "SELECT u.id, u.email, u.sign_in_token, u.container_token, u.is_active, r.requested_at "
-            "FROM signin_requests r JOIN users u ON u.id = r.user_id ORDER BY r.requested_at")
+            "FROM signin_requests r JOIN users u ON u.id = r.user_id WHERE u.is_active "
+            "ORDER BY r.requested_at")
     return [(_row_to_user(r), r["requested_at"]) for r in rows]
 
 

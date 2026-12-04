@@ -343,6 +343,8 @@ def delete_memory_item(config: AgentConfig, relpath: str, heading: str) -> None:
     if new is None:
         raise KeyError(heading)
     tmp = target.with_name(target.name + ".tmp")
+    tmp.unlink(missing_ok=True)   # a symlink planted here must not be written through
+    # Read-modify-write: a fact the extraction loop appends between the read and the replace is lost.
     tmp.write_text(new, encoding="utf-8")
     os.replace(tmp, target)
 

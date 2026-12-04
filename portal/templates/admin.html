@@ -39,7 +39,7 @@
 
   {% if signin_requests %}
   <h2>Sign-in link requests ({{ signin_requests|length }})</h2>
-  <p>These users asked for a new link. "Show sign-in link" gives you their link and clears the request.</p>
+  <p>These users asked for a new link. "Show sign-in link" gives you their link and clears the request. Send it only to the address shown here, never to whoever contacts you about it: that is what keeps this form safe.</p>
   <table>
     <tr><th>email</th><th>asked</th><th>action</th></tr>
     {% for u, when in signin_requests %}
