@@ -1483,6 +1483,7 @@ const conn = createConnection({
   onFrame: (msg) => {
     // The header (persona/agents/modules) is the page's concern, not the chat pane's.
     if (msg && msg.type === "meta") { onMeta(msg); return; }
+    if (isRenameAck(msg)) { settleRename(msg.session_id); return; }
     chat && chat.handleFrame(msg);
   },
   onStatus: (state) => chat && chat.setStatus(state),
@@ -1569,6 +1570,23 @@ function convGroup(iso) {
 // Rename in place: Enter saves, Escape cancels, leaving the box saves. The list
 // is re-drawn after, so a snapshot that arrives while typing waits for the edit to end.
 let renaming = false;
+// Renames sent but not yet acknowledged: the worker takes `rename` from the same
+// queue as chat turns, so with the agent busy the ack can be late. Until it comes
+// the new title is kept on screen over any list the server sends.
+const pendingRenames = new Map();  // session id -> {title, timer}
+function settleRename(id) {
+  const p = pendingRenames.get(id);
+  if (!p) return false;
+  clearTimeout(p.timer);
+  pendingRenames.delete(id);
+  requestConversations();
+  return true;
+}
+// The ack is an empty final reply for that session.
+function isRenameAck(msg) {
+  return msg && !msg.type && msg.final === true && msg.content === "" &&
+    !(msg.tool_calls && msg.tool_calls.length) && pendingRenames.has(msg.session_id);
+}
 function startRename(c, row) {
   const old = row.querySelector(".conv-title");
   const input = document.createElement("input");
@@ -1586,7 +1604,10 @@ function startRename(c, row) {
       // keep the old one on screen until the list is re-read.
       if (name) c.title = name;
       conn.send({ content: name, command: "rename", session_id: c.session_id });
-      setTimeout(requestConversations, 600);
+      const old = pendingRenames.get(c.session_id);
+      if (old) clearTimeout(old.timer);
+      // If the ack never comes, read the list anyway after 15 s.
+      pendingRenames.set(c.session_id, { title: name, timer: setTimeout(() => settleRename(c.session_id), 15000) });
     }
     renderConversations();
   };
@@ -1632,7 +1653,8 @@ function renderConversations() {
       '<div class="conv-meta"><span class="conv-channel"></span></div>' +
       '<button type="button" class="conv-ren" title="Rename conversation" aria-label="Rename conversation">✎</button>' +
       '<button class="conv-del" title="Delete conversation" aria-label="Delete conversation">✕</button>';
-    row.querySelector(".conv-title").textContent = c.title || "New conversation";
+    const held = pendingRenames.get(c.session_id);
+    row.querySelector(".conv-title").textContent = (held && held.title) || c.title || "New conversation";
     const chEl = row.querySelector(".conv-channel");
     if (c.channel && c.channel !== "local_web") chEl.textContent = c.channel; else chEl.remove();
     const open = () => { activateTab("chat"); switchConversation(c.session_id); };
