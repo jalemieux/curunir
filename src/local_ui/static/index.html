@@ -218,9 +218,22 @@
   .mem-tree ul { list-style: none; padding-left: 16px; margin: 0; }
   .mem-tree > ul { padding-left: 0; }
   .mem-tree li { padding: 2px 0; }
-  .mem-tree .file { cursor: pointer; color: var(--accent); }
+  .mem-tree .file { cursor: pointer; color: var(--accent); background: none; border: 0; padding: 0.25rem 0; font: inherit; text-align: left; min-height: 2rem; }
   .mem-tree .file:hover { text-decoration: underline; }
   .mem-tree .dir { color: var(--fg); font-weight: 600; }
+  @media (max-width: 48rem) { .mem-layout { flex-direction: column; height: auto; } .mem-tree { width: auto; } }
+  .mem-item { border-bottom: 1px solid var(--border); padding: 0.75rem 0; }
+  .mem-item[hidden] { display: none; }
+  .mem-item-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .mem-item h3 { margin: 0; font-size: 1rem; }
+  .mem-src { font-size: 0.8125rem; margin-top: 0.125rem; }
+  .mem-body { font-size: 0.9375rem; }
+  .mem-del { background: transparent; border: 1px solid var(--border-strong); border-radius: 0.5rem; color: #b91c1c; padding: 0.375rem 0.75rem; font: inherit; font-size: 0.875rem; cursor: pointer; min-height: 2.5rem; flex-shrink: 0; }
+  [data-theme="dark"] .mem-del { color: var(--err); }
+  .mem-del:hover { background: var(--hover-bg); }
+  .mem-undo { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 0.75rem; background: var(--fg); color: var(--bg); border-radius: 0.75rem; padding: 0.5rem 0.5rem 0.5rem 1rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: calc(100vw - 2rem); }
+  .mem-undo[hidden] { display: none; }
+  .mem-undo button { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 0.5rem; padding: 0.375rem 0.875rem; font: inherit; cursor: pointer; min-height: 2.5rem; }
   .mem-view { flex: 1; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
 
   /* Usage dashboard */
@@ -1016,23 +1029,127 @@ function renderTree(nodes) {
       li.appendChild(span);
       li.appendChild(renderTree(n.children || []));
     } else {
-      const span = document.createElement("span");
-      span.className = "file"; span.textContent = n.name;
-      span.addEventListener("click", () => openMemoryFile(n.relpath));
-      li.appendChild(span);
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "file"; btn.textContent = n.name;
+      btn.addEventListener("click", () => openMemoryFile(n.relpath));
+      li.appendChild(btn);
     }
     ul.appendChild(li);
   }
   return ul;
 }
+// A memory file is shown as items (one per `## ` section) when it has any, each
+// with its source line and a Delete button; a file with no sections shows as text.
+// Heading, source and body come from agent-written files: headings and sources go
+// in with textContent, bodies through md() (DOMPurify).
+const MEM_UNDO_MS = 6000;
+let memUndo = null;  // the one pending delete: {relpath, heading, row, timer}
+
 async function openMemoryFile(relpath) {
+  await commitMemoryDelete();
   const view = document.getElementById("memory-view");
   view.innerHTML = '<span class="muted">Loading…</span>';
   try {
+    const items = await apiGet("/api/memory/items", agentParams({ path: relpath }));
+    if (items.length) { renderMemoryItems(view, relpath, items); return; }
     const d = await apiGet("/api/memory/file", agentParams({ path: relpath }));
     view.innerHTML = DOMPurify.sanitize(marked.parse(d.content || ""));
-  } catch (e) { view.innerHTML = `<span class="err">${e.message}</span>`; }
+  } catch (e) {
+    view.innerHTML = "";
+    const err = document.createElement("div");
+    err.className = "err"; err.setAttribute("role", "alert"); err.textContent = e.message;
+    view.appendChild(err);
+  }
 }
+
+function renderMemoryItems(view, relpath, items) {
+  view.innerHTML = "";
+  const note = document.createElement("p");
+  note.className = "muted";
+  note.textContent = "Curunir uses these between chats. Delete one and it stops using it. " +
+    "It can come back if the chat it came from is looked at again.";
+  view.appendChild(note);
+  for (const it of items) {
+    const row = document.createElement("section");
+    row.className = "mem-item";
+    const head = document.createElement("div");
+    head.className = "mem-item-head";
+    const h = document.createElement("h3");
+    h.textContent = it.heading;
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "mem-del"; del.textContent = "Delete";
+    del.setAttribute("aria-label", "Delete: " + it.heading);
+    head.append(h, del);
+    row.appendChild(head);
+    if (it.source) {
+      const src = document.createElement("div");
+      src.className = "muted mem-src";
+      src.textContent = "Saved from " + it.source;
+      row.appendChild(src);
+    }
+    const body = document.createElement("div");
+    body.className = "mem-body";
+    body.innerHTML = md(it.body || "");
+    row.appendChild(body);
+    del.addEventListener("click", () => startMemoryDelete(relpath, it.heading, row));
+    view.appendChild(row);
+  }
+}
+
+function memUndoBar() {
+  let bar = document.getElementById("mem-undo");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "mem-undo"; bar.className = "mem-undo"; bar.setAttribute("role", "status");
+    document.body.appendChild(bar);
+  }
+  return bar;
+}
+
+// Hide the row and show an Undo bar. The server delete is sent when the bar
+// closes: nothing on the server supports undo.
+async function startMemoryDelete(relpath, heading, row) {
+  await commitMemoryDelete();  // an earlier pending delete is sent now
+  row.hidden = true;
+  const bar = memUndoBar();
+  bar.hidden = false;
+  bar.innerHTML = "";
+  const msg = document.createElement("span");
+  msg.textContent = "Deleted \u201c" + heading + "\u201d.";
+  const undo = document.createElement("button");
+  undo.type = "button"; undo.textContent = "Undo";
+  bar.append(msg, undo);
+  memUndo = { relpath, heading, row, timer: setTimeout(commitMemoryDelete, MEM_UNDO_MS) };
+  undo.addEventListener("click", () => {
+    if (!memUndo) return;
+    clearTimeout(memUndo.timer);
+    memUndo.row.hidden = false;
+    memUndo = null;
+    bar.hidden = true;
+  });
+  undo.focus();
+}
+
+async function commitMemoryDelete(keepalive = false) {
+  const m = memUndo;
+  if (!m) return;
+  memUndo = null;
+  clearTimeout(m.timer);
+  const bar = document.getElementById("mem-undo");
+  if (bar) bar.hidden = true;
+  try {
+    if (keepalive) {
+      fetch(apiUrl("/api/memory/item", agentParams({ path: m.relpath, heading: m.heading })), { method: "DELETE", keepalive: true });
+    } else {
+      await apiSend("DELETE", "/api/memory/item", null, agentParams({ path: m.relpath, heading: m.heading }));
+    }
+  } catch (e) {
+    m.row.hidden = false;  // the delete failed: the item is still stored, so show it again
+    alert("Could not delete: " + e.message);
+  }
+}
+// Leaving the page closes the Undo window: send the pending delete now.
+addEventListener("pagehide", () => commitMemoryDelete(true));
 
 // === Schedules panel ===
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
