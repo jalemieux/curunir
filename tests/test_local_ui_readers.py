@@ -506,3 +506,11 @@ def test_delete_memory_item_unknown_heading_and_bad_paths(facts):
         readers.delete_memory_item(facts, "../identity.md", "x")
     with pytest.raises(FileNotFoundError):
         readers.delete_memory_item(facts, "missing.md", "x")
+
+
+def test_a_heading_with_trailing_space_is_listed_as_it_is_and_can_be_deleted(config):
+    (config.context_dir / "memory" / "odd.md").write_text("## Spaced \n**Fact:** x\n\n## Next\n**Fact:** y\n")
+    items = readers.memory_items(config, "odd.md")
+    assert items[0]["heading"] == "Spaced "
+    readers.delete_memory_item(config, "odd.md", items[0]["heading"])
+    assert [i["heading"] for i in readers.memory_items(config, "odd.md")] == ["Next"]

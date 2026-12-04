@@ -287,29 +287,6 @@ def memory_tree(config: AgentConfig) -> list[dict]:
     return walk(root)
 
 
-def memory_file(config: AgentConfig, relpath: str) -> dict:
-    """Read one file under ``context/memory/`` and return its raw text.
-
-    Path-traversal guarded: ``relpath`` must resolve to a real file *inside*
-    ``context/memory/``. Absolute paths and any ``..`` that escapes the root
-    raise ``ValueError``; a non-existent file raises ``FileNotFoundError``.
-    Markdown is returned raw for client-side rendering.
-    """
-    if os.path.isabs(relpath):
-        raise ValueError(f"absolute paths not allowed: {relpath!r}")
-    root = _memory_root(config)
-    target = (root / relpath).resolve()
-    # The resolved path must stay within the sandbox root.
-    if root != target and root not in target.parents:
-        raise ValueError(f"path escapes memory sandbox: {relpath!r}")
-    if not target.is_file():
-        raise FileNotFoundError(f"no memory file at {relpath!r}")
-    return {
-        "relpath": Path(relpath).as_posix(),
-        "content": target.read_text(encoding="utf-8", errors="replace"),
-    }
-
-
 def _memory_target(config: AgentConfig, relpath: str) -> Path:
     """The memory file at `relpath`, guarded like `memory_file` (ValueError, FileNotFoundError)."""
     if os.path.isabs(relpath):
@@ -323,6 +300,21 @@ def _memory_target(config: AgentConfig, relpath: str) -> Path:
     return target
 
 
+def memory_file(config: AgentConfig, relpath: str) -> dict:
+    """Read one file under ``context/memory/`` and return its raw text.
+
+    Path-traversal guarded: ``relpath`` must resolve to a real file *inside*
+    ``context/memory/``. Absolute paths and any ``..`` that escapes the root
+    raise ``ValueError``; a non-existent file raises ``FileNotFoundError``.
+    Markdown is returned raw for client-side rendering.
+    """
+    target = _memory_target(config, relpath)
+    return {
+        "relpath": Path(relpath).as_posix(),
+        "content": target.read_text(encoding="utf-8", errors="replace"),
+    }
+
+
 _SOURCE_LINE = re.compile(r"^\*\*Source:\*\*\s*(.+)$", re.M)
 
 
@@ -334,8 +326,9 @@ def memory_items(config: AgentConfig, relpath: str) -> list[dict]:
         if not part.startswith("## "):
             continue
         heading, _, body = part[3:].partition("\n")
+        heading = heading.rstrip("\r")   # as the section matcher sees it, so delete finds it again
         source = _SOURCE_LINE.search(body)
-        items.append({"heading": heading.strip(), "source": source.group(1).strip() if source else None,
+        items.append({"heading": heading, "source": source.group(1).strip() if source else None,
                       "body": body.strip()})
     return items
 
