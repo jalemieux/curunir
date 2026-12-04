@@ -80,6 +80,14 @@ export function handoffTargets(handoffs) {
   );
 }
 
+// "Thought for 9 s": how long the model spent reasoning, in words.
+export function thoughtLabel(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 1) return "Thought for a moment";
+  if (s < 60) return `Thought for ${s} s`;
+  return `Thought for ${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
 // === Turn text (pure helpers, node-tested in tests/js/test_chat_turn_text.mjs) ===
 // One assistant bubble holds the text of a whole turn. The agent streams the
 // text of every loop iteration, including ones that end in tool calls ("I'll
@@ -283,6 +291,7 @@ export function createChat(config) {
       offlineSub.textContent = "Your agent isn't connected right now. This screen will clear automatically once it reconnects.";
     }
     if (!agentOnline && inProgressMsg) {
+      settleReasoning(inProgressMsg);
       finalizeActivity(inProgressMsg);
       inProgressMsg.classList.remove("stopping");
       inProgressMsg = null;
@@ -333,6 +342,7 @@ export function createChat(config) {
       if (hooks.onUnhandledFrame) hooks.onUnhandledFrame(msg);
       return;
     }
+    if (msg.type === "reasoning_delta") { renderReasoning(msg); return; }
     if (msg.type === "history_snapshot") { renderHistorySnapshot(msg.messages || []); return; }
     if (msg.type === "skills_snapshot") { handleSkillsSnapshot(msg.skills || []); return; }
     if (msg.type) { if (hooks.onUnhandledFrame) hooks.onUnhandledFrame(msg); return; }
@@ -541,8 +551,52 @@ export function createChat(config) {
     window.print();
   }
 
+  // The model's reasoning, live only (the server never saves it). One quiet line
+  // above the answer: "Thinking…" while it streams, "Thought for N s" once the
+  // answer starts. It opens to show the text. The text goes in with textContent:
+  // it is model output, never HTML.
+  const reasoning = new WeakMap();  // assistant message element -> {el, node, ms, since}
+  function renderReasoning(m) {
+    if (typeof m.content !== "string" || !m.content) return;
+    // A frame with no reply in progress is a stray (it arrived after the turn
+    // ended): ignore it rather than open an empty bubble. send() creates the
+    // in-progress bubble, so reasoning during a turn the user started is kept.
+    if (!inProgressMsg) return;
+    let st = reasoning.get(inProgressMsg);
+    if (!st) {
+      const el = document.createElement("details");
+      el.className = "thinking";
+      el.innerHTML = '<summary><span class="think-label"></span></summary><div class="think-body"></div>';
+      inProgressMsg.insertBefore(el, inProgressMsg.querySelector(".body"));
+      // One text node that each frame appends to, so a long stream does not
+      // rewrite the whole text on every piece.
+      const node = document.createTextNode("");
+      el.querySelector(".think-body").appendChild(node);
+      st = { el, node, ms: 0, since: null };
+      reasoning.set(inProgressMsg, st);
+    }
+    if (st.since === null) {
+      st.since = Date.now();
+      st.el.querySelector(".think-label").textContent = "Thinking…";
+      st.el.open = true;
+    }
+    st.node.appendData(m.content);
+    scrollToBottom();
+  }
+
+  // The answer (or the end of the turn) closes the line and fixes its time.
+  function settleReasoning(msgEl) {
+    const st = msgEl && reasoning.get(msgEl);
+    if (!st || st.since === null) return;
+    st.ms += Date.now() - st.since;
+    st.since = null;
+    st.el.querySelector(".think-label").textContent = thoughtLabel(st.ms);
+    st.el.open = false;
+  }
+
   function renderAgentChunk(m) {
     if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
+    if ((m.delta && m.content) || m.final) settleReasoning(inProgressMsg);
     applyTextFrame(turnText(inProgressMsg), m);
     renderTurnText(inProgressMsg);
     appendToolCalls(inProgressMsg, m.tool_calls);
