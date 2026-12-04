@@ -109,3 +109,9 @@ def test_left_out_counts_against_every_run_even_when_the_first_is_short():
     runs = [_run("old", {"q1": "x"}), _run("new", {"q1": "y", "q2": "z", "q3": "w"})]
     entries = cr.compare(runs, lambda *a: ([0, 1], {}))
     assert cr.count_left_out(runs, entries) == 2
+
+
+@pytest.mark.parametrize("reasons", ['["a", "b"]', '"fine"', "null", "5"])
+def test_reasons_that_are_not_an_object_are_ignored(reasons):
+    text = '{"ranking": ["A", "B"], "reasons": %s}' % reasons
+    assert cr.parse_judgement(text, 2) == ([0, 1], {})
