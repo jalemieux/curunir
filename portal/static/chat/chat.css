@@ -352,7 +352,7 @@
   position: relative; background: var(--bg);
   border: 1px solid var(--border-strong); border-radius: 1.5rem;
   padding: 0.5rem 0.5rem 0.5rem 0.5rem;
-  display: grid; grid-template-columns: auto 1fr auto auto auto; align-items: end; gap: 0.25rem;
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: end; gap: 0.25rem;
   box-shadow: 0 1px 4px rgba(0,0,0,.06);
   transition: border-color 120ms ease;
 }
@@ -383,6 +383,8 @@
 }
 .cu-attach .glyph { font-size: 1.5rem; line-height: 1; }
 .cu-attach:hover { background: var(--hover-bg); color: var(--fg); }
+.cu-composer.has-voice { grid-template-columns: auto 1fr auto auto auto; }
+.cu-composer.has-voice .cu-send { grid-column: 5; }
 .cu-voice {
   grid-column: 4; grid-row: 1; align-self: center;
   width: 2.5rem; height: 2.5rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
@@ -391,7 +393,7 @@
 .cu-voice:hover { filter: brightness(0.96); }
 .cu-voice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cu-send {
-  grid-column: 5; grid-row: 1;
+  grid-column: 4; grid-row: 1;
   background: var(--fg); color: var(--bg); border: 0;
   width: 2.5rem; height: 2.5rem; border-radius: 50%; cursor: pointer;
   font-size: 1.125rem; padding: 0; box-sizing: border-box;

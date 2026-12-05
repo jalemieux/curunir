@@ -153,7 +153,8 @@ export function createChat(config) {
     getSessionId = () => "local",
     features = {},
     hooks = {},
-    voiceEntry = null,   // {href}: a Voice button by the message box that opens the voice screen; off when null
+    voiceEntry = null,   // {href}: a Voice button by the message box that opens the voice screen; off when null.
+                         // `href` may be a function: it is called for the open conversation's address.
     thinkingControl = null,   // {store, agentLabel(), onOpenSettings()}: the Thinking button; off when null
   } = config;
   const feat = {
@@ -222,7 +223,7 @@ export function createChat(config) {
           ${feat.attachments ? '<button class="cu-attach" title="Attach files"><span class="glyph">+</span>Attach</button>' : ""}
           <span class="cu-hint">Enter to send · Shift+Enter for newline${feat.attachments ? " · drop or paste files to attach" : ""}</span>
           ${thinkingControl ? '<button type="button" class="cu-think-chip" aria-haspopup="dialog" aria-expanded="false" hidden></button>' : ""}
-          ${voiceEntry ? '<a class="cu-voice" href="' + voiceEntry.href.replace(/[&<>"]/g, "") + '" aria-label="Start a voice conversation" title="Voice"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></a>' : ""}
+          ${voiceEntry ? '<a class="cu-voice" href="#" aria-label="Start a voice conversation" title="Voice"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></a>' : ""}
           <button class="cu-send" data-mode="send" title="Send" aria-label="Send">↑</button>
         </div>
         ${feat.attachments ? '<div class="cu-drop-hint">Drop files to attach</div>' : ""}
@@ -242,6 +243,16 @@ export function createChat(config) {
   const footerEl = $(".cu-footer");
   if (thinkingControl) $(".cu-composer").classList.add("has-think");
   if (voiceEntry) $(".cu-composer").classList.add("has-voice");
+  const voiceLink = voiceEntry ? $(".cu-voice") : null;
+  // The voice screen continues the open conversation, so its address names it.
+  function refreshVoiceLink() {
+    if (!voiceLink) return;
+    voiceLink.setAttribute("href", typeof voiceEntry.href === "function" ? voiceEntry.href(getSessionId()) : voiceEntry.href);
+  }
+  if (voiceLink) {
+    refreshVoiceLink();
+    for (const ev of ["pointerdown", "focus", "keydown"]) voiceLink.addEventListener(ev, refreshVoiceLink);
+  }
   const inputEl = $(".cu-input");
   const sendBtn = $(".cu-send");
   const composerEl = $(".cu-composer");
@@ -408,6 +419,7 @@ export function createChat(config) {
 
   // === Bootstrap ===
   function bootstrap() {
+    if (voiceLink) refreshVoiceLink();
     offlineSinceBootstrap = false;
     if (thinkingControl) thinkingControl.store.refresh();
     connection.send({ content: "", command: "history_request", session_id: getSessionId() });
