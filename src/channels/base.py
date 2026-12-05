@@ -39,6 +39,9 @@ class OutgoingMessage:
     stats: dict | None = None
     # The agent that produced this reply; channels echo it on outbound frames.
     agent: str | None = None
+    # How the turn ended when it was not a normal answer: "failed" (``content`` is an error
+    # message) or "stopped" (the user interrupted). None for a normal reply.
+    outcome: str | None = None
     # Sibling handoffs made during this turn, as ``{agent, session_id}``: the
     # local console offers "continue with <agent>" for each. Other channels
     # ignore it.
