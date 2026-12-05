@@ -8,10 +8,11 @@
 // Everything that comes from the server (model name, agent label) goes in with
 // textContent.
 
-// The four choices. `value` is what the server stores: null is off.
+// The four choices. `value` is what the server stores. null is not "off": the server
+// sends no setting, so a model that thinks by default still thinks.
 export const THINKING_LEVELS = [
-  { value: null, name: "Off", desc: "Fastest and cheapest. The model answers without extended thinking." },
-  { value: "low", name: "Low", desc: "A little thinking. Answers take slightly longer and cost slightly more." },
+  { value: null, name: "Model default", desc: "Whatever the model does on its own. Some models think by default, so this can still be slower and cost more." },
+  { value: "low", name: "Low", desc: "A little thinking. Slower and costs more than the model default if it does not think by itself." },
   { value: "medium", name: "Medium", desc: "Balanced. Answers take longer and cost more than Low." },
   { value: "high", name: "High", desc: "The most thorough. The slowest answers and the highest cost." },
 ];
@@ -82,7 +83,7 @@ export function renderThinkingOptions(host, state, { name, onChoose }) {
     const text = document.createElement("div");
     const b = document.createElement("b");
     const isDefault = state && (state.default ?? null) === l.value;
-    b.textContent = l.name + (isDefault ? " (default)" : "");
+    b.textContent = l.name + (isDefault ? " (starting value)" : "");
     const d = document.createElement("span");
     d.textContent = l.desc;
     text.append(b, d);
