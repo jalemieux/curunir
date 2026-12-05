@@ -115,44 +115,50 @@ const setSideOpen = initDrawer({
 // session id of the open conversation; the host sends them and waits for the answer.
 const files = (() => {
   const TIMEOUT_MS = 20000;
-  let listWaiter = null;
-  const fileWaiters = new Map();   // path -> {resolve, reject, timer}
-  const settle = (w, fn) => { clearTimeout(w.timer); fn(); };
+  // One request in flight per thing asked for: asking again (a preview and a Download of the same
+  // file at once) shares the answer rather than replacing the first waiter. An entry is {promise,
+  // resolve, reject, timer}; a timeout removes it only if it is still the current one.
+  const inflight = new Map();   // "list" or "file:<path>" -> entry
+  function ask(key, frame) {
+    const have = inflight.get(key);
+    if (have) return have.promise;
+    const entry = {};
+    entry.promise = new Promise((resolve, reject) => { entry.resolve = resolve; entry.reject = reject; });
+    entry.timer = setTimeout(() => {
+      if (inflight.get(key) === entry) { inflight.delete(key); entry.reject(new Error("the agent did not answer")); }
+    }, TIMEOUT_MS);
+    inflight.set(key, entry);
+    if (!conn.send({ ...frame, session_id: activeSessionId })) {
+      clearTimeout(entry.timer);
+      inflight.delete(key);
+      entry.reject(new Error("not connected"));
+    }
+    return entry.promise;
+  }
+  function answer(key, fn) {
+    const entry = inflight.get(key);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    inflight.delete(key);
+    fn(entry);
+  }
   return {
-    list() {
-      return new Promise((resolve, reject) => {
-        if (listWaiter) settle(listWaiter, () => listWaiter.reject(new Error("replaced by a newer request")));
-        const w = { resolve, reject, timer: setTimeout(() => { listWaiter = null; reject(new Error("the agent did not answer")); }, TIMEOUT_MS) };
-        listWaiter = w;
-        if (!conn.send({ command: "files_request", session_id: activeSessionId })) { listWaiter = null; clearTimeout(w.timer); reject(new Error("not connected")); }
-      });
-    },
-    fetchBlob(row) {
-      return new Promise((resolve, reject) => {
-        const w = { resolve, reject, timer: setTimeout(() => { fileWaiters.delete(row.relpath); reject(new Error("the agent did not answer")); }, TIMEOUT_MS) };
-        fileWaiters.set(row.relpath, w);
-        if (!conn.send({ command: "file_request", path: row.relpath, session_id: activeSessionId })) { fileWaiters.delete(row.relpath); clearTimeout(w.timer); reject(new Error("not connected")); }
-      });
-    },
+    list: () => ask("list", { command: "files_request" }),
+    fetchBlob: (row) => ask("file:" + row.relpath, { command: "file_request", path: row.relpath }),
     // True when the frame was an answer to one of these requests.
     handleFrame(msg) {
       if (!msg) return false;
       if (msg.type === "files_snapshot") {
-        const w = listWaiter; listWaiter = null;
-        if (w) settle(w, () => (msg.error ? w.reject(new Error(msg.error)) : w.resolve(Array.isArray(msg.files) ? msg.files : [])));
+        answer("list", (e) => (msg.error ? e.reject(new Error(msg.error)) : e.resolve(Array.isArray(msg.files) ? msg.files : [])));
         return true;
       }
       if (msg.type === "file_data") {
-        const w = fileWaiters.get(msg.path);
-        if (w) {
-          fileWaiters.delete(msg.path);
-          settle(w, () => {
-            if (msg.error || typeof msg.data !== "string") return w.reject(new Error(msg.error || "no data"));
-            const bin = atob(msg.data), bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            w.resolve(new Blob([bytes], { type: msg.mime || "application/octet-stream" }));
-          });
-        }
+        answer("file:" + msg.path, (e) => {
+          if (msg.error || typeof msg.data !== "string") return e.reject(new Error(msg.error || "no data"));
+          const bin = atob(msg.data), bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          e.resolve(new Blob([bytes], { type: msg.mime || "application/octet-stream" }));
+        });
         return true;
       }
       return false;
