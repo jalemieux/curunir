@@ -62,6 +62,11 @@ export function workLabel(log, live) {
   return hasThinking(log) ? thoughtLabel(log.thinkMs) : "";
 }
 
+// The fold as plain text, for Copy: what the reader opened, in order, as markdown.
+export function workPlainText(log) {
+  return log.events.map((e) => e.k === "step" ? "- \u2713 " + e.text : e.text).join("\n\n");
+}
+
 // The fold's DOM for one assistant message. Returns {thinking, text, step, current, finish}.
 export function createWork(msgEl, { renderMd, toStatusLabel, startedAt = Date.now() }) {
   const log = newWorkLog();
@@ -80,9 +85,10 @@ export function createWork(msgEl, { renderMd, toStatusLabel, startedAt = Date.no
   let thinkNode = null;   // the text node the current thinking event appends to
   const sections = [];    // the DOM node of each event, in order
   let touched = false;    // the reader opened or closed the fold: leave it alone
-  let expected = 0;       // toggle events we caused ourselves (they fire later, as tasks)
-  el.addEventListener("toggle", () => { if (expected > 0) expected--; else touched = true; });
-  function setOpen(v) { if (touched || el.open === v) return; expected++; el.open = v; }
+  // A click on the line is the reader's choice; leave the fold as they set it. (Not the
+  // `toggle` event: it fires later and cannot tell our change from theirs.)
+  el.querySelector("summary").addEventListener("click", () => { touched = true; });
+  function setOpen(v) { if (touched || el.open === v) return; el.open = v; }
 
   function paint() {
     const text = workLabel(log, live);
@@ -104,6 +110,7 @@ export function createWork(msgEl, { renderMd, toStatusLabel, startedAt = Date.no
 
   const api = {
     log, el,
+    isOpen() { return el.open && !el.hidden; },
     thinking(chunk) {
       if (log.thinkSince === null) log.thinkSince = Date.now();
       const last = log.events[log.events.length - 1];

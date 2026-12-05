@@ -454,4 +454,5 @@
   #cu-print-doc blockquote { border-left: 3px solid #ccc; padding-left: 12px; color: #333; margin: 8px 0; }
 }
 
+.cu-chat .msg .stopped-note.err { border-color: var(--stop); }
 .cu-chat .msg .stopped-note { border: 1px solid var(--border); border-radius: .625rem; padding: .375rem .75rem; margin: .25rem 0 .5rem; font-size: .875rem; background: var(--panel); }

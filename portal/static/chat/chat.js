@@ -14,7 +14,7 @@
 // Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). See the design doc:
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
-import { createWork } from "./work.js";
+import { createWork, workPlainText } from "./work.js";
 import {
   beginUpload,
   markUploadUndeliverable,
@@ -461,11 +461,15 @@ export function createChat(config) {
   }
 
   const STOPPED_MARK = "(interrupted)";
-  function noteStopped(msgEl) {
+  // A turn that did not finish says so, and the last stretch the agent wrote stays open.
+  function noteOutcome(msgEl, outcome, said) {
     const n = document.createElement("div");
-    n.className = "stopped-note"; n.setAttribute("role", "status");
-    n.textContent = msgEl.querySelector(".body").dataset.raw
-      ? "Stopped. The text above is where it got to." : "Stopped.";
+    n.className = "stopped-note" + (outcome === "failed" ? " err" : "");
+    n.setAttribute("role", outcome === "failed" ? "alert" : "status");
+    const where = msgEl.querySelector(".body").dataset.raw ? " The text above is where it got to." : "";
+    n.textContent = outcome === "failed"
+      ? "The reply failed" + (said ? ": " + said : ".") + where
+      : "Stopped." + where;
     msgEl.querySelector(".body").after(n);
   }
 
@@ -504,11 +508,12 @@ export function createChat(config) {
     const copyBtn = document.createElement("button");
     copyBtn.type = "button"; copyBtn.className = "resp-action"; copyBtn.textContent = "Copy";
     copyBtn.setAttribute("aria-label", "Copy response");
-    copyBtn.addEventListener("click", () => copyResponse(body.dataset.raw, copyBtn));
+    // Copy and Print follow what is on screen: the answer, plus the fold if it is open.
+    copyBtn.addEventListener("click", () => copyResponse(shownText(msgEl, body), copyBtn));
     const printBtn = document.createElement("button");
     printBtn.type = "button"; printBtn.className = "resp-action"; printBtn.textContent = "Print";
     printBtn.setAttribute("aria-label", "Print response");
-    printBtn.addEventListener("click", () => printResponse(body));
+    printBtn.addEventListener("click", () => printResponse(msgEl, body));
     wrap.appendChild(copyBtn); wrap.appendChild(printBtn);
     msgEl.appendChild(wrap);
   }
@@ -532,6 +537,11 @@ export function createChat(config) {
     msgEl.appendChild(wrap);
   }
 
+  function shownText(msgEl, body) {
+    const w = works.get(msgEl);
+    return w && w.isOpen() ? workPlainText(w.log) + "\n\n" + body.dataset.raw : body.dataset.raw;
+  }
+
   async function copyResponse(rawText, btn) {
     const original = btn.textContent;
     let ok = false;
@@ -551,10 +561,11 @@ export function createChat(config) {
     setTimeout(() => { btn.textContent = original; }, 1500);
   }
 
-  function printResponse(bodyEl) {
+  function printResponse(msgEl, bodyEl) {
     const printDoc = document.getElementById("cu-print-doc");
     if (!printDoc || !bodyEl) return;
-    printDoc.innerHTML = bodyEl.innerHTML;
+    const w = works.get(msgEl);
+    printDoc.innerHTML = (w && w.isOpen() ? w.el.querySelector(".work-body").innerHTML : "") + bodyEl.innerHTML;
     const prevTitle = document.title;
     document.title = "Curunir response";
     window.addEventListener("afterprint", () => {
@@ -586,10 +597,14 @@ export function createChat(config) {
     if (m.final) {
       // A stop is not an answer: the server ends an interrupted turn with this marker. Drop it,
       // keep the last stretch the agent wrote as the answer, and say the turn was stopped.
-      const stopped = m.content === STOPPED_MARK;
-      if (stopped) { turnText(inProgressMsg).raw = ""; }
+      // The server marks the end of a turn that did not finish with `outcome` ("stopped" or
+      // "failed"). Until it does, the stop marker's exact text is matched.
+      const outcome = m.outcome === "stopped" || m.outcome === "failed" ? m.outcome
+        : m.content === STOPPED_MARK ? "stopped" : null;
+      const said = outcome === "failed" ? m.content : "";
+      if (outcome) { turnText(inProgressMsg).raw = ""; }
       finishTurn(inProgressMsg);
-      if (stopped) noteStopped(inProgressMsg);
+      if (outcome) noteOutcome(inProgressMsg, outcome, said);
       inProgressMsg.classList.remove("stopping");
       appendResponseActions(inProgressMsg);
       appendHandoffActions(inProgressMsg, m.handoffs);

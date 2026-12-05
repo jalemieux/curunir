@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { newWorkLog, addThinking, addText, addStep, stepCount, workLabel } =
+const { newWorkLog, addThinking, addText, addStep, stepCount, workLabel, workPlainText } =
   await import(path.resolve(here, "../../portal/static/chat/work.js"));
 
 // events keep their order; thinking pieces join; blank text is ignored
@@ -42,4 +42,6 @@ assert.equal(workLabel(done, false), "Worked · 2 steps");
 const think = newWorkLog(); addThinking(think, "hm"); think.thinkMs = 9000;
 assert.equal(workLabel(think, false), "Thought for 9 s");
 assert.equal(workLabel(newWorkLog(), false), "");
+// Copy of an open fold: what the reader sees, in order, as markdown
+assert.equal(workPlainText(log), "Read first.\n\nI will read it.\n\n- \u2713 read schedules\n\nNow the edit.\n\n- \u2713 edit schedule");
 console.log("ok test_work");
