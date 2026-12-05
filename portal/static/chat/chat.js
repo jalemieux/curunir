@@ -322,7 +322,7 @@ export function createChat(config) {
     thinkPanel.appendChild(f);
     if (thinking.onOpenSettings) {
       const a = document.createElement("button");
-      a.type = "button"; a.className = "cu-think-link"; a.textContent = "Change the default in Settings";
+      a.type = "button"; a.className = "cu-think-link"; a.textContent = "Change this in Settings";
       a.addEventListener("click", () => { closeThinkPanel(false); thinking.onOpenSettings(); });
       thinkPanel.appendChild(a);
     }
