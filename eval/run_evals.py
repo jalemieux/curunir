@@ -27,7 +27,7 @@ from src.container import context_root  # noqa: E402
 
 
 def load_pairing_token() -> str | None:
-    """WS pairing token: $CURUNIR_WS_TOKEN, else context/.ws-token (mirrors cli.py).
+    """WS pairing token: $CURUNIR_WS_TOKEN, else context/.ws-token .
 
     The server requires a `{"type":"hello","token":...}` first frame whenever a
     token is configured; without it the upgrade is closed with 1008 "auth".

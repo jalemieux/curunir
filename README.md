@@ -80,7 +80,6 @@ support and no `VISION_MODEL` is configured.
 ```
 curunir/
 ├── run.py                  # Entry point — wires channels, queues, agent, workers
-├── cli.py                  # Standalone WebSocket CLI client
 ├── src/
 │   ├── agent/              # Agent loop, system prompt builder, conversation store
 │   ├── channels/           # CLI/WS, Email, Portal, Local Web UI channels and router
@@ -184,8 +183,7 @@ LiteLLM supports works by setting `MODEL` (see `.env.example`).
    open "http://localhost:8766/?token=$(cat context/.ws-token)"
    ```
 
-   Prefer a terminal? `python cli.py` in a second shell connects over the
-   WebSocket channel and finds the token on its own.
+   The WebSocket channel on port 8765 is for programs (the evals use it); the browser console above is the interface.
 
 4. **Say hello.** There is no identity yet, so your first message starts a
    six-prompt onboarding (who you are, how you like to work, the agent's
@@ -224,8 +222,7 @@ cd curunir
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # add your API key
-python run.py               # starts the WebSocket channel on :8765
-python cli.py --host localhost   # in a second shell: connect the CLI client
+python run.py               # starts the server (the console on :8766, the WebSocket channel on :8765)
 ```
 
 On a fresh checkout `context/identity.md` doesn't exist yet, so the agent
@@ -277,9 +274,8 @@ wiring — see **[docs/local-llm.md](docs/local-llm.md)**.
 | `/skills` | List registered skills |
 | `/clear`, `/new`, `/reset` | Reset the session (and trigger memory extraction) |
 | `/<skill-name> [args]` | Force the agent to use a specific skill (e.g. `/identity update my voice`) |
-| `/verbose` | Toggle live tool-call output (CLI-local) |
-| `python cli.py --agent <name>` | Talk to one agent of a multi-agent container (see Containers) |
-| `/attach <path>` / `/detach <i>` | Stage or remove a file for the next message (CLI-local) |
+| The agent picker in the console header | Talk to one agent of a multi-agent container (see Containers) |
+| The attach button, drag and drop, or paste | Add a file to the next message |
 | **Ctrl-C while the agent is working** | Send an interrupt — the agent finishes the in-flight tool, skips any remaining tools in the batch, and replies `(interrupted)` |
 | Ctrl-C at the prompt | Exit the CLI |
 | Ctrl-D at the prompt | Exit cleanly |
@@ -557,8 +553,7 @@ Without `CURUNIR_CONTAINER`, the process is a one-agent container built from
 `CURUNIR_PERSONA`, exactly as before. Inside a multi-agent container:
 
 - Every channel frame may carry `agent: <name>`; a missing field means the
-  default agent, so existing clients keep working. `python cli.py --agent
-  finance` stamps it on every frame, and the local console shows an agent
+  default agent, so existing clients keep working. the local console shows an agent
   picker in its header (per-agent chat, memory, schedules and module tabs).
 - A long turn in one agent no longer blocks the others: each agent has its
   own worker and queue.

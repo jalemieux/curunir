@@ -96,7 +96,7 @@ As a sibling of the everyday agent:
 ```bash
 cp container.example.yaml container.yaml   # add a `scout` entry
 CURUNIR_CONTAINER=container.yaml python run.py
-python cli.py --agent scout
+# then pick the `scout` agent in the console's header
 ```
 
 On the first conversation Scout asks for what it needs to score roles

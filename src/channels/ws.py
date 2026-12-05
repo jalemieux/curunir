@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 _HELLO_TIMEOUT_SEC = 3.0
 
 # Default Origin allowlist. Browsers always send Origin on a WebSocket upgrade,
-# so a missing Origin signals a native (non-browser) client like cli.py and is
+# so a missing Origin signals a native (non-browser) client (the evals' runner) and is
 # accepted. "null" is sent by sandboxed iframes / file:// pages and is allowed
 # at the upgrade layer — the pairing token is the real defense for those.
 _DEFAULT_LOCALHOST_ORIGINS: frozenset[str] = frozenset({
