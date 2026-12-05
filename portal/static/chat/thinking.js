@@ -12,7 +12,7 @@
 // sends no setting, so a model that thinks by default still thinks.
 export const THINKING_LEVELS = [
   { value: null, name: "Model default", desc: "Whatever the model does on its own. Some models think by default, so this can still be slower and cost more." },
-  { value: "low", name: "Low", desc: "A little thinking. A little slower and a little more cost than none." },
+  { value: "low", name: "Low", desc: "A little thinking. Answers take slightly longer and cost slightly more." },
   { value: "medium", name: "Medium", desc: "Balanced. Answers take longer and cost more than Low." },
   { value: "high", name: "High", desc: "The most thorough. The slowest answers and the highest cost." },
 ];
@@ -85,7 +85,11 @@ export function renderThinkingOptions(host, state, { name, onChoose }) {
     const isDefault = state && (state.default ?? null) === l.value;
     b.textContent = l.name + (isDefault ? " (starting value)" : "");
     const d = document.createElement("span");
-    d.textContent = l.desc;
+    // The server does not say whether a model thinks by itself, so the first choice says
+    // what it does not know instead of promising either way.
+    d.textContent = l.value === null
+      ? `What ${state && state.model ? state.model : "the model"} does on its own. This page cannot tell whether that includes thinking, so it can still be slower and cost more.`
+      : l.desc;
     text.append(b, d);
     label.append(input, text);
     host.appendChild(label);
