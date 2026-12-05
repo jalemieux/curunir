@@ -64,7 +64,7 @@ before deleting the transcript. A nightly **dreaming** pass runs the
 `dreaming` skill to keep the memory tree tidy. Per-call token usage and cost
 land in a local SQLite ledger at `context/usage.db`.
 
-Ctrl-C while the agent is working triggers a cooperative cancel: the
+The Stop button while the agent is working triggers a cooperative cancel: the
 in-flight LLM call and current tool run to completion, any remaining tools
 in the batch are stubbed with `(interrupted)`, and the turn returns cleanly.
 Channels deliver the cancel out-of-band (the agent queue is blocked inside
