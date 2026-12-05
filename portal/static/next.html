@@ -130,7 +130,7 @@ chat = createChat({
   hooks: {
     // The socket opened (or the agent came online): pull the conversation list, and drop any
     // scratch left on the server from before this page load, so the Scratchpad opens empty.
-    onSocketOpen: () => { convs.request(); discardScratch(); },
+    onSocketOpen: () => { convs.request(); if (document.getElementById("scratch-overlay").hidden) discardScratch(); },
     onUnhandledFrame: (msg) => { convs.handleFrame(msg); },
     // A turn finished: a new conversation joins the list, titles and times refresh.
     onTurnFinal: () => convs.request(),
