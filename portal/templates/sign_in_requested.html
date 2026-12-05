@@ -1,15 +1,7 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Request sent</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 420px; margin: 80px auto; padding: 0 16px; color: #222; }
-  </style>
-</head>
-<body>
+{% extends "_page.html" %}
+{% block title %}Request sent{% endblock %}
+{% block body %}
   <h1>Request sent.</h1>
   <p>If that address has an account, the admin has been asked to send you a new sign-in link. It is sent by hand, so it may take a while.</p>
-</body>
-</html>
+  <p class="muted">You can close this page.</p>
+{% endblock %}
