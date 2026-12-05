@@ -18,6 +18,8 @@ directly:
 - ``GET /api/memory/file``→ one memory file (path-traversal guarded)
 - ``GET /api/memory/items``→ its ``## `` sections as items (heading, Source line, body)
 - ``DELETE /api/memory/item``→ remove one section from a memory file
+- ``GET /api/settings``   → ``{level, levels, supported, model, default}`` for reasoning
+- ``PUT /api/settings``   → set the level (``{"level": "low"|"medium"|"high"|null}``), answers the same shape
 - ``GET /api/files``      → ``context/workspace/generated/`` deliverables listing
 - ``GET /api/files/download`` → stream one deliverable (path-traversal guarded)
 - ``WS  /ws/browser``     → chat bridged straight into the agent queues
@@ -58,6 +60,8 @@ from src.channels._attachments import (
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
+from src.llm import reasoning_kwargs
+from src.runtime_settings import REASONING_LEVELS, set_reasoning
 from src.channels.frames import audio_frame, reasoning_frame, reply_frame
 from src.channels.ws import _DEFAULT_LOCALHOST_ORIGINS, _origin_allowed
 from src.config import AgentConfig
@@ -399,6 +403,38 @@ class LocalWebChannel:
                 return JSONResponse({"error": str(e)}, status_code=400)
             except FileNotFoundError as e:
                 return JSONResponse({"error": str(e)}, status_code=404)
+
+        def _settings_body(cfg) -> dict:
+            return {
+                "level": cfg.reasoning_effort,           # low, medium, high, or null for off
+                "levels": list(REASONING_LEVELS),
+                "supported": bool(reasoning_kwargs(cfg.model, "low")),
+                "model": cfg.model,
+                "default": cfg.reasoning_default,        # the level the server started with
+            }
+
+        @app.get("/api/settings")
+        async def api_settings(request: Request) -> JSONResponse:
+            if not self._token_ok(self._rest_token(request)):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            cfg, err = self._agent_config(request)
+            if err is not None:
+                return err
+            return JSONResponse(_settings_body(cfg))
+
+        @app.put("/api/settings")
+        async def api_settings_put(request: Request) -> JSONResponse:
+            if not self._token_ok(self._rest_token(request)):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            cfg, err = self._agent_config(request)
+            if err is not None:
+                return err
+            try:
+                body = await request.json()
+                await asyncio.to_thread(set_reasoning, cfg, body.get("level"))
+            except (ValueError, AttributeError) as e:
+                return JSONResponse({"error": str(e)}, status_code=400)
+            return JSONResponse(_settings_body(cfg))
 
         @app.get("/api/memory/items")
         async def api_memory_items(

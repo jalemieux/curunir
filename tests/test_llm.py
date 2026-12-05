@@ -721,3 +721,33 @@ async def test_describe_image_different_bytes_calls_llm_each_time(tmp_path):
     assert a == "desc A"
     assert b == "desc B"
     assert mock_litellm.acompletion.await_count == 2
+
+
+# --- reasoning effort ------------------------------------------------------
+
+def test_reasoning_kwargs_only_for_a_supporting_model_that_needs_no_round_trip():
+    from src.llm import reasoning_kwargs
+    with patch("src.llm.litellm.supports_reasoning", return_value=True):
+        assert reasoning_kwargs("openrouter/z-ai/glm-5.2", "low") == {"reasoning_effort": "low"}
+        assert reasoning_kwargs("openrouter/z-ai/glm-5.2", None) == {}
+        # Anthropic and Gemini need thinking blocks sent back on tool turns: not supported yet.
+        assert reasoning_kwargs("openrouter/anthropic/claude-sonnet-4.6", "high") == {}
+        assert reasoning_kwargs("gemini/gemini-3.8-flash", "high") == {}
+    with patch("src.llm.litellm.supports_reasoning", return_value=False):
+        assert reasoning_kwargs("openai/some-chat-model", "low") == {}
+    with patch("src.llm.litellm.supports_reasoning", side_effect=Exception("unknown")):
+        assert reasoning_kwargs("mystery/model", "low") == {}
+
+
+@pytest.mark.asyncio
+async def test_call_llm_sends_reasoning_effort_only_when_it_applies():
+    mock_message = MagicMock(content="ok", tool_calls=None)
+    mock_response = MagicMock(choices=[MagicMock(message=mock_message)])
+    with patch("src.llm.litellm") as mock_litellm:
+        mock_litellm.supports_reasoning = MagicMock(return_value=True)
+        mock_litellm.acompletion = AsyncMock(return_value=mock_response)
+        await call_llm("openrouter/z-ai/glm-5.2", [{"role": "user", "content": "hi"}], [],
+                       reasoning_effort="medium")
+        assert mock_litellm.acompletion.await_args.kwargs["reasoning_effort"] == "medium"
+        await call_llm("openrouter/z-ai/glm-5.2", [{"role": "user", "content": "hi"}], [])
+        assert "reasoning_effort" not in mock_litellm.acompletion.await_args.kwargs

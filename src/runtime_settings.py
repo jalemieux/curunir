@@ -1,0 +1,48 @@
+"""Settings the owner changes while the server runs, kept in `<context>/settings.json`.
+
+Today one: the reasoning level. `apply_saved` runs at boot and wins over the environment, so a
+choice made in the console survives a restart. `set_reasoning` takes effect on the next message.
+"""
+
+import json
+import logging
+import os
+from pathlib import Path
+
+from src.config import AgentConfig
+
+log = logging.getLogger(__name__)
+
+REASONING_LEVELS = ("low", "medium", "high")
+
+
+def _path(config: AgentConfig) -> Path:
+    return Path(config.context_dir) / "settings.json"
+
+
+def apply_saved(config: AgentConfig) -> None:
+    """Load the saved settings onto the config. A missing or unreadable file changes nothing."""
+    config.reasoning_default = config.reasoning_effort
+    try:
+        saved = json.loads(_path(config).read_text())
+    except (OSError, ValueError):
+        return
+    if isinstance(saved, dict) and "reasoning_effort" in saved:
+        level = saved["reasoning_effort"]
+        if level is None or level in REASONING_LEVELS:   # null is a saved "off"
+            if level != config.reasoning_effort:
+                log.info("reasoning level %s from %s overrides the environment's %s",
+                         level, _path(config).name, config.reasoning_effort)
+            config.reasoning_effort = level
+
+
+def set_reasoning(config: AgentConfig, level: str | None) -> None:
+    """Set the reasoning level (low, medium, high, or None for off) and save it. ValueError if invalid."""
+    if level is not None and level not in REASONING_LEVELS:
+        raise ValueError(f"reasoning_effort must be one of {', '.join(REASONING_LEVELS)} or null")
+    path = _path(config)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    tmp.write_text(json.dumps({"reasoning_effort": level}))
+    os.replace(tmp, path)
+    config.reasoning_effort = level
