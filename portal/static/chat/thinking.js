@@ -12,7 +12,7 @@
 // sends no setting, so a model that thinks by default still thinks.
 export const THINKING_LEVELS = [
   { value: null, name: "Model default", desc: "Whatever the model does on its own. Some models think by default, so this can still be slower and cost more." },
-  { value: "low", name: "Low", desc: "A little thinking. Slower and costs more than the model default if it does not think by itself." },
+  { value: "low", name: "Low", desc: "A little thinking. A little slower and a little more cost than none." },
   { value: "medium", name: "Medium", desc: "Balanced. Answers take longer and cost more than Low." },
   { value: "high", name: "High", desc: "The most thorough. The slowest answers and the highest cost." },
 ];
