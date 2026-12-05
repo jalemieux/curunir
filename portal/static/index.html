@@ -24,6 +24,17 @@
   /* Host-only rules: the shared shell and chat styles do the rest. */
   main { flex: 1; overflow: hidden; position: relative; display: flex; }
   #chat-root { height: 100%; flex: 1; min-width: 0; }
+  .header-btn { margin-left: auto; font: inherit; font-size: 0.875rem; color: var(--accent); background: transparent; border: 1px solid var(--border-strong);
+    border-radius: 0.5rem; padding: 0.375rem 0.75rem; min-height: 2.5rem; cursor: pointer; }
+  .header-btn:hover { border-color: var(--accent); }
+  /* The Scratchpad: an ephemeral chat in a dialog. Closing it clears it. */
+  .scratch-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 1rem; }
+  .scratch-overlay[hidden] { display: none; }
+  .scratch-modal { width: min(46rem, 100%); height: min(40rem, 100%); background: var(--bg); color: var(--fg); border: 1px solid var(--border-strong);
+    border-radius: 1rem; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+  .scratch-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
+  .scratch-head small { display: block; color: var(--muted); font-size: 0.8125rem; }
+  #scratch-root { flex: 1; min-height: 0; }
 </style>
 </head>
 <body>
@@ -42,9 +53,20 @@
 <header>
   <button class="menu-btn" id="menu-btn" aria-label="Open conversations" aria-controls="sidebar">☰</button>
   <h1>Curunir</h1>
+  <button class="header-btn" id="scratch-btn" type="button" aria-haspopup="dialog" title="Open the Scratchpad (an ephemeral chat)">Scratchpad</button>
 </header>
 <main><div id="chat-root"></div></main>
 </div>
+</div>
+
+<div class="scratch-overlay" id="scratch-overlay" hidden>
+  <div class="scratch-modal" role="dialog" aria-modal="true" aria-labelledby="scratch-title">
+    <div class="scratch-head">
+      <div><b id="scratch-title">Scratchpad</b><small>A chat that is cleared when you close it.</small></div>
+      <button class="header-btn" id="scratch-close" type="button" style="margin-left:0">Close</button>
+    </div>
+    <div id="scratch-root"></div>
+  </div>
 </div>
 
 <script type="module">
@@ -71,14 +93,18 @@ const setSideOpen = initDrawer({
 });
 
 let chat;
+let scratch = null;   // the Scratchpad's chat; set below, after the connection exists
 const conn = createConnection({
   // The session cookie rides on the upgrade request: no token in the address.
   url: () => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/browser`,
   onFrame: (msg) => {
+    // The Scratchpad's traffic has its own session id: it goes to its own pane, never the main chat.
+    if (msg && msg.session_id === SCRATCH_SESSION_ID) { scratch && scratch.handleFrame(msg); return; }
     if (convs.takeAck(msg)) return;   // before the chat pane: the rename ack is an empty reply
     chat && chat.handleFrame(msg);
+    if (msg && msg.type === "agent_status") scratch && scratch.handleFrame(msg);   // both panes show the agent's state
   },
-  onStatus: (state) => chat && chat.setStatus(state),
+  onStatus: (state) => { chat && chat.setStatus(state); scratch && scratch.setStatus(state); },
   onOpen: () => chat && chat.bootstrap(),
 });
 
@@ -99,9 +125,13 @@ chat = createChat({
   connection: conn,
   getSessionId: () => activeSessionId,
   features: { attachments: true, skills: true, theme: true, emptyState: true, resyncOnOnline: true },
+  // Voice is the portal's own screen (it needs the phone's microphone); the button opens it on
+  // the open conversation, which the exchange then continues.
+  voiceEntry: { href: (id) => "/m/voice?session=" + encodeURIComponent(id) },
   hooks: {
-    // The socket opened (or the agent came online): pull the conversation list.
-    onSocketOpen: () => convs.request(),
+    // The socket opened (or the agent came online): pull the conversation list, and drop any
+    // scratch left on the server from before this page load, so the Scratchpad opens empty.
+    onSocketOpen: () => { convs.request(); if (document.getElementById("scratch-overlay").hidden) discardScratch(); },
     onUnhandledFrame: (msg) => { convs.handleFrame(msg); },
     // A turn finished: a new conversation joins the list, titles and times refresh.
     onTurnFinal: () => convs.request(),
@@ -115,6 +145,36 @@ chat = createChat({
   },
 });
 document.getElementById("conv-new").addEventListener("click", () => { setSideOpen(false); convs.startNew(); });
+
+// === The Scratchpad: a second chat on the same socket, in a dialog ===
+function discardScratch() { conn.send({ content: "", command: "scratch_discard", session_id: SCRATCH_SESSION_ID }); }
+scratch = createChat({
+  container: document.getElementById("scratch-root"),
+  connection: conn,
+  getSessionId: () => SCRATCH_SESSION_ID,
+  features: { attachments: false, skills: false, theme: false, emptyState: false },
+});
+const scratchOverlay = document.getElementById("scratch-overlay");
+const scratchBtn = document.getElementById("scratch-btn");
+function openScratch() {
+  if (!scratchOverlay.hidden) return;
+  scratchOverlay.hidden = false;
+  document.querySelector(".app").inert = true;       // the page behind is out of reach while it is open
+  scratchOverlay.querySelector(".cu-input").focus();
+}
+function closeScratch() {
+  if (scratchOverlay.hidden) return;
+  scratchOverlay.hidden = true;
+  document.querySelector(".app").inert = false;
+  // Closing is the clear: drop the server's scratch session and empty the pane.
+  discardScratch();
+  scratch.rebind();
+  scratchBtn.focus();
+}
+scratchBtn.addEventListener("click", openScratch);
+document.getElementById("scratch-close").addEventListener("click", closeScratch);
+scratchOverlay.addEventListener("click", (e) => { if (e.target === scratchOverlay) closeScratch(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !scratchOverlay.hidden) { e.stopPropagation(); closeScratch(); } }, true);
 </script>
 </body>
 </html>
