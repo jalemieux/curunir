@@ -32,7 +32,7 @@ export function convGroup(iso) {
 //   beforeOpen()         optional: runs before a row opens a conversation
 //   onRead()             optional: the unread set shrank (a host may show a cue)
 //   onBackground()       optional: a background conversation finished a turn
-//   confirmDelete()      optional: returns true to go ahead with a delete (default: yes)
+//   confirmDelete()      returns true to go ahead with a delete; without it, delete does nothing
 //   hiddenChannel        optional: a channel name not worth showing on a row
 export function createConversationList(opts) {
   const { listEl, searchEl, conn } = opts;
@@ -171,7 +171,7 @@ export function createConversationList(opts) {
   }
 
   function remove(id) {
-    if (opts.confirmDelete && !opts.confirmDelete()) return;
+    if (!opts.confirmDelete || !opts.confirmDelete()) return;  // a delete cannot be undone: no option, no delete
     // `clear` is the server-side delete: it extracts the conversation into memory,
     // then removes the transcript.
     conn.send({ content: "", command: "clear", session_id: id });
