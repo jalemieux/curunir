@@ -1559,7 +1559,7 @@ thinkingStore.subscribe(() => { if (document.getElementById("tab-thinking").clas
 async function loadThinkingPage() { renderThinkingPage(); await thinkingStore.refresh(); }
 
 chat = createChat({
-  thinking: { store: thinkingStore, agentLabel, onOpenSettings: () => { activateTab("thinking"); } },
+  thinkingControl: { store: thinkingStore, agentLabel, onOpenSettings: () => { activateTab("thinking"); } },
   container: document.getElementById("chat-root"),
   connection: conn,
   getSessionId: () => activeSessionId,

@@ -3,7 +3,7 @@
 // One store holds the server's state ({level, levels, supported, model, default}) and
 // saves a choice; the chat's Thinking button and the Settings page both read and write
 // it, so there is one setting and one place its wording lives. The host supplies two
-// functions that talk to the server (load, save); this file touches no global.
+// functions that talk to the server (load, save); this file reads no global except `document` (in renderThinkingOptions).
 //
 // Everything that comes from the server (model name, agent label) goes in with
 // textContent.
@@ -28,13 +28,15 @@ export function chipText(state) {
   return state.supported === false ? "Thinking: Not available" : "Thinking: " + levelName(state.level);
 }
 
-// Why the setting does nothing, and what happens to the choice.
+// Why the setting does nothing, and what happens to the choice. It is worded as Curunir's
+// limit, not the model's: for some models (Claude, Gemini) the server skips thinking only
+// because Curunir cannot use their thinking yet, so "does not support" would be false.
 export function unsupportedText(state) {
-  const who = state && state.model ? state.model : "The current model";
+  const who = state && state.model ? state.model : "the current model";
   const kept = state && state.level
-    ? ` Your choice, ${levelName(state.level)}, is kept and comes back when you switch to a model that does.`
+    ? ` Your choice, ${levelName(state.level)}, is kept and comes back when you switch to a model it works with.`
     : "";
-  return `${who} does not support thinking.${kept}`;
+  return `Thinking is not available for ${who} in Curunir yet.${kept}`;
 }
 
 // A store around two host functions: load() -> state, save(level) -> state.

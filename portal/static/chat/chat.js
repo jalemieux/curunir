@@ -153,7 +153,7 @@ export function createChat(config) {
     getSessionId = () => "local",
     features = {},
     hooks = {},
-    thinking = null,   // {store, agentLabel(), onOpenSettings()}: the Thinking button; off when null
+    thinkingControl = null,   // {store, agentLabel(), onOpenSettings()}: the Thinking button; off when null
   } = config;
   const feat = {
     attachments: true, skills: true, theme: true, emptyState: true,
@@ -216,11 +216,11 @@ export function createChat(config) {
         <div class="cu-composer-row">
           ${feat.attachments ? '<button class="cu-attach" title="Attach files"><span class="glyph">+</span>Attach</button>' : ""}
           <span class="cu-hint">Enter to send · Shift+Enter for newline${feat.attachments ? " · drop or paste files to attach" : ""}</span>
-          ${thinking ? '<button type="button" class="cu-think-chip" aria-haspopup="dialog" aria-expanded="false" hidden></button>' : ""}
+          ${thinkingControl ? '<button type="button" class="cu-think-chip" aria-haspopup="dialog" aria-expanded="false" hidden></button>' : ""}
           <button class="cu-send" data-mode="send" title="Send" aria-label="Send">↑</button>
         </div>
         ${feat.attachments ? '<div class="cu-drop-hint">Drop files to attach</div>' : ""}
-        ${thinking ? '<div class="cu-think-panel" role="dialog" aria-label="Thinking" hidden></div>' : ""}
+        ${thinkingControl ? '<div class="cu-think-panel" role="dialog" aria-label="Thinking" hidden></div>' : ""}
       </div>
     </div>
     <div class="cu-offline-overlay" hidden>
@@ -234,7 +234,7 @@ export function createChat(config) {
   const $ = (sel) => container.querySelector(sel);
   const messagesEl = $(".cu-messages");
   const footerEl = $(".cu-footer");
-  if (thinking) $(".cu-composer").classList.add("has-think");
+  if (thinkingControl) $(".cu-composer").classList.add("has-think");
   const inputEl = $(".cu-input");
   const sendBtn = $(".cu-send");
   const composerEl = $(".cu-composer");
@@ -280,11 +280,11 @@ export function createChat(config) {
 
   // === Thinking button ===
   // The setting lives in the store (thinking.js); the Settings page reads the same one.
-  const thinkChip = thinking ? $(".cu-think-chip") : null;
-  const thinkPanel = thinking ? $(".cu-think-panel") : null;
+  const thinkChip = thinkingControl ? $(".cu-think-chip") : null;
+  const thinkPanel = thinkingControl ? $(".cu-think-panel") : null;
   function renderThinkChip() {
     if (!thinkChip) return;
-    const st = thinking.store.state;
+    const st = thinkingControl.store.state;
     thinkChip.hidden = !st;
     if (!st) return;
     const off = st.supported === false;
@@ -294,12 +294,12 @@ export function createChat(config) {
   }
   function renderThinkPanel() {
     if (!thinkPanel || thinkPanel.hidden) return;
-    const st = thinking.store.state;
+    const st = thinkingControl.store.state;
     const hadFocus = thinkPanel.contains(document.activeElement);  // re-drawing must not drop it
     thinkPanel.innerHTML = "";
     const h = document.createElement("div");
     h.className = "cu-think-head";
-    const who = [thinking.agentLabel && thinking.agentLabel(), st && st.model].filter(Boolean).join(" \u00b7 ");
+    const who = [thinkingControl.agentLabel && thinkingControl.agentLabel(), st && st.model].filter(Boolean).join(" \u00b7 ");
     h.textContent = "Thinking" + (who ? " \u00b7 " + who : "");
     thinkPanel.appendChild(h);
     if (st && st.supported === false) {
@@ -312,18 +312,18 @@ export function createChat(config) {
     if (hadFocus) queueMicrotask(keepThinkFocus);
     const opts = document.createElement("div");
     opts.className = "cu-think-opts";
-    renderThinkingOptions(opts, st, { name: "cu-think", onChoose: (v) => thinking.store.set(v) });
+    renderThinkingOptions(opts, st, { name: "cu-think", onChoose: (v) => thinkingControl.store.set(v) });
     thinkPanel.appendChild(opts);
     const f = document.createElement("div");
     f.className = "cu-think-foot";
-    const err = thinking.store.error;
-    f.textContent = err || (thinking.store.saved ? "Saved. Applies from your next message." : "Applies from your next message.");
+    const err = thinkingControl.store.error;
+    f.textContent = err || (thinkingControl.store.saved ? "Saved. Applies from your next message." : "Applies from your next message.");
     if (err) f.setAttribute("role", "alert");
     thinkPanel.appendChild(f);
-    if (thinking.onOpenSettings) {
+    if (thinkingControl.onOpenSettings) {
       const a = document.createElement("button");
       a.type = "button"; a.className = "cu-think-link"; a.textContent = "Change this in Settings";
-      a.addEventListener("click", () => { closeThinkPanel(false); thinking.onOpenSettings(); });
+      a.addEventListener("click", () => { closeThinkPanel(false); thinkingControl.onOpenSettings(); });
       thinkPanel.appendChild(a);
     }
   }
@@ -344,8 +344,8 @@ export function createChat(config) {
     thinkChip.setAttribute("aria-expanded", "false");
     if (refocus) thinkChip.focus();
   }
-  if (thinking) {
-    thinking.store.subscribe(() => { renderThinkChip(); renderThinkPanel(); });
+  if (thinkingControl) {
+    thinkingControl.store.subscribe(() => { renderThinkChip(); renderThinkPanel(); });
     thinkChip.addEventListener("click", () => (thinkPanel.hidden ? openThinkPanel() : closeThinkPanel()));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !thinkPanel.hidden) { e.stopPropagation(); closeThinkPanel(); } });
     document.addEventListener("click", (e) => {
@@ -395,7 +395,7 @@ export function createChat(config) {
 
   // === Bootstrap ===
   function bootstrap() {
-    if (thinking) thinking.store.refresh();
+    if (thinkingControl) thinkingControl.store.refresh();
     connection.send({ content: "", command: "history_request", session_id: getSessionId() });
     if (feat.skills) connection.send({ command: "skills_request", session_id: getSessionId() });
     if (feat.eagerIngest) {
@@ -679,7 +679,7 @@ export function createChat(config) {
   // Thinking is on, the model supports it, and the turn ended with an answer but no
   // reasoning arrived: say so, so a missing line does not look like a broken one.
   function noteNoThinking(msgEl) {
-    const st = thinking && thinking.store.state;
+    const st = thinkingControl && thinkingControl.store.state;
     if (!st || st.supported === false || !st.level || !msgEl || reasoning.has(msgEl)) return;
     const body = msgEl.querySelector(".body");
     if (!body || !body.dataset.raw || msgEl.querySelector(".nothink")) return;

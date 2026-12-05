@@ -13,8 +13,8 @@ assert.equal(chipText(on), "Thinking: Medium");
 assert.equal(chipText({ ...on, level: null }), "Thinking: Model default");
 assert.equal(chipText({ ...on, supported: false }), "Thinking: Not available");
 assert.equal(unsupportedText({ ...on, supported: false }),
-  "GLM-5 does not support thinking. Your choice, Medium, is kept and comes back when you switch to a model that does.");
-assert.equal(unsupportedText({ level: null, supported: false }), "The current model does not support thinking.");
+  "Thinking is not available for GLM-5 in Curunir yet. Your choice, Medium, is kept and comes back when you switch to a model it works with.");
+assert.equal(unsupportedText({ level: null, supported: false }), "Thinking is not available for the current model in Curunir yet.");
 
 // optimistic save; a failed save puts the old choice back and says why
 let fail = false;
