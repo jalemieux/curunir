@@ -597,10 +597,9 @@ export function createChat(config) {
     if (m.final) {
       // A stop is not an answer: the server ends an interrupted turn with this marker. Drop it,
       // keep the last stretch the agent wrote as the answer, and say the turn was stopped.
-      // The server marks the end of a turn that did not finish with `outcome` ("stopped" or
-      // "failed"). Until it does, the stop marker's exact text is matched.
-      const outcome = m.outcome === "stopped" || m.outcome === "failed" ? m.outcome
-        : m.content === STOPPED_MARK ? "stopped" : null;
+      // A failed turn's final frame carries `error: true` (set by the server). The server does
+      // not mark a stop, so a stop is recognised by the marker's exact text.
+      const outcome = m.error === true ? "failed" : m.content === STOPPED_MARK ? "stopped" : null;
       const said = outcome === "failed" ? m.content : "";
       if (outcome) { turnText(inProgressMsg).raw = ""; }
       finishTurn(inProgressMsg);
