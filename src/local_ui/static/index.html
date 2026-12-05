@@ -235,6 +235,14 @@
   .mem-tree .dir { color: var(--fg); font-weight: 600; }
   @media (max-width: 48rem) { .mem-layout { flex-direction: column; height: auto; } .mem-tree { width: auto; } }
   .mem-whole { background: transparent; border: 1px solid var(--border-strong); border-radius: 0.5rem; color: var(--fg); padding: 0.375rem 0.75rem; font: inherit; font-size: 0.875rem; cursor: pointer; min-height: 2.5rem; margin-bottom: 0.5rem; }
+  .think-ctx { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0.5rem 0 1rem; }
+  .think-tag { font-size: 0.8125rem; border: 1px solid var(--border); border-radius: 999px; padding: 0.05rem 0.625rem; color: var(--muted); }
+  .think-opts { max-width: 30rem; }
+  .think-opts .think-opt { border: 1px solid var(--border); margin-bottom: 0.5rem; padding: 0.75rem; }
+  .think-opts .think-opt.sel { border-color: var(--accent); }
+  .think-note { border: 1px solid var(--border); border-radius: 0.75rem; padding: 0.625rem 0.875rem; margin: 0 0 0.75rem; background: var(--panel); max-width: 30rem; }
+  .think-status { min-height: 1.5rem; font-size: 0.875rem; color: var(--ok); }
+  .think-status[role=alert] { color: var(--err); }
   .mem-item { border-bottom: 1px solid var(--border); padding: 0.75rem 0; }
   .mem-item[hidden] { display: none; }
   .mem-item-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
@@ -427,6 +435,7 @@
   <button data-tab="chat">← Back to chat</button>
   <button data-tab="schedules">Schedules</button>
   <button data-tab="memory">Memory</button>
+  <button data-tab="thinking">Thinking</button>
   <button data-tab="usage">Usage</button>
   <button data-tab="portfolio" data-module="portfolio">Balance Sheet</button>
   <button data-tab="crm" data-module="crm">CRM</button>
@@ -464,6 +473,11 @@
   </div>
   <div class="tab" id="tab-portfolio" data-module="portfolio"><h2>Balance Sheet</h2><div id="portfolio-body"></div></div>
   <div class="tab" id="tab-crm" data-module="crm"><h2>CRM</h2><div id="crm-body"></div></div>
+  <div class="tab" id="tab-thinking"><h2>Thinking</h2>
+    <p class="muted">How much the model thinks before it answers. More thinking is slower and costs more.</p>
+    <div id="thinking-ctx" class="think-ctx"></div>
+    <div id="thinking-body"></div>
+  </div>
   <div class="tab" id="tab-memory"><h2>Memory</h2>
     <div class="mem-layout">
       <div class="mem-tree" id="memory-tree"></div>
@@ -492,8 +506,13 @@
 <script type="module">
 import { createConnection } from "/static/chat/connection.js";
 import { createChat } from "/static/chat/chat.js";
+<<<<<<< HEAD
 import { agentsWithUnread } from "/static/chat/sidebar.js";
 import { createConversationList, convGroup } from "/static/chat/conversations.js";
+=======
+import { routeUnhandledFrame, markRead, rowClass, agentsWithUnread } from "/static/chat/sidebar.js";
+import { createThinkingStore, renderThinkingOptions, unsupportedText } from "/static/chat/thinking.js";
+>>>>>>> 84fcf1d (feat: a Thinking button next to the message box and a Thinking Settings page)
 
 // === Auth token ===
 // The operator opens http://host:port/?token=XXX. We read it once and reuse
@@ -608,7 +627,7 @@ document.getElementById("menu-btn").addEventListener("click", () => setSideOpen(
 document.getElementById("side-close").addEventListener("click", () => setSideOpen(false));
 document.getElementById("scrim").addEventListener("click", () => setSideOpen(false));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSideOpen(false); });
-const loaders = { artifacts: () => loadFiles(), usage: loadUsage, portfolio: loadPortfolio, crm: loadCrm, memory: loadMemory, schedules: loadSchedules };
+const loaders = { thinking: () => loadThinkingPage(), artifacts: () => loadFiles(), usage: loadUsage, portfolio: loadPortfolio, crm: loadCrm, memory: loadMemory, schedules: loadSchedules };
 function activateTab(name) {
   tabs.forEach((x) => x.classList.toggle("active", x.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
@@ -1449,6 +1468,7 @@ function selectAgent(name) {
       localStorage.setItem(SESSION_KEY, activeSessionId);
     }
     chat && chat.rebind();
+    thinkingStore.refresh();
     requestConversations();
     document.getElementById("memory-view").innerHTML = '<span class="muted">Select a file.</span>';
   }
@@ -1490,7 +1510,60 @@ const conn = createConnection({
   // gets no field at all (older servers and the default path expect none).
   decorate: () => (activeAgent ? { agent: activeAgent } : {}),
 });
+// === Thinking setting ===
+// One store, read by the chat's Thinking button and by the Settings page.
+const thinkingStore = createThinkingStore({
+  load: () => apiGet("/api/settings", agentParams()),
+  save: (level) => apiSend("PUT", "/api/settings", { level }, agentParams()),
+});
+function agentLabel() {
+  const n = currentAgentName();
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) + " agent" : null;
+}
+function renderThinkingPage() {
+  const ctx = document.getElementById("thinking-ctx");
+  const body = document.getElementById("thinking-body");
+  const st = thinkingStore.state;
+  ctx.innerHTML = "";
+  for (const t of [agentLabel(), st && st.model ? "Model: " + st.model : null].filter(Boolean)) {
+    const tag = document.createElement("span");
+    tag.className = "think-tag"; tag.textContent = t;
+    ctx.appendChild(tag);
+  }
+  body.innerHTML = "";
+  if (thinkingStore.error && !st) {
+    const e = document.createElement("div");
+    e.className = "err"; e.setAttribute("role", "alert"); e.textContent = thinkingStore.error;
+    body.appendChild(e);
+    return;
+  }
+  if (!st) { body.textContent = "Loading\u2026"; return; }
+  if (st.supported === false) {
+    const n = document.createElement("div");
+    n.className = "think-note"; n.setAttribute("role", "status");
+    n.textContent = unsupportedText(st);
+    body.appendChild(n);
+  }
+  const opts = document.createElement("div");
+  opts.className = "think-opts";
+  renderThinkingOptions(opts, st, { name: "think-page", onChoose: (v) => thinkingStore.set(v) });
+  body.appendChild(opts);
+  const status = document.createElement("div");
+  status.className = "think-status";
+  if (thinkingStore.error) { status.setAttribute("role", "alert"); status.textContent = thinkingStore.error; }
+  else if (thinkingStore.saved) { status.setAttribute("role", "status"); status.textContent = "Saved. Applies from your next message."; }
+  body.appendChild(status);
+  const foot = document.createElement("p");
+  foot.className = "muted";
+  foot.textContent = "This is the setting for " + (agentLabel() || "this agent") +
+    ". The Thinking button next to the message box changes this same setting.";
+  body.appendChild(foot);
+}
+thinkingStore.subscribe(() => { if (document.getElementById("tab-thinking").classList.contains("active")) renderThinkingPage(); });
+async function loadThinkingPage() { renderThinkingPage(); await thinkingStore.refresh(); }
+
 chat = createChat({
+  thinking: { store: thinkingStore, agentLabel, onOpenSettings: () => { activateTab("thinking"); } },
   container: document.getElementById("chat-root"),
   connection: conn,
   getSessionId: () => activeSessionId,
