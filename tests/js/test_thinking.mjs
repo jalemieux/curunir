@@ -8,9 +8,9 @@ const { chipText, unsupportedText, levelName, createThinkingStore } =
   await import(path.resolve(here, "../../portal/static/chat/thinking.js"));
 
 const on = { level: "medium", supported: true, model: "GLM-5", default: null };
-assert.equal(levelName(null), "Off");
+assert.equal(levelName(null), "Model default");
 assert.equal(chipText(on), "Thinking: Medium");
-assert.equal(chipText({ ...on, level: null }), "Thinking: Off");
+assert.equal(chipText({ ...on, level: null }), "Thinking: Model default");
 assert.equal(chipText({ ...on, supported: false }), "Thinking: Not available");
 assert.equal(unsupportedText({ ...on, supported: false }),
   "GLM-5 does not support thinking. Your choice, Medium, is kept and comes back when you switch to a model that does.");
