@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = ["portal/static/index.html", "src/local_ui/static/index.html"]
-SCRIPTS = PAGES + ["portal/static/chat/chat.js"]
+SCRIPTS = PAGES + ["portal/static/chat/chat.js", "portal/static/chat/artifacts.js"]
 
 
 @pytest.mark.parametrize("path", SCRIPTS)

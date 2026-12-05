@@ -34,6 +34,7 @@ async def test_signed_in_visitors_get_the_chat_page_on_any_device(client, ua):
     assert "/static/chat/chat.js" in body and "/static/chat/conversations.js" in body
     assert "/ws/browser" in body and "resyncOnOnline: true" in body
     assert "voiceEntry" in body and "Scratchpad" in body
+    assert "open-artifacts" in body and "files_request" in body
 
 
 @pytest.mark.asyncio
@@ -70,7 +71,8 @@ async def test_manifest_starts_at_the_page(client):
 async def test_the_chat_folder_is_served_to_anyone_as_files_only(client):
     ok = await client.get("/static/chat/chat.js")
     assert ok.status_code == 200 and "createChat" in ok.text
-    assert (await client.get("/static/chat/shell.css")).status_code == 200
+    for name in ("shell.css", "artifacts.css", "artifacts.js"):
+        assert (await client.get("/static/chat/" + name)).status_code == 200
     # no directory listing, and nothing outside the folder
     assert (await client.get("/static/chat/")).status_code == 404
     # httpx resolves "../" before it sends, so use an encoded slash to test the guard itself
