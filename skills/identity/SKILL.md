@@ -1,6 +1,6 @@
 ---
 name: identity
-description: "Use when the user wants to view, change, or shape this agent's identity / persona. Triggered by `/identity` in the CLI or web UI. Always shows the current identity file first and confirms any proposed edit before writing."
+description: "Use when the user wants to view, change, or shape this agent's identity / persona. Triggered by `/identity` in the web UI. Always shows the current identity file first and confirms any proposed edit before writing."
 ---
 
 # Identity
