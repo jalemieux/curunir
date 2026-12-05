@@ -96,3 +96,6 @@ The Memory page lists a file's `## ` sections as items (`GET /api/memory/items`)
 The chat shows the model's reasoning as one line above the answer: `reasoning_delta` frames (live only, never saved) fill a collapsed-after-the-answer "Thought for N s" line (`renderReasoning` in `portal/static/chat/chat.js`). The text goes in with `textContent`.
 
 A chat can be renamed from the sidebar: the pencil on a row turns its title into a text box (Enter saves, Escape cancels). It sends `{command: "rename", content: <title>, session_id}`, handled in `src/worker.py`; a blank title restores the derived one.
+
+**What a host page supplies.** The console page (`src/local_ui/static/index.html`) is one host; the portal's page is the other, once it moves over. A host gives `createChat` (`portal/static/chat/chat.js`) a mount node, a connection (`connection.js`), `getSessionId()`, a feature set, and hooks: `onSocketOpen`, `onUnhandledFrame`, `onTurnFinal`, `onFollowHandoff`. It gives `createConversationList` (`portal/static/chat/conversations.js`) the list and search nodes, the connection, `getSessionId()`, `setSession(id)`, `newId()`, `rebind()`, and optional `beforeOpen`, `onRead`, `onBackground`. Anything a host needs that the modules lack becomes a hook, not a fork. The console-only parts (agent picker, Artifacts and Settings pages) stay in its page.
+

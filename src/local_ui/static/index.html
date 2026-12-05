@@ -492,7 +492,8 @@
 <script type="module">
 import { createConnection } from "/static/chat/connection.js";
 import { createChat } from "/static/chat/chat.js";
-import { routeUnhandledFrame, markRead, rowClass, agentsWithUnread } from "/static/chat/sidebar.js";
+import { agentsWithUnread } from "/static/chat/sidebar.js";
+import { createConversationList, convGroup } from "/static/chat/conversations.js";
 
 // === Auth token ===
 // The operator opens http://host:port/?token=XXX. We read it once and reuse
@@ -525,11 +526,8 @@ if (!activeSessionId) {
   activeSessionId = uuid();
   localStorage.setItem(SESSION_KEY, activeSessionId);
 }
-let conversations = [];  // latest conversations_snapshot, drives the sidebar
 // Conversations that got a reply while they weren't open (session id → agent),
 // e.g. a handoff from a peer container. In-memory: a reload starts clean.
-const unread = new Map();
-const conversationListEl = document.getElementById("conversation-list");
 
 // === Agents (multi-agent container) ===
 // The `meta` frame may carry `agents` (absent on a single-agent container).
@@ -1483,7 +1481,7 @@ const conn = createConnection({
   onFrame: (msg) => {
     // The header (persona/agents/modules) is the page's concern, not the chat pane's.
     if (msg && msg.type === "meta") { onMeta(msg); return; }
-    if (isRenameAck(msg)) { settleRename(msg.session_id); return; }
+    if (convs.isRenameAck(msg)) { convs.settleRename(msg.session_id); return; }
     chat && chat.handleFrame(msg);
   },
   onStatus: (state) => chat && chat.setStatus(state),
@@ -1504,14 +1502,7 @@ chat = createChat({
     // snapshot, and the final reply of a turn in a conversation that isn't
     // open (a handoff starts one with no action from the user). The latter
     // re-pulls the list so the row appears, flagged unread until opened.
-    onUnhandledFrame: (msg) => {
-      routeUnhandledFrame(msg, {
-        unread,
-        activeSessionId,
-        onSnapshot: (list) => { conversations = list; renderConversations(); },
-        onBackgroundFinal: () => { requestConversations(); renderAgentPicker(); },
-      });
-    },
+    onUnhandledFrame: (msg) => { convs.handleFrame(msg); },
     // A turn just finished — re-pull so a brand-new conversation joins the
     // list (and titles/timestamps refresh) after its first reply. Also refresh
     // the Artifacts list if it's showing, so a file the turn generated appears.
@@ -1535,178 +1526,24 @@ chat = createChat({
 });
 
 // === Conversation sidebar ===
-function requestConversations() {
-  conn.send({ command: "conversations_request", session_id: activeSessionId });
-}
-
-function relativeTime(iso) {
-  if (!iso) return "";
-  const then = new Date(iso).getTime();
-  if (isNaN(then)) return "";
-  const s = Math.max(0, (Date.now() - then) / 1000);
-  if (s < 60) return "just now";
-  const m = Math.floor(s / 60);
-  if (m < 60) return m + "m ago";
-  const h = Math.floor(m / 60);
-  if (h < 24) return h + "h ago";
-  const d = Math.floor(h / 24);
-  if (d < 7) return d + "d ago";
-  return new Date(iso).toLocaleDateString();
-}
-
-const convSearchEl = document.getElementById("conv-search");
-// Sidebar group for a conversation: Today, Yesterday, Previous 7 days, Older.
-function convGroup(iso) {
-  const t = new Date(iso).getTime();
-  if (isNaN(t)) return "Older";
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const day = 86400000;
-  if (t >= start.getTime()) return "Today";
-  if (t >= start.getTime() - day) return "Yesterday";
-  if (t >= start.getTime() - 7 * day) return "Previous 7 days";
-  return "Older";
-}
-
-// Rename in place: Enter saves, Escape cancels, leaving the box saves. The list
-// is re-drawn after, so a snapshot that arrives while typing waits for the edit to end.
-let renaming = false;
-// Renames sent but not yet acknowledged: the worker takes `rename` from the same
-// queue as chat turns, so with the agent busy the ack can be late. Until it comes
-// the new title is kept on screen over any list the server sends.
-const pendingRenames = new Map();  // session id -> {title, timer}
-function settleRename(id) {
-  const p = pendingRenames.get(id);
-  if (!p) return false;
-  clearTimeout(p.timer);
-  pendingRenames.delete(id);
-  requestConversations();
-  return true;
-}
-// The ack is an empty final reply for that session. A real turn's reply carries
-// `stats` and a `segment`; the worker's ack carries neither, so a turn of the same
-// chat that happens to end with no text is not mistaken for it.
-function isRenameAck(msg) {
-  return msg && !msg.type && msg.final === true && msg.content === "" &&
-    !(msg.tool_calls && msg.tool_calls.length) && msg.stats == null && msg.segment == null &&
-    pendingRenames.has(msg.session_id);
-}
-function startRename(c, row) {
-  const old = row.querySelector(".conv-title");
-  const input = document.createElement("input");
-  input.type = "text"; input.className = "conv-rename-input"; input.maxLength = 120;
-  input.value = c.title || ""; input.setAttribute("aria-label", "Conversation name");
-  old.replaceWith(input);
-  renaming = true;
-  let done = false;
-  const finish = (save) => {
-    if (done) return;
-    done = true; renaming = false;
-    const name = input.value.trim();
-    if (save && name !== (c.title || "")) {
-      // An empty name goes back to the derived title: the server restores it, so
-      // keep the old one on screen until the list is re-read.
-      if (name) c.title = name;
-      conn.send({ content: name, command: "rename", session_id: c.session_id });
-      const old = pendingRenames.get(c.session_id);
-      if (old) clearTimeout(old.timer);
-      // If the ack never comes, read the list anyway after 15 s.
-      pendingRenames.set(c.session_id, { title: name, timer: setTimeout(() => settleRename(c.session_id), 15000) });
-    }
-    renderConversations();
-  };
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); finish(true); }
-    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
-  });
-  input.addEventListener("blur", () => finish(true));
-  input.focus(); input.select();
-}
-
-function renderConversations() {
-  if (renaming) return;
-  // Whatever is open is read — covers every path that changes the session.
-  if (markRead(unread, activeSessionId)) renderAgentPicker();
-  conversationListEl.innerHTML = "";
-  const q = (convSearchEl.value || "").trim().toLowerCase();
-  const rows = q
-    ? conversations.filter((c) => (c.title || "New conversation").toLowerCase().includes(q))
-    : conversations;
-  if (!rows.length) {
-    const empty = document.createElement("div");
-    empty.className = "conv-empty";
-    empty.textContent = conversations.length ? "No chats match." : "No chats yet.";
-    conversationListEl.appendChild(empty);
-    return;
-  }
-  let lastGroup = null;
-  for (const c of rows) {
-    const g = convGroup(c.updated_at);
-    if (g !== lastGroup) {
-      lastGroup = g;
-      const h = document.createElement("div");
-      h.className = "conv-group";
-      h.textContent = g;
-      conversationListEl.appendChild(h);
-    }
-    const row = document.createElement("div");
-    row.className = rowClass(c, activeSessionId, unread);
-    if (row.classList.contains("unread")) row.title = "New reply";
-    row.innerHTML =
-      '<button type="button" class="conv-title"></button>' +
-      '<div class="conv-meta"><span class="conv-channel"></span></div>' +
-      '<button type="button" class="conv-ren" title="Rename conversation" aria-label="Rename conversation">✎</button>' +
-      '<button class="conv-del" title="Delete conversation" aria-label="Delete conversation">✕</button>';
-    const held = pendingRenames.get(c.session_id);
-    row.querySelector(".conv-title").textContent = (held && held.title) || c.title || "New conversation";
-    const chEl = row.querySelector(".conv-channel");
-    if (c.channel && c.channel !== "local_web") chEl.textContent = c.channel; else chEl.remove();
-    const open = () => { activateTab("chat"); switchConversation(c.session_id); };
-    row.addEventListener("click", open);
-    row.querySelector(".conv-ren").addEventListener("click", (e) => {
-      e.stopPropagation();
-      startRename(c, row);
-    });
-    row.querySelector(".conv-del").addEventListener("click", (e) => {
-      e.stopPropagation();
-      deleteConversation(c.session_id);
-    });
-    conversationListEl.appendChild(row);
-  }
-}
-convSearchEl.addEventListener("input", renderConversations);
-
-function switchConversation(id) {
-  if (id === activeSessionId) return;
-  activeSessionId = id;
-  rememberSession(activeSessionId);
-  // rebind() clears the pane and re-bootstraps (history + skills) for the
-  // session getSessionId() now returns.
-  chat.rebind();
-  renderConversations();
-}
-
-function startNew() {
-  // Mint a fresh id — no `clear`, so the prior conversation is kept and stays
-  // in the sidebar. It joins the list once its first turn completes.
-  activeSessionId = uuid();
-  rememberSession(activeSessionId);
-  chat.rebind();
-  renderConversations();
-}
-
-function deleteConversation(id) {
-  if (!confirm("Delete this conversation?")) return;
-  // `clear` is the server-side delete: it extracts the conversation into
-  // memory, then removes the transcript (parity with the portal).
-  conn.send({ content: "", command: "clear", session_id: id });
-  conversations = conversations.filter((c) => c.session_id !== id);
-  markRead(unread, id);
-  renderConversations();
-  // Deleting the conversation you're in drops you into a fresh one.
-  if (id === activeSessionId) startNew();
-}
-
-document.getElementById("conv-new").addEventListener("click", () => { activateTab("chat"); startNew(); });
+// The logic lives in the shared module (portal/static/chat/conversations.js).
+const convs = createConversationList({
+  listEl: document.getElementById("conversation-list"),
+  searchEl: document.getElementById("conv-search"),
+  conn,
+  getSessionId: () => activeSessionId,
+  setSession: (id) => { activeSessionId = id; rememberSession(id); },
+  newId: uuid,
+  rebind: () => chat.rebind(),
+  beforeOpen: () => activateTab("chat"),
+  onRead: () => renderAgentPicker(),
+  onBackground: () => renderAgentPicker(),
+  hiddenChannel: "local_web",
+});
+const unread = convs.unread;
+const requestConversations = () => convs.request();
+const renderConversations = () => convs.render();
+document.getElementById("conv-new").addEventListener("click", () => { activateTab("chat"); convs.startNew(); });
 
 // === Artifacts (files the agent made) ===
 // Read-only listing of context/workspace/generated/, newest first. Text,
