@@ -96,3 +96,6 @@ The Memory page lists a file's `## ` sections as items (`GET /api/memory/items`)
 The chat shows the model's reasoning as one line above the answer: `reasoning_delta` frames (live only, never saved) fill a collapsed-after-the-answer "Thought for N s" line (`renderReasoning` in `portal/static/chat/chat.js`). The text goes in with `textContent`.
 
 A chat can be renamed from the sidebar: the pencil on a row turns its title into a text box (Enter saves, Escape cancels). It sends `{command: "rename", content: <title>, session_id}`, handled in `src/worker.py`; a blank title restores the derived one.
+
+The Thinking setting has one store (`createThinkingStore` in `portal/static/chat/thinking.js`) over `GET`/`PUT /api/settings`. The chat's "Thinking" button (an option of `createChat`: `thinking: {store, agentLabel, onOpenSettings}`) and the console's Settings page both read and write it, so there is one setting per agent. A model that ignores thinking disables both, says so, and keeps the choice. When thinking is on and a turn ends with no reasoning frames, the reply says "This model did not share its thinking."
+
