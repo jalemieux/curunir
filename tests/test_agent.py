@@ -1640,7 +1640,7 @@ async def test_a_provider_error_reply_sets_the_error_marker(agent):
     meta: dict = {}
     with patch("src.agent.agent.call_llm", new_callable=AsyncMock, side_effect=exc):
         reply = await agent.handle("hello", "s-err", metadata=meta)
-    assert reply.startswith("Sorry") and meta["error"] is True
+    assert reply.startswith("Sorry") and meta["outcome"] == "failed"
 
 
 @pytest.mark.asyncio
@@ -1649,4 +1649,26 @@ async def test_a_normal_reply_leaves_the_marker_unset(agent):
     with patch("src.agent.agent.call_llm", new_callable=AsyncMock,
                return_value=LLMResponse(text="fine", tool_calls=None)):
         await agent.handle("hello", "s-ok", metadata=meta)
-    assert "error" not in meta
+    assert "outcome" not in meta
+
+
+@pytest.mark.asyncio
+async def test_an_interrupted_turn_sets_the_stopped_outcome(agent_config):
+    agent_config.max_iterations = 10
+    agent = Agent(agent_config)
+    tool_response = LLMResponse(text=None, tool_calls=[{
+        "id": "call_x", "type": "function",
+        "function": {"name": "bash", "arguments": json.dumps({"command": "echo x"})}}])
+    calls = 0
+
+    async def fake_call_llm(*a, **kw):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            agent.request_cancel("s-stop")
+        return tool_response
+
+    meta: dict = {}
+    with patch("src.agent.agent.call_llm", new_callable=AsyncMock, side_effect=fake_call_llm):
+        result = await agent.handle("run", "s-stop", metadata=meta)
+    assert result == "(interrupted)" and meta["outcome"] == "stopped"

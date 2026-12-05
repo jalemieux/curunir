@@ -692,7 +692,7 @@ class Agent:
         def _failed(message: str) -> str:
             """The turn ends in an error reply: mark it, so a client can tell it from an answer."""
             if metadata is not None:
-                metadata["error"] = True
+                metadata["outcome"] = "failed"
             return message
 
         def _finalize_stats() -> None:
@@ -820,6 +820,8 @@ class Agent:
                     if system_task_prompt:
                         self.sessions.pop(session_id, None)
                         self._session_prompts.pop(session_id, None)
+                    if metadata is not None:
+                        metadata["outcome"] = "stopped"
                     return "(interrupted)"
                 logger.debug("[%s] iteration %d — calling LLM (%d messages)", sid, iteration + 1, len(messages))
                 response, err = await _call_and_record()

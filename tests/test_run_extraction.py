@@ -603,16 +603,16 @@ async def _final_for(agent, handle_side_effect):
 @pytest.mark.asyncio
 async def test_a_crash_in_the_turn_is_marked_as_an_error(agent_config, memory_dir):
     out = await _final_for(Agent(agent_config), RuntimeError("boom"))
-    assert out.error is True and out.content.startswith("Sorry")
+    assert out.outcome == "failed" and out.content.startswith("Sorry")
 
 
 @pytest.mark.asyncio
 async def test_an_error_reply_from_the_agent_is_marked(agent_config, memory_dir):
     async def fails(content, session_id, metadata=None, **kw):
-        metadata["error"] = True
+        metadata["outcome"] = "failed"
         return "Sorry, the conversation is too long. Please start a new thread."
     out = await _final_for(Agent(agent_config), fails)
-    assert out.error is True
+    assert out.outcome == "failed"
 
 
 @pytest.mark.asyncio
@@ -620,4 +620,4 @@ async def test_a_normal_reply_is_not_marked(agent_config, memory_dir):
     async def fine(content, session_id, **kw):
         return "all good"
     out = await _final_for(Agent(agent_config), fine)
-    assert out.error is False
+    assert out.outcome is None

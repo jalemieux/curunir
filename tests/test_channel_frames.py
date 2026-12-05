@@ -42,6 +42,7 @@ def test_agent_message_frame():
     assert agent_message_frame({"session_id": "s"}) == {"type": "agent_message", "payload": {"session_id": "s"}}
 
 
-def test_reply_frame_marks_a_failed_turn_and_only_then():
-    assert reply_frame(_msg(error=True))["error"] is True
-    assert "error" not in reply_frame(_msg())
+def test_reply_frame_carries_the_outcome_only_when_the_turn_did_not_end_normally():
+    assert reply_frame(_msg(outcome="failed"))["outcome"] == "failed"
+    assert reply_frame(_msg(outcome="stopped"))["outcome"] == "stopped"
+    assert "outcome" not in reply_frame(_msg())

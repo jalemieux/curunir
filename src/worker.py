@@ -520,7 +520,7 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
         except Exception as e:
             logger.exception("Agent error for session %s: %s", msg.session_id, e)
             text = "Sorry, I encountered an error processing your message."
-            metadata["error"] = True
+            metadata["outcome"] = "failed"
         if speaker is not None:
             voice_speakers.set_reply(speaker, text)
             speaker.finish(text)
@@ -555,7 +555,7 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
             workflow=metadata.get("workflow"),
             stats=metadata.get("stats"),
             agent=agent_name,
-            error=bool(metadata.get("error")),
+            outcome=metadata.get("outcome"),
             handoffs=turn.handoffs or None,
             segment=segments.final(),
         ))

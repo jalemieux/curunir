@@ -42,8 +42,8 @@ def reply_frame(msg: OutgoingMessage) -> dict:
     }
     if msg.agent:
         frame["agent"] = msg.agent
-    if msg.error:
-        frame["error"] = True
+    if msg.outcome:
+        frame["outcome"] = msg.outcome
     if msg.segment is not None:
         frame["segment"] = msg.segment
     return frame
