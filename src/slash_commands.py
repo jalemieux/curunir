@@ -64,10 +64,7 @@ _HELP: dict[str, str] = {
 # Footer for /help: how to stop a turn in flight. Slash can't do this — the
 # agent_worker is blocked while a turn runs, so a queued /cancel would arrive
 # too late. Cancellation lives in the channel as an out-of-band frame.
-_CANCEL_HINT = (
-    "To stop the agent mid-turn, press Ctrl-C in the CLI or use the stop "
-    "button in the portal."
-)
+_CANCEL_HINT = "To stop the agent mid-turn, use the stop button."
 
 
 def _out(ctx: SlashContext, content: str) -> OutgoingMessage:

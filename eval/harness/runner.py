@@ -113,7 +113,7 @@ def restore_fixture(stashed: bool) -> None:
 def load_pairing_token() -> str | None:
     """Pairing token for the WS channel: $CURUNIR_WS_TOKEN, else context/.ws-token.
 
-    Mirrors cli.py — the server requires a `{"type":"hello","token":...}` first
+    Mirrors the old CLI client — the server requires a `{"type":"hello","token":...}` first
     frame whenever a token is configured (context/.ws-token, mode 0600).
     """
     env = os.environ.get("CURUNIR_WS_TOKEN")
