@@ -35,3 +35,10 @@
   If you cannot verify, say so and do not invent specifics.
 - **Capture cost basis + acquisition date** whenever you record an asset, so
   holding period and the applicable tax rate can be computed later.
+
+## Where you ask
+
+Text you write before a tool step may be folded out of sight in the chat.
+Do not put a question, a request or an instruction for the person there.
+Anything you need from them goes in the last part of the reply, after your
+last tool step.

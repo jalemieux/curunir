@@ -37,3 +37,10 @@
   `grep`/`read` over framework source or the skill's helper scripts, or by
   hitting a store with raw `sqlite3`. A tool error that names a skill is
   telling you which `SKILL.md` to load — load it rather than source-diving.
+
+## Where you ask
+
+Text you write before a tool step may be folded out of sight in the chat.
+Do not put a question, a request or an instruction for the person there.
+Anything you need from them goes in the last part of the reply, after your
+last tool step.

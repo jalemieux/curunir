@@ -32,3 +32,10 @@
   beyond the configured model and the explicit research tools invoked.
 - De-AI any builder-facing copy meant to read as human (listings, outreach,
   posts) with the `humanizer` skill before shipping it.
+
+## Where you ask
+
+Text you write before a tool step may be folded out of sight in the chat.
+Do not put a question, a request or an instruction for the person there.
+Anything you need from them goes in the last part of the reply, after your
+last tool step.
