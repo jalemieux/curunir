@@ -20,9 +20,11 @@
         crossorigin="anonymous"></script>
 <link rel="stylesheet" href="/static/chat/chat.css" />
 <link rel="stylesheet" href="/static/chat/shell.css" />
+<link rel="stylesheet" href="/static/chat/artifacts.css" />
 <style>
   /* Host-only rules: the shared shell and chat styles do the rest. */
   main { flex: 1; overflow: hidden; position: relative; display: flex; }
+  #chat-root[hidden] { display: none; }
   #chat-root { height: 100%; flex: 1; min-width: 0; }
   .header-btn { margin-left: auto; font: inherit; font-size: 0.875rem; color: var(--accent); background: transparent; border: 1px solid var(--border-strong);
     border-radius: 0.5rem; padding: 0.375rem 0.75rem; min-height: 2.5rem; cursor: pointer; }
@@ -45,6 +47,7 @@
     <button class="conv-new" id="conv-new" title="Start a new conversation"><span aria-hidden="true">+</span> New chat</button>
     <button class="side-close" id="side-close" aria-label="Close menu">✕</button>
   </div>
+  <button class="side-link" id="open-artifacts" type="button" aria-pressed="false">Artifacts</button>
   <div class="conv-search"><input id="conv-search" type="search" placeholder="Search chats" aria-label="Search chats"></div>
   <div class="conv-list" id="conversation-list"></div>
 </aside>
@@ -55,7 +58,20 @@
   <h1>Curunir</h1>
   <button class="header-btn" id="scratch-btn" type="button" aria-haspopup="dialog" title="Open the Scratchpad (an ephemeral chat)">Scratchpad</button>
 </header>
-<main><div id="chat-root"></div></main>
+<main>
+  <div id="chat-root"></div>
+  <div class="art-view" id="tab-artifacts" hidden>
+    <div class="art-head">
+      <h2>Artifacts</h2>
+      <button class="files-refresh" id="files-refresh" type="button" title="Refresh" aria-label="Refresh artifacts">⟳</button>
+    </div>
+    <input class="files-filter" id="files-filter" type="search" placeholder="Search files" aria-label="Search files">
+    <div class="art-body">
+      <div class="files-list" id="files-list"></div>
+      <section class="art-preview" id="art-preview" hidden aria-label="Preview"></section>
+    </div>
+  </div>
+</main>
 </div>
 </div>
 
@@ -74,6 +90,7 @@ import { createConnection } from "/static/chat/connection.js";
 import { createChat } from "/static/chat/chat.js";
 import { createConversationList } from "/static/chat/conversations.js";
 import { initDrawer } from "/static/chat/shell.js";
+import { createArtifacts } from "/static/chat/artifacts.js";
 
 // The portal's own chat page, on the shared modules. The session id lives under the
 // same key as the page at `/`, so the two pages open the same conversation.
@@ -92,6 +109,75 @@ const setSideOpen = initDrawer({
   scrim: document.getElementById("scrim"), focusOnOpen: document.getElementById("conv-new"),
 });
 
+// === Artifacts: the agent's generated files, over the same socket ===
+// `files_request` is answered with a `files_snapshot` frame, and `file_request {path}` with a
+// `file_data` frame (the bytes in base64, up to 10 MB, or an `error`). Both come back with the
+// session id of the open conversation; the host sends them and waits for the answer.
+const files = (() => {
+  const TIMEOUT_MS = 20000;
+  let listWaiter = null;
+  const fileWaiters = new Map();   // path -> {resolve, reject, timer}
+  const settle = (w, fn) => { clearTimeout(w.timer); fn(); };
+  return {
+    list() {
+      return new Promise((resolve, reject) => {
+        if (listWaiter) settle(listWaiter, () => listWaiter.reject(new Error("replaced by a newer request")));
+        const w = { resolve, reject, timer: setTimeout(() => { listWaiter = null; reject(new Error("the agent did not answer")); }, TIMEOUT_MS) };
+        listWaiter = w;
+        if (!conn.send({ command: "files_request", session_id: activeSessionId })) { listWaiter = null; clearTimeout(w.timer); reject(new Error("not connected")); }
+      });
+    },
+    fetchBlob(row) {
+      return new Promise((resolve, reject) => {
+        const w = { resolve, reject, timer: setTimeout(() => { fileWaiters.delete(row.relpath); reject(new Error("the agent did not answer")); }, TIMEOUT_MS) };
+        fileWaiters.set(row.relpath, w);
+        if (!conn.send({ command: "file_request", path: row.relpath, session_id: activeSessionId })) { fileWaiters.delete(row.relpath); clearTimeout(w.timer); reject(new Error("not connected")); }
+      });
+    },
+    // True when the frame was an answer to one of these requests.
+    handleFrame(msg) {
+      if (!msg) return false;
+      if (msg.type === "files_snapshot") {
+        const w = listWaiter; listWaiter = null;
+        if (w) settle(w, () => (msg.error ? w.reject(new Error(msg.error)) : w.resolve(Array.isArray(msg.files) ? msg.files : [])));
+        return true;
+      }
+      if (msg.type === "file_data") {
+        const w = fileWaiters.get(msg.path);
+        if (w) {
+          fileWaiters.delete(msg.path);
+          settle(w, () => {
+            if (msg.error || typeof msg.data !== "string") return w.reject(new Error(msg.error || "no data"));
+            const bin = atob(msg.data), bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            w.resolve(new Blob([bytes], { type: msg.mime || "application/octet-stream" }));
+          });
+        }
+        return true;
+      }
+      return false;
+    },
+  };
+})();
+const artifacts = createArtifacts({
+  listEl: document.getElementById("files-list"),
+  filterEl: document.getElementById("files-filter"),
+  previewEl: document.getElementById("art-preview"),
+  refreshBtn: document.getElementById("files-refresh"),
+  source: files,
+});
+// The Artifacts page replaces the chat in the main area; opening a conversation or starting a new
+// one goes back to the chat.
+const artifactsBtn = document.getElementById("open-artifacts");
+function showArtifacts(on) {
+  document.getElementById("chat-root").hidden = on;
+  document.getElementById("tab-artifacts").hidden = !on;
+  artifactsBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  artifactsBtn.classList.toggle("active", on);
+  if (on) { setSideOpen(false); artifacts.reset(); artifacts.load(); }
+}
+artifactsBtn.addEventListener("click", () => showArtifacts(true));
+
 let chat;
 let scratch = null;   // the Scratchpad's chat; set below, after the connection exists
 const conn = createConnection({
@@ -100,6 +186,7 @@ const conn = createConnection({
   onFrame: (msg) => {
     // The Scratchpad's traffic has its own session id: it goes to its own pane, never the main chat.
     if (msg && msg.session_id === SCRATCH_SESSION_ID) { scratch && scratch.handleFrame(msg); return; }
+    if (files.handleFrame(msg)) return;   // the Artifacts page's replies
     if (convs.takeAck(msg)) return;   // before the chat pane: the rename ack is an empty reply
     chat && chat.handleFrame(msg);
     if (msg && msg.type === "agent_status") scratch && scratch.handleFrame(msg);   // both panes show the agent's state
@@ -116,7 +203,7 @@ const convs = createConversationList({
   setSession: (id) => { activeSessionId = id; localStorage.setItem(SESSION_KEY, id); },
   newId: uuid,
   rebind: () => chat.rebind(),
-  beforeOpen: () => setSideOpen(false),
+  beforeOpen: () => { showArtifacts(false); setSideOpen(false); },
   confirmDelete: () => confirm("Delete this conversation?"),
 });
 
@@ -134,7 +221,7 @@ chat = createChat({
     onSocketOpen: () => { convs.request(); if (document.getElementById("scratch-overlay").hidden) discardScratch(); },
     onUnhandledFrame: (msg) => { convs.handleFrame(msg); },
     // A turn finished: a new conversation joins the list, titles and times refresh.
-    onTurnFinal: () => convs.request(),
+    onTurnFinal: () => { convs.request(); if (!document.getElementById("tab-artifacts").hidden) artifacts.load(); },
     onFollowHandoff: (h) => {
       activeSessionId = h.session_id;
       localStorage.setItem(SESSION_KEY, activeSessionId);
@@ -144,7 +231,7 @@ chat = createChat({
     },
   },
 });
-document.getElementById("conv-new").addEventListener("click", () => { setSideOpen(false); convs.startNew(); });
+document.getElementById("conv-new").addEventListener("click", () => { showArtifacts(false); setSideOpen(false); convs.startNew(); });
 
 // === The Scratchpad: a second chat on the same socket, in a dialog ===
 function discardScratch() { conn.send({ content: "", command: "scratch_discard", session_id: SCRATCH_SESSION_ID }); }
