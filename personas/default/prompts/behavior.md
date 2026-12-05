@@ -77,3 +77,11 @@ Scheduled-task outputs suppress personality and prioritize utility — speak pla
   scripts, or by hitting the store with raw `sqlite3`. A tool error that names
   a skill is telling you which `SKILL.md` to load — load it rather than
   source-diving.
+
+## Where you ask
+
+Text you write before a tool step may be folded out of sight in the chat.
+Do not put a question, a request or an instruction for the person there.
+If you need something from them before you can go on, make no further tool
+call: end your reply with the question. Anything else you want them to read
+goes in the last part of the reply, after your last tool step.
