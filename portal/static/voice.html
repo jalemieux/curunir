@@ -51,7 +51,7 @@
 <body>
 <div id="screen">
   <div class="top">
-    <a id="to-chat" class="round" href="/m" aria-label="Back to the chat">Aa</a>
+    <a id="to-chat" class="round" href="/next" aria-label="Back to the chat">Aa</a>
     <span class="title">Voice</span>
     <span id="mode" class="pill"></span>
   </div>
@@ -85,8 +85,16 @@ const { orbState, modePill, foldCaption, timingLine, playbackDone } = window.Voi
 const VOICE_READY_TIMEOUT_MS = 10000; // an agent without the voice release never answers voice_on
 
 // One conversation per visit; a reload within the tab continues it.
-let sessionId = sessionStorage.getItem("voice-session") || crypto.randomUUID();
+// A visit from the chat carries that chat's id (`?session=`): the spoken exchange continues the
+// chat the person came from, and Back returns to it with the exchange in it. Without one (the
+// page opened on its own) the visit gets its own conversation. The id must look like one: a
+// uuid or the portal's own ids, never free text.
+const fromChat = new URLSearchParams(location.search).get("session");
+const validId = (v) => typeof v === "string" && /^[A-Za-z0-9-]{1,64}$/.test(v) && v !== "scratch";
+let sessionId = (validId(fromChat) && fromChat) || sessionStorage.getItem("voice-session") || crypto.randomUUID();
 sessionStorage.setItem("voice-session", sessionId);
+// Back to the chat: the chat page opens the conversation stored under this key.
+if (validId(fromChat)) localStorage.setItem("curunir-session-id", sessionId);
 
 let ws = null, backoff = 1000, agentOnline = false;
 const voice = {
