@@ -44,3 +44,12 @@ def test_the_starting_level_is_remembered_as_the_default(agent_config):
     agent_config.reasoning_effort = "low"
     rs.apply_saved(agent_config)
     assert agent_config.reasoning_default == "low" and agent_config.reasoning_effort == "high"
+
+
+def test_a_saved_level_that_overrides_the_environment_is_logged(agent_config, caplog):
+    import logging
+    rs.set_reasoning(agent_config, "high")
+    agent_config.reasoning_effort = "low"
+    with caplog.at_level(logging.INFO, logger="src.runtime_settings"):
+        rs.apply_saved(agent_config)
+    assert "overrides the environment" in caplog.text

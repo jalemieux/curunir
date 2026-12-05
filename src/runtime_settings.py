@@ -30,6 +30,9 @@ def apply_saved(config: AgentConfig) -> None:
     if isinstance(saved, dict) and "reasoning_effort" in saved:
         level = saved["reasoning_effort"]
         if level is None or level in REASONING_LEVELS:   # null is a saved "off"
+            if level != config.reasoning_effort:
+                log.info("reasoning level %s from %s overrides the environment's %s",
+                         level, _path(config).name, config.reasoning_effort)
             config.reasoning_effort = level
 
 

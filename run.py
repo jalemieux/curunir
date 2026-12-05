@@ -136,6 +136,8 @@ async def main():
     tts_voice = os.environ.get("TTS_VOICE")
     vision_model = os.environ.get("VISION_MODEL")
     reasoning_effort = os.environ.get("REASONING_EFFORT")
+    if reasoning_effort and reasoning_effort not in ("low", "medium", "high"):
+        logger.warning("REASONING_EFFORT=%r is not low, medium or high; reasoning stays off", reasoning_effort)
 
     # The container manifest: CURUNIR_CONTAINER=<path> for a multi-agent
     # container, else a one-agent container synthesized from CURUNIR_PERSONA
