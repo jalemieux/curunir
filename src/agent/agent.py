@@ -729,6 +729,7 @@ class Agent:
                     openrouter_provider=self.config.openrouter_provider,
                     on_text_delta=on_text_delta,
                     on_reasoning_delta=on_reasoning_delta,
+                    reasoning_effort=self.config.reasoning_effort,
                 )
             except (litellm.ContextWindowExceededError, litellm.BadRequestError) as e:
                 if not _is_context_overflow(e):
@@ -746,6 +747,7 @@ class Agent:
                         openrouter_provider=self.config.openrouter_provider,
                         on_text_delta=on_text_delta,
                         on_reasoning_delta=on_reasoning_delta,
+                        reasoning_effort=self.config.reasoning_effort,
                     )
                 except (litellm.ContextWindowExceededError, litellm.BadRequestError) as e2:
                     if not _is_context_overflow(e2):

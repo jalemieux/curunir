@@ -45,6 +45,8 @@ class AgentConfig:
     tts_model: str = "tts-1"
     tts_voice: str = "alloy"
     vision_model: str | None = None
+    # low, medium or high asks a reasoning-capable model to think first; None leaves it alone.
+    reasoning_effort: str | None = None
     main_model_supports_vision: bool = False
     portfolio_db: Path = Path("./context/memory/portfolio.db")
     crm_db: Path = Path("./context/memory/crm.db")

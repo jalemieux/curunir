@@ -1151,3 +1151,27 @@ def test_api_memory_item_errors_and_token(client, config):
     assert client.delete("/api/memory/item", params={"path": "../identity.md", "heading": "x"},
                          headers=h).status_code == 400
     assert client.get("/api/memory/items", params={"path": "prefs.md"}).status_code == 401
+
+
+# --- settings --------------------------------------------------------------
+
+
+def test_api_settings_get_and_put(client, config):
+    h = {"X-Curunir-Token": TOKEN}
+    r = client.get("/api/settings", headers=h)
+    assert r.status_code == 200 and r.json()["reasoning_effort"] is None
+    assert r.json()["reasoning_levels"] == ["low", "medium", "high"]
+    r = client.put("/api/settings", json={"reasoning_effort": "medium"}, headers=h)
+    assert r.status_code == 200 and r.json() == {"ok": True, "reasoning_effort": "medium"}
+    assert client.get("/api/settings", headers=h).json()["reasoning_effort"] == "medium"
+    assert config.reasoning_effort == "medium"
+    r = client.put("/api/settings", json={"reasoning_effort": None}, headers=h)
+    assert r.json()["reasoning_effort"] is None
+
+
+def test_api_settings_errors_and_token(client):
+    h = {"X-Curunir-Token": TOKEN}
+    assert client.get("/api/settings").status_code == 401
+    assert client.put("/api/settings", json={"reasoning_effort": "low"}).status_code == 401
+    assert client.put("/api/settings", json={"reasoning_effort": "extreme"}, headers=h).status_code == 400
+    assert client.put("/api/settings", json=["not", "an", "object"], headers=h).status_code == 400

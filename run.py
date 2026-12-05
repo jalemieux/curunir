@@ -22,6 +22,7 @@ from src.container import (
     Container, build_agent_config, check_airtight, context_root, resolve_manifest, route_inbound,
 )
 from src.persona import load_persona, warn_missing_keys
+from src.runtime_settings import apply_saved
 from onboarding.bootstrap import bootstrap_context, bootstrap_shared
 from src.document_ingest import ingest_document
 from src.schedule_store import db as schedule_db
@@ -134,6 +135,7 @@ async def main():
     tts_model = os.environ.get("TTS_MODEL")
     tts_voice = os.environ.get("TTS_VOICE")
     vision_model = os.environ.get("VISION_MODEL")
+    reasoning_effort = os.environ.get("REASONING_EFFORT")
 
     # The container manifest: CURUNIR_CONTAINER=<path> for a multi-agent
     # container, else a one-agent container synthesized from CURUNIR_PERSONA
@@ -152,6 +154,7 @@ async def main():
         **({"tts_model": tts_model} if tts_model else {}),
         **({"tts_voice": tts_voice} if tts_voice else {}),
         **({"vision_model": vision_model} if vision_model else {}),
+        **({"reasoning_effort": reasoning_effort} if reasoning_effort in ("low", "medium", "high") else {}),
         default_agent_name=manifest.default_agent.name,
     )
     configs: dict[str, AgentConfig] = {}
@@ -170,6 +173,7 @@ async def main():
         # fresh deployment boots with the baseline identity.md instead of
         # failing.
         bootstrap_context(Path(cfg.context_dir))
+        apply_saved(cfg)   # a level set in the console beats the environment
         configs[entry.name] = cfg
     # One user profile per container at <shared>/profile.md: move a legacy
     # memory/profile.md there once (default agent first), park any other

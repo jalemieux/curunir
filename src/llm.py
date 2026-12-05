@@ -247,6 +247,33 @@ async def _consume_stream(
     return "".join(text_parts), tc_by_index, usage, finish_reason
 
 
+# Models whose provider needs the thinking blocks sent back on a tool turn. Our history does not keep
+# them, so asking these to reason would fail the second call of a tool loop. Not supported yet.
+_NEEDS_THINKING_ROUNDTRIP = ("claude", "anthropic", "gemini")
+_warned_reasoning: set[str] = set()
+
+
+def reasoning_kwargs(model: str, effort: str | None) -> dict:
+    """`reasoning_effort` for the request, only for a model that supports it and needs no round trip."""
+    if not effort:
+        return {}
+    why = None
+    if any(k in model.lower() for k in _NEEDS_THINKING_ROUNDTRIP):
+        why = "its provider needs thinking blocks sent back on tool turns, which is not supported yet"
+    else:
+        try:
+            if not litellm.supports_reasoning(model=model):
+                why = "LiteLLM does not list it as supporting reasoning"
+        except Exception:  # noqa: BLE001 - an unknown model is just not listed
+            why = "LiteLLM does not know it"
+    if why:
+        if model not in _warned_reasoning:
+            _warned_reasoning.add(model)
+            log.warning("reasoning_effort=%s ignored for %s: %s", effort, model, why)
+        return {}
+    return {"reasoning_effort": effort}
+
+
 async def call_llm(
     model: str,
     messages: list[dict],
@@ -255,6 +282,7 @@ async def call_llm(
     openrouter_provider: str | None = None,
     on_text_delta: Callable[[str], Awaitable[None]] | None = None,
     on_reasoning_delta: Callable[[str], Awaitable[None]] | None = None,
+    reasoning_effort: str | None = None,
 ) -> LLMResponse:
     """Call LLM via LiteLLM, return normalized response.
 
@@ -287,6 +315,7 @@ async def call_llm(
         kwargs["extra_body"] = extra_body
     if tools:
         kwargs["tools"] = tools
+    kwargs.update(reasoning_kwargs(model, reasoning_effort))
 
     streaming = on_text_delta is not None
     if streaming:
