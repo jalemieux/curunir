@@ -4,8 +4,8 @@
 // final reply arrived. The pure helpers exported from chat.js keep it as
 // "interim" text instead, split at the `segment` the worker stamps on text
 // deltas and on the final reply. The bubble then shows every stretch in
-// order at the same weight (turnTextFull, #589): text before a tool round is
-// often addressed to the user, so it is not filed away as secondary.
+// order, and the last one is the answer (splitTurn, #699): the earlier ones
+// go under the "Worked for ..." fold.
 //
 //   node tests/js/test_chat_turn_text.mjs
 
@@ -15,7 +15,7 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mod = await import(path.resolve(here, "../../portal/static/chat/chat.js"));
-const { newTurnText, applyTextFrame, applyHistoryText, turnTextFull } = mod;
+const { newTurnText, applyTextFrame, applyHistoryText, splitTurn, closeStretch } = mod;
 
 const run = (frames) => frames.reduce(applyTextFrame, newTurnText());
 const delta = (content, segment) => ({ content, delta: true, final: false, segment });
@@ -121,10 +121,10 @@ const tool = (name) => ({ content: "", tool_calls: [name], final: false });
   assert.equal(reloaded.raw, live.raw);
 }
 
-// === What the bubble shows (#589) ===
+// === What the bubble shows as the answer, and what goes under the fold (#699) ===
 
 // The reported case: a greeting, a tool round, more dialog, a tool round, the
-// rest. Everything the agent said is shown, in the order it was said.
+// rest. The last stretch is the answer; the earlier ones are the notes, in order.
 {
   const t = run([
     delta("Hey Jac. I'm Scout.", 0), tool("load_skill onboarding"),
@@ -132,26 +132,42 @@ const tool = (name) => ({ content: "", tool_calls: [name], final: false });
     delta("Good news: I already know you.", 2),
     { content: "Good news: I already know you.", final: true, segment: 2 },
   ]);
-  assert.equal(
-    turnTextFull(t),
-    "Hey Jac. I'm Scout.\n\nA couple quick questions.\n\nGood news: I already know you.",
-  );
+  assert.deepEqual(splitTurn(t), {
+    answer: "Good news: I already know you.",
+    notes: ["Hey Jac. I'm Scout.", "A couple quick questions."],
+  });
 }
 
-// While live, the stretch being streamed follows the earlier ones.
+// While live, the stretch being streamed is the answer; the earlier one is a note.
 {
   const t = run([delta("First.", 0), tool("a"), delta("Sec", 1)]);
-  assert.equal(turnTextFull(t), "First.\n\nSec");
+  assert.deepEqual(splitTurn(t), { answer: "Sec", notes: ["First."] });
 }
 
-// One segment, no tool round: just the reply, once.
+// A tool step starts: the stretch so far is folded at once, before the next text arrives.
+{
+  const t = closeStretch(run([delta("First.", 0)]));
+  assert.deepEqual(t.interim, ["First."]);
+  assert.equal(t.raw, "");
+}
+
+// The turn ended on a tool step with nothing after it (stopped or failed): the last
+// stretch stays as the answer, it is not folded away.
+{
+  const t = closeStretch(run([delta("I will read it.", 0), tool("read")]));
+  assert.deepEqual(splitTurn(t), { answer: "I will read it.", notes: [] });
+  const two = closeStretch(run([delta("One.", 0), tool("a"), delta("Two.", 1), tool("b")]));
+  assert.deepEqual(splitTurn(two), { answer: "Two.", notes: ["One."] });
+}
+
+// One segment, no tool round: just the reply, once, no notes.
 {
   const t = run([delta("Hel", 0), delta("lo", 0), { content: "Hello", final: true, segment: 0 }]);
-  assert.equal(turnTextFull(t), "Hello");
+  assert.deepEqual(splitTurn(t), { answer: "Hello", notes: [] });
 }
 
 // Nothing said yet (only tool frames): nothing to show.
-assert.equal(turnTextFull(run([tool("read")])), "");
+assert.deepEqual(splitTurn(run([tool("read")])), { answer: "", notes: [] });
 
 // An older server (no `segment`) still shows the final reply alone.
 {
@@ -159,18 +175,10 @@ assert.equal(turnTextFull(run([tool("read")])), "");
     { content: "I'll check.", delta: true, final: false }, tool("read"),
     { content: "Free at 3pm.", final: true },
   ]);
-  assert.equal(turnTextFull(t), "Free at 3pm.");
+  assert.deepEqual(splitTurn(t), { answer: "Free at 3pm.", notes: [] });
 }
 
-// A stretch cut off inside a code fence must not swallow the next one.
-{
-  const t = run([delta("Running:\n```bash\nls", 0), tool("bash"), delta("Done.", 1)]);
-  assert.equal(turnTextFull(t), "Running:\n```bash\nls\n```\n\nDone.");
-  const closed = run([delta("```\nls\n```", 0), tool("bash"), delta("Done.", 1)]);
-  assert.equal(turnTextFull(closed), "```\nls\n```\n\nDone.");
-}
-
-// Reload agrees with live on what is shown.
+// Reload agrees with live on what is the answer and what is folded.
 {
   const live = run([
     delta("First.", 0), tool("a"), delta("Second.", 1), tool("b"),
@@ -178,8 +186,8 @@ assert.equal(turnTextFull(run([tool("read")])), "");
   ]);
   const reloaded = ["First.", "", "Second.", "Done."]
     .reduce((t, c) => applyHistoryText(t, c), newTurnText());
-  assert.equal(turnTextFull(reloaded), turnTextFull(live));
-  assert.equal(turnTextFull(live), "First.\n\nSecond.\n\nDone.");
+  assert.deepEqual(splitTurn(reloaded), splitTurn(live));
+  assert.deepEqual(splitTurn(live), { answer: "Done.", notes: ["First.", "Second."] });
 }
 
 console.log("test_chat_turn_text: all assertions passed");

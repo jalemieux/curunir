@@ -14,6 +14,8 @@
 // Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). See the design doc:
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
+import { createWork, hasThinking, workPlainText } from "./work.js";
+import { chipText, renderThinkingOptions, unsupportedText } from "./thinking.js";
 import {
   beginUpload,
   markUploadUndeliverable,
@@ -80,23 +82,15 @@ export function handoffTargets(handoffs) {
   );
 }
 
-// "Thought for 9 s": how long the model spent reasoning, in words.
-export function thoughtLabel(ms) {
-  const s = Math.round(ms / 1000);
-  if (s < 1) return "Thought for a moment";
-  if (s < 60) return `Thought for ${s} s`;
-  return `Thought for ${Math.floor(s / 60)} min ${s % 60} s`;
-}
-
 // === Turn text (pure helpers, node-tested in tests/js/test_chat_turn_text.mjs) ===
 // One assistant bubble holds the text of a whole turn. The agent streams the
 // text of every loop iteration, including ones that end in tool calls ("I'll
 // check your schedule first, then…") and ones that already talk to the user
 // ("Hi, I'm Scout…"). `raw` is the stretch being streamed (in the end, the
 // last one) and `interim` the earlier stretches, kept rather than overwritten
-// when the last one lands. The bubble shows all of them, in order, at the same
-// weight (see turnTextFull): where a stretch falls relative to a tool round
-// says nothing about whether it was meant for the user.
+// when the last one lands. The last stretch is the answer; the earlier ones go
+// under the "Worked for ..." fold (work.js), in order (#699, after #589 showed
+// them all).
 export function newTurnText() {
   return { interim: [], raw: "", segment: null };
 }
@@ -130,19 +124,19 @@ export function applyHistoryText(t, content) {
   return t;
 }
 
-// A stretch that ends inside a code fence would swallow the next stretch
-// when the two are rendered as one markdown document, so close it.
-function closeFence(text) {
-  const fences = text.match(/^\s*(```|~~~)/gm) || [];
-  if (fences.length % 2 === 0) return text;
-  return text + "\n" + fences[fences.length - 1].trim();
+// A tool step starts: the stretch written so far is now "before the step".
+export function closeStretch(t) {
+  shelve(t);
+  return t;
 }
 
-// Everything the agent said in the turn, in order, as one markdown text:
-// what the bubble renders and what Copy and Print give.
-export function turnTextFull(t) {
-  const earlier = t.interim.map(closeFence);
-  return [...earlier, t.raw].filter((s) => s.trim()).join("\n\n");
+// What the bubble shows as the answer, and the earlier stretches that go under the fold.
+// The answer is the last stretch. If the turn ended on a tool step with nothing after it
+// (stopped, or failed), the last stretch is still the answer: it is never folded away.
+export function splitTurn(t) {
+  if (t.raw.trim()) return { answer: t.raw, notes: t.interim.slice() };
+  if (t.interim.length) return { answer: t.interim[t.interim.length - 1], notes: t.interim.slice(0, -1) };
+  return { answer: "", notes: [] };
 }
 
 export function createChat(config) {
@@ -152,6 +146,7 @@ export function createChat(config) {
     getSessionId = () => "local",
     features = {},
     hooks = {},
+    thinkingControl = null,   // {store, agentLabel(), onOpenSettings()}: the Thinking button; off when null
   } = config;
   const feat = {
     attachments: true, skills: true, theme: true, emptyState: true,
@@ -218,9 +213,11 @@ export function createChat(config) {
         <div class="cu-composer-row">
           ${feat.attachments ? '<button class="cu-attach" title="Attach files"><span class="glyph">+</span>Attach</button>' : ""}
           <span class="cu-hint">Enter to send · Shift+Enter for newline${feat.attachments ? " · drop or paste files to attach" : ""}</span>
+          ${thinkingControl ? '<button type="button" class="cu-think-chip" aria-haspopup="dialog" aria-expanded="false" hidden></button>' : ""}
           <button class="cu-send" data-mode="send" title="Send" aria-label="Send">↑</button>
         </div>
         ${feat.attachments ? '<div class="cu-drop-hint">Drop files to attach</div>' : ""}
+        ${thinkingControl ? '<div class="cu-think-panel" role="dialog" aria-label="Thinking" hidden></div>' : ""}
       </div>
     </div>
     <div class="cu-offline-overlay" hidden>
@@ -234,6 +231,7 @@ export function createChat(config) {
   const $ = (sel) => container.querySelector(sel);
   const messagesEl = $(".cu-messages");
   const footerEl = $(".cu-footer");
+  if (thinkingControl) $(".cu-composer").classList.add("has-think");
   const inputEl = $(".cu-input");
   const sendBtn = $(".cu-send");
   const composerEl = $(".cu-composer");
@@ -277,6 +275,82 @@ export function createChat(config) {
     themeBtn.addEventListener("click", toggleTheme);
   }
 
+  // === Thinking button ===
+  // The setting lives in the store (thinking.js); the Settings page reads the same one.
+  const thinkChip = thinkingControl ? $(".cu-think-chip") : null;
+  const thinkPanel = thinkingControl ? $(".cu-think-panel") : null;
+  function renderThinkChip() {
+    if (!thinkChip) return;
+    const st = thinkingControl.store.state;
+    thinkChip.hidden = !st;
+    if (!st) return;
+    const off = st.supported === false;
+    thinkChip.textContent = chipText(st) + (off ? "" : " \u2304");
+    thinkChip.setAttribute("aria-disabled", off ? "true" : "false");
+    thinkChip.classList.toggle("dis", off);
+  }
+  function renderThinkPanel() {
+    if (!thinkPanel || thinkPanel.hidden) return;
+    const st = thinkingControl.store.state;
+    const hadFocus = thinkPanel.contains(document.activeElement);  // re-drawing must not drop it
+    thinkPanel.innerHTML = "";
+    const h = document.createElement("div");
+    h.className = "cu-think-head";
+    const who = [thinkingControl.agentLabel && thinkingControl.agentLabel(), st && st.model].filter(Boolean).join(" \u00b7 ");
+    h.textContent = "Thinking" + (who ? " \u00b7 " + who : "");
+    thinkPanel.appendChild(h);
+    if (st && st.supported === false) {
+      const n = document.createElement("div");
+      n.className = "cu-think-note"; n.setAttribute("role", "status");
+      n.textContent = unsupportedText(st);
+      thinkPanel.appendChild(n);
+      return;
+    }
+    if (hadFocus) queueMicrotask(keepThinkFocus);
+    const opts = document.createElement("div");
+    opts.className = "cu-think-opts";
+    renderThinkingOptions(opts, st, { name: "cu-think", onChoose: (v) => thinkingControl.store.set(v) });
+    thinkPanel.appendChild(opts);
+    const f = document.createElement("div");
+    f.className = "cu-think-foot";
+    const err = thinkingControl.store.error;
+    f.textContent = err || (thinkingControl.store.saved ? "Saved. Applies from your next message." : "Applies from your next message.");
+    if (err) f.setAttribute("role", "alert");
+    thinkPanel.appendChild(f);
+    if (thinkingControl.onOpenSettings) {
+      const a = document.createElement("button");
+      a.type = "button"; a.className = "cu-think-link"; a.textContent = "Change this in Settings";
+      a.addEventListener("click", () => { closeThinkPanel(false); thinkingControl.onOpenSettings(); });
+      thinkPanel.appendChild(a);
+    }
+  }
+  function keepThinkFocus() {
+    const c = thinkPanel.querySelector("input:checked") || thinkPanel.querySelector("input,button");
+    if (c) c.focus();
+  }
+  function openThinkPanel() {
+    thinkPanel.hidden = false;
+    thinkChip.setAttribute("aria-expanded", "true");
+    renderThinkPanel();
+    const first = thinkPanel.querySelector("input:checked") || thinkPanel.querySelector("input,button");
+    if (first) first.focus();
+  }
+  function closeThinkPanel(refocus = true) {
+    if (!thinkPanel || thinkPanel.hidden) return;
+    thinkPanel.hidden = true;
+    thinkChip.setAttribute("aria-expanded", "false");
+    if (refocus) thinkChip.focus();
+  }
+  if (thinkingControl) {
+    thinkingControl.store.subscribe(() => { renderThinkChip(); renderThinkPanel(); });
+    thinkChip.addEventListener("click", () => (thinkPanel.hidden ? openThinkPanel() : closeThinkPanel()));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !thinkPanel.hidden) { e.stopPropagation(); closeThinkPanel(); } });
+    document.addEventListener("click", (e) => {
+      if (!thinkPanel.hidden && !thinkPanel.contains(e.target) && !thinkChip.contains(e.target)) closeThinkPanel(false);
+    });
+    renderThinkChip();
+  }
+
   // === Status / offline ===
   // True once the server has said the agent is not online since the last bootstrap: the
   // requests that bootstrap sent may have gone nowhere, so the next online edge repeats them.
@@ -301,8 +375,7 @@ export function createChat(config) {
       offlineSub.textContent = "Your agent isn't connected right now. This screen will clear automatically once it reconnects.";
     }
     if (!agentOnline && inProgressMsg) {
-      settleReasoning(inProgressMsg);
-      finalizeActivity(inProgressMsg);
+      finishTurn(inProgressMsg);
       inProgressMsg.classList.remove("stopping");
       inProgressMsg = null;
     }
@@ -325,6 +398,7 @@ export function createChat(config) {
   // === Bootstrap ===
   function bootstrap() {
     offlineSinceBootstrap = false;
+    if (thinkingControl) thinkingControl.store.refresh();
     connection.send({ content: "", command: "history_request", session_id: getSessionId() });
     if (feat.skills) connection.send({ command: "skills_request", session_id: getSessionId() });
     if (feat.eagerIngest) {
@@ -370,7 +444,7 @@ export function createChat(config) {
     historyAssistant = null;
     for (const m of messages) renderHistoryEntry(m);
     if (!messages.length && feat.emptyState) renderEmptyState();
-    for (const el of messagesEl.querySelectorAll(".msg.assistant")) appendResponseActions(el);
+    for (const el of messagesEl.querySelectorAll(".msg.assistant")) { finishTurn(el); appendResponseActions(el); }
     updateComposerMode();
   }
 
@@ -412,7 +486,7 @@ export function createChat(config) {
         applyHistoryText(turnText(el), m.content);
         renderTurnText(el);
       }
-      appendToolCalls(el, m.tool_calls);
+      startSteps(el, m.tool_calls);
       renderAttachments(el, m.attachments);
     } else if (m.role === "system") {
       historyAssistant = null;
@@ -426,67 +500,76 @@ export function createChat(config) {
     return msgEl._turnText || (msgEl._turnText = newTurnText());
   }
 
-  // Paint a bubble from its turn text: all of the turn's text in .body, in
-  // order. body.dataset.raw is that same text, so Copy and Print give the
-  // whole turn, as shown.
+  // Paint a bubble from its turn text: the answer (the last stretch) in .body. Earlier
+  // stretches are under the fold. body.dataset.raw is the answer, so Copy and Print give it.
   function renderTurnText(msgEl) {
-    const full = turnTextFull(turnText(msgEl));
+    // While the turn runs, only the stretch being written is the answer: the rest has folded.
+    // (If the turn ends on a step, finishTurn takes the last stretch back out of the fold.)
+    const answer = turnText(msgEl).raw;
     const body = msgEl.querySelector(".body");
-    if (body.dataset.raw !== full) {
-      body.dataset.raw = full;
-      body.innerHTML = full ? md(full) : "";
+    if (body.dataset.raw !== answer) {
+      body.dataset.raw = answer;
+      body.innerHTML = answer ? md(answer) : "";
     }
   }
 
-  function ensureActivityIndicator(msgEl, live) {
-    let tools = msgEl.querySelector("details.tools");
-    if (tools) return tools;
-    tools = document.createElement("details");
-    tools.className = live ? "tools live" : "tools";
-    tools.innerHTML = live
-      ? '<summary><div class="activity-row"><span class="pill"><span class="pill-dot"></span>' +
-        '<span class="pill-label">Working</span></span><span class="tool-current"></span>' +
-        '<span class="ticker-caret">▶</span></div></summary><div class="tool-list"></div>'
-      : '<summary><div class="ticker"><span class="ticker-dot"></span><span class="ticker-count"></span>' +
-        '<span class="ticker-caret">▶</span></div></summary><div class="tool-list"></div>';
-    msgEl.appendChild(tools);
-    return tools;
+  // === The fold: what the agent did before it answered (work.js) ===
+  const works = new WeakMap();   // assistant message element -> the fold's controller
+  function workFor(msgEl) {
+    let w = works.get(msgEl);
+    if (!w) {
+      w = createWork(msgEl, { renderMd: md, toStatusLabel, startedAt: msgEl._startedAt ?? null });
+      works.set(msgEl, w);
+    }
+    return w;
   }
 
-  function appendToolCalls(msgEl, calls) {
+  // Text the turn has finished with moves under the fold, in order.
+  function syncFoldedText(msgEl) {
+    const t = turnText(msgEl);
+    const done = msgEl._foldedTexts || 0;
+    for (let i = done; i < t.interim.length; i++) workFor(msgEl).text(t.interim[i]);
+    msgEl._foldedTexts = t.interim.length;
+  }
+
+  // A tool step starts: what was written so far is "before the step" and folds now.
+  function startSteps(msgEl, calls) {
     if (!calls || !calls.length) return;
-    const tools = ensureActivityIndicator(msgEl, false);
-    const list = tools.querySelector(".tool-list");
-    for (const t of calls) {
-      const line = document.createElement("div");
-      line.className = "tool-line";
-      line.textContent = t;
-      list.appendChild(line);
-    }
-    if (tools.classList.contains("live")) {
-      tools.classList.add("has-tools");
-    } else {
-      const total = list.children.length;
-      tools.querySelector(".ticker-count").textContent = total === 1 ? "1 tool" : `${total} tools`;
-    }
+    closeStretch(turnText(msgEl));
+    syncFoldedText(msgEl);
+    const w = workFor(msgEl);
+    for (const line of calls) w.step(line);
+    renderTurnText(msgEl);
   }
 
-  function setCurrentTool(msgEl, summary) {
-    const cur = msgEl.querySelector("details.tools.live .tool-current");
-    if (cur) cur.textContent = toStatusLabel(summary);
+  const STOPPED_MARK = "(interrupted)";
+  // A turn that did not finish says so, and the last stretch the agent wrote stays open.
+  function noteOutcome(msgEl, outcome, said) {
+    const n = document.createElement("div");
+    n.className = "stopped-note" + (outcome === "failed" ? " err" : "");
+    n.setAttribute("role", outcome === "failed" ? "alert" : "status");
+    const where = msgEl.querySelector(".body").dataset.raw ? " The text above is where it got to." : "";
+    n.textContent = outcome === "failed"
+      ? "The reply failed" + (said ? ": " + said : ".") + where
+      : "Stopped." + where;
+    msgEl.querySelector(".body").after(n);
   }
 
-  function finalizeActivity(msgEl) {
+  // The turn is over, or was cut off. If it ended on a step with nothing after it, the last
+  // stretch is the answer and comes back out of the fold.
+  function finishTurn(msgEl) {
     if (!msgEl) return;
-    const tools = msgEl.querySelector("details.tools.live");
-    if (!tools) return;
-    const list = tools.querySelector(".tool-list");
-    const total = list ? list.children.length : 0;
-    if (total === 0) { tools.remove(); return; }
-    tools.classList.remove("live", "has-tools");
-    tools.querySelector("summary").innerHTML =
-      '<div class="ticker"><span class="ticker-dot"></span><span class="ticker-count">' +
-      (total === 1 ? "1 tool" : total + " tools") + '</span><span class="ticker-caret">▶</span></div>';
+    const t = turnText(msgEl);
+    if (!t.raw.trim() && t.interim.length) {
+      const w = works.get(msgEl);
+      if (w) {
+        const back = w.takeLastText();
+        if (back) { t.interim.pop(); t.raw = back; msgEl._foldedTexts = t.interim.length; }
+      }
+    }
+    const w = works.get(msgEl);
+    if (w) w.finish();
+    renderTurnText(msgEl);
   }
 
   function toStatusLabel(summary) {
@@ -507,11 +590,12 @@ export function createChat(config) {
     const copyBtn = document.createElement("button");
     copyBtn.type = "button"; copyBtn.className = "resp-action"; copyBtn.textContent = "Copy";
     copyBtn.setAttribute("aria-label", "Copy response");
-    copyBtn.addEventListener("click", () => copyResponse(body.dataset.raw, copyBtn));
+    // Copy and Print follow what is on screen: the answer, plus the fold if it is open.
+    copyBtn.addEventListener("click", () => copyResponse(shownText(msgEl, body), copyBtn));
     const printBtn = document.createElement("button");
     printBtn.type = "button"; printBtn.className = "resp-action"; printBtn.textContent = "Print";
     printBtn.setAttribute("aria-label", "Print response");
-    printBtn.addEventListener("click", () => printResponse(body));
+    printBtn.addEventListener("click", () => printResponse(msgEl, body));
     wrap.appendChild(copyBtn); wrap.appendChild(printBtn);
     msgEl.appendChild(wrap);
   }
@@ -535,6 +619,11 @@ export function createChat(config) {
     msgEl.appendChild(wrap);
   }
 
+  function shownText(msgEl, body) {
+    const w = works.get(msgEl);
+    return w && w.isOpen() ? workPlainText(w.log) + "\n\n" + body.dataset.raw : body.dataset.raw;
+  }
+
   async function copyResponse(rawText, btn) {
     const original = btn.textContent;
     let ok = false;
@@ -554,10 +643,11 @@ export function createChat(config) {
     setTimeout(() => { btn.textContent = original; }, 1500);
   }
 
-  function printResponse(bodyEl) {
+  function printResponse(msgEl, bodyEl) {
     const printDoc = document.getElementById("cu-print-doc");
     if (!printDoc || !bodyEl) return;
-    printDoc.innerHTML = bodyEl.innerHTML;
+    const w = works.get(msgEl);
+    printDoc.innerHTML = (w && w.isOpen() ? w.el.querySelector(".work-body").innerHTML : "") + bodyEl.innerHTML;
     const prevTitle = document.title;
     document.title = "Curunir response";
     window.addEventListener("afterprint", () => {
@@ -566,61 +656,53 @@ export function createChat(config) {
     window.print();
   }
 
-  // The model's reasoning, live only (the server never saves it). One quiet line
-  // above the answer: "Thinking…" while it streams, "Thought for N s" once the
-  // answer starts. It opens to show the text. The text goes in with textContent:
-  // it is model output, never HTML.
-  const reasoning = new WeakMap();  // assistant message element -> {el, node, ms, since}
+  // The model's reasoning, live only (the server never saves it). It goes into the fold,
+  // as text (it is model output, never HTML).
   function renderReasoning(m) {
     if (typeof m.content !== "string" || !m.content) return;
-    // A frame with no reply in progress is a stray (it arrived after the turn
-    // ended): ignore it rather than open an empty bubble. send() creates the
-    // in-progress bubble, so reasoning during a turn the user started is kept.
+    // A frame with no reply in progress is a stray (it arrived after the turn ended): ignore
+    // it rather than open an empty bubble. send() creates the in-progress bubble, so
+    // reasoning during a turn the user started is kept.
     if (!inProgressMsg) return;
-    let st = reasoning.get(inProgressMsg);
-    if (!st) {
-      const el = document.createElement("details");
-      el.className = "thinking";
-      el.innerHTML = '<summary><span class="think-label"></span></summary><div class="think-body"></div>';
-      inProgressMsg.insertBefore(el, inProgressMsg.querySelector(".body"));
-      // One text node that each frame appends to, so a long stream does not
-      // rewrite the whole text on every piece.
-      const node = document.createTextNode("");
-      el.querySelector(".think-body").appendChild(node);
-      st = { el, node, ms: 0, since: null };
-      reasoning.set(inProgressMsg, st);
-    }
-    if (st.since === null) {
-      st.since = Date.now();
-      st.el.querySelector(".think-label").textContent = "Thinking…";
-      st.el.open = true;
-    }
-    st.node.appendData(m.content);
+    workFor(inProgressMsg).thinking(m.content);
     scrollToBottom();
   }
 
-  // The answer (or the end of the turn) closes the line and fixes its time.
-  function settleReasoning(msgEl) {
-    const st = msgEl && reasoning.get(msgEl);
-    if (!st || st.since === null) return;
-    st.ms += Date.now() - st.since;
-    st.since = null;
-    st.el.querySelector(".think-label").textContent = thoughtLabel(st.ms);
-    st.el.open = false;
+  // Thinking is on, the model supports it, and the turn ended with an answer but no
+  // reasoning arrived: say so, so a missing line does not look like a broken one.
+  function noteNoThinking(msgEl) {
+    const st = thinkingControl && thinkingControl.store.state;
+    if (!st || st.supported === false || !st.level || !msgEl) return;
+    const w = works.get(msgEl);
+    if (w && hasThinking(w.log)) return;
+    const body = msgEl.querySelector(".body");
+    if (!body || !body.dataset.raw || msgEl.querySelector(".nothink")) return;
+    const n = document.createElement("div");
+    n.className = "nothink";
+    n.textContent = "This model did not share its thinking.";
+    msgEl.insertBefore(n, body);
   }
 
   function renderAgentChunk(m) {
     if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
-    if ((m.delta && m.content) || m.final) settleReasoning(inProgressMsg);
+    // The answer has started: the model has stopped thinking.
+    if ((m.delta && m.content) || m.final) { const w = works.get(inProgressMsg); if (w) w.settleThinking(); }
     applyTextFrame(turnText(inProgressMsg), m);
     renderTurnText(inProgressMsg);
-    appendToolCalls(inProgressMsg, m.tool_calls);
+    startSteps(inProgressMsg, m.tool_calls);
     renderAttachments(inProgressMsg, m.attachments);
-    if (m.tool_calls && m.tool_calls.length) {
-      setCurrentTool(inProgressMsg, m.tool_calls[m.tool_calls.length - 1]);
-    }
     if (m.final) {
-      finalizeActivity(inProgressMsg);
+      // A stop is not an answer: the server ends an interrupted turn with this marker. Drop it,
+      // keep the last stretch the agent wrote as the answer, and say the turn was stopped.
+      // The server marks a turn that did not finish: `outcome` is "failed" or "stopped" on the
+      // final frame, absent for a normal reply. An older server sends no `outcome` for a stop,
+      // only the marker text, so that exact text is still matched as a fallback.
+      const outcome = m.outcome === "failed" || m.outcome === "stopped" ? m.outcome
+        : m.content === STOPPED_MARK ? "stopped" : null;
+      const said = outcome === "failed" ? m.content : "";
+      if (outcome) { turnText(inProgressMsg).raw = ""; }
+      finishTurn(inProgressMsg);
+      if (outcome) noteOutcome(inProgressMsg, outcome, said); else noteNoThinking(inProgressMsg);
       inProgressMsg.classList.remove("stopping");
       appendResponseActions(inProgressMsg);
       appendHandoffActions(inProgressMsg, m.handoffs);
@@ -691,8 +773,9 @@ export function createChat(config) {
     const el = document.createElement("div");
     el.className = `msg ${role}`;
     el.innerHTML = `<div class="role">${role === "user" ? "you" : "curunir"}</div><div class="body"></div>`;
-    if (thinking) ensureActivityIndicator(el, true);
     messagesEl.appendChild(el);
+    // A reply in progress shows the "Working" line at once; its start time is the turn's.
+    if (thinking) { el._startedAt = Date.now(); workFor(el); }
     // New bubbles (own send, history load) always scroll; only streaming
     // deltas into an existing bubble respect the reader's position.
     scrollToBottom(true);
