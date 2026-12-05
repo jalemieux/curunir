@@ -18,12 +18,12 @@ Curunir is built on lessons learned from building multiple agentic loop-based as
    Channels                                     Core              LLM
    ───────────────────                      ──────────────    ────────────
 
-   CLI / WebSocket    ┐     ┌──────────┐    ┌────────────┐    ┌──────────┐
+   WebSocket          ┐     ┌──────────┐    ┌────────────┐    ┌──────────┐
    Email (IMAP/SMTP)  ┼────►│ in_queue │───►│            │◄──►│ LiteLLM  │
    Portal (hosted)    ┤     └──────────┘    │ Agent loop │    └──────────┘
    Local web console  ┘                     │  max 200   │
                                             │ iterations │    ┌────────────────┐
-   CLI / WebSocket   ◄┐    ┌───────────┐    │            │◄──►│   tool batch   │
+   WebSocket         ◄┐    ┌───────────┐    │            │◄──►│   tool batch   │
    Email (IMAP/SMTP) ◄┤    │ out_queue │    │            │    │ asyncio.gather │
    Portal (hosted)   ◄┼────┤ + router  │◄───│            │    └────────────────┘
    Local web console ◄┘    └───────────┘    └────────────┘
@@ -82,7 +82,7 @@ curunir/
 ├── run.py                  # Entry point — wires channels, queues, agent, workers
 ├── src/
 │   ├── agent/              # Agent loop, system prompt builder, conversation store
-│   ├── channels/           # CLI/WS, Email, Portal, Local Web UI channels and router
+│   ├── channels/           # WebSocket, Email, Portal, Local Web UI channels and router
 │   ├── local_ui/           # Loopback web console: read adapters + static SPA
 │   ├── tools/              # Tool schemas, dispatch, and executors
 │   ├── portfolio/          # SQLite balance-sheet engine (db.py + engine.py)
@@ -266,7 +266,7 @@ instead of a hosted API — including Apple Silicon GPU offload, context/swap
 tuning, capping reasoning tokens, and the Docker `host.docker.internal`
 wiring — see **[docs/local-llm.md](docs/local-llm.md)**.
 
-### CLI controls
+### Chat controls
 
 | Input | Effect |
 |---|---|
@@ -276,20 +276,18 @@ wiring — see **[docs/local-llm.md](docs/local-llm.md)**.
 | `/<skill-name> [args]` | Force the agent to use a specific skill (e.g. `/identity update my voice`) |
 | The agent picker in the console header | Talk to one agent of a multi-agent container (see Containers) |
 | The attach button, drag and drop, or paste | Add a file to the next message |
-| **Ctrl-C while the agent is working** | Send an interrupt — the agent finishes the in-flight tool, skips any remaining tools in the batch, and replies `(interrupted)` |
-| Ctrl-C at the prompt | Exit the CLI |
-| Ctrl-D at the prompt | Exit cleanly |
+| **The Stop button while the agent is working** | Send an interrupt — the agent finishes the in-flight tool, skips any remaining tools in the batch, and replies `(interrupted)` |
 
 Slash commands have two layers: an explicit registry for utility ops
 (`/help`, `/skills`, `/clear`), and a fallback that turns any
 `/<skill-name>` into a skill-forcing prompt for the agent. They work
-identically over the CLI WebSocket, the portal, and the local web console.
+identically over the WebSocket channel, the portal, and the local web console.
 Channels forward slash text to `agent_worker` as `command="slash"` messages
 — dispatch happens there so channels stay ignorant of the skill registry.
 The persona allowlist is enforced at dispatch too, so `/<skill>` outside the
 active persona's allowlist is rejected. Cancellation is the only
 slash-adjacent action handled channel-side, as an out-of-band
-`{"command": "interrupt"}` frame (bound to Ctrl-C in the CLI), because the
+`{"command": "interrupt"}` frame (bound to the Stop button), because the
 agent worker is blocked during a turn and can't drain the queue in time.
 
 #### Email Channel (Fastmail — IMAP/SMTP)
@@ -365,7 +363,7 @@ log and stored in `context/.ws-token`).
 
 ## Attachments
 
-Channels accept file uploads (portal drag-drop / file picker, email MIME parts, CLI paths) and stage them as a manifest on the inbound message. `run.py:build_multimodal_content` then converts that manifest into LiteLLM content blocks before the agent sees the message.
+Channels accept file uploads (portal drag-drop / file picker, email MIME parts, WebSocket frames) and stage them as a manifest on the inbound message. `run.py:build_multimodal_content` then converts that manifest into LiteLLM content blocks before the agent sees the message.
 
 Supported formats:
 
@@ -565,7 +563,7 @@ Without `CURUNIR_CONTAINER`, the process is a one-agent container built from
   sibling should own: the sender writes a brief (never the transcript), the
   sibling opens a new saved conversation with the user, and the local
   console offers "Continue with <agent>". On channels with no agent picker
-  (email, portal, CLI) a sibling handoff is refused and the agent consults
+  (email, portal, WebSocket) a sibling handoff is refused and the agent consults
   instead. A persona's `handles:` line (or the per-agent override in
   `container.yaml`) tells siblings when to route to it.
 - `python -m src.usage --by agent` breaks the token ledger down per agent.
