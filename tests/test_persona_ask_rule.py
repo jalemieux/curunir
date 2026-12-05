@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-RULE = "Anything you need from them goes in the last part of the reply"
+RULE = "If you need something from them before you can go on, make no further tool\ncall: end your reply with the question."
 ROOT = Path(__file__).resolve().parents[1] / "personas"
 
 
