@@ -136,7 +136,14 @@ async def _extract(
     response = await call_llm(config.model, messages, tools=[], api_base=config.api_base, openrouter_provider=config.openrouter_provider)
 
     if not response.text:
-        raise ExtractionFailed("extraction returned empty response")
+        usage = response.usage
+        raise ExtractionFailed(
+            "extraction returned empty response "
+            f"(model={config.model}, finish_reason={response.finish_reason}, "
+            f"completion_tokens={usage.completion_tokens if usage else '?'}, "
+            f"reasoning_tokens={usage.reasoning_tokens if usage else '?'}, "
+            f"tool_calls={len(response.tool_calls or [])})"
+        )
 
     data = _parse_json(response.text)
     if data is None:
