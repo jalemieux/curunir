@@ -32,6 +32,7 @@ export function convGroup(iso) {
 //   beforeOpen()         optional: runs before a row opens a conversation
 //   onRead()             optional: the unread set shrank (a host may show a cue)
 //   onBackground()       optional: a background conversation finished a turn
+//   confirmDelete()      optional: returns true to go ahead with a delete (default: yes)
 //   hiddenChannel        optional: a channel name not worth showing on a row
 export function createConversationList(opts) {
   const { listEl, searchEl, conn } = opts;
@@ -63,6 +64,15 @@ export function createConversationList(opts) {
     return !!msg && !msg.type && msg.final === true && msg.content === "" &&
       !(msg.tool_calls && msg.tool_calls.length) && msg.stats == null && msg.segment == null &&
       pendingRenames.has(msg.session_id);
+  }
+
+  // Offer every inbound frame here before the chat pane sees it. The worker's ack for a
+  // rename is an empty final reply; left alone it would add an empty bubble to the pane.
+  // Returns true when the frame was the ack and has been consumed.
+  function takeAck(msg) {
+    if (!isRenameAck(msg)) return false;
+    settleRename(msg.session_id);
+    return true;
   }
 
   // Rename in place: Enter saves, Escape cancels, leaving the box saves. The list
@@ -161,7 +171,7 @@ export function createConversationList(opts) {
   }
 
   function remove(id) {
-    if (!confirm("Delete this conversation?")) return;
+    if (opts.confirmDelete && !opts.confirmDelete()) return;
     // `clear` is the server-side delete: it extracts the conversation into memory,
     // then removes the transcript.
     conn.send({ content: "", command: "clear", session_id: id });
@@ -185,5 +195,5 @@ export function createConversationList(opts) {
 
   searchEl.addEventListener("input", render);
 
-  return { render, request, switchTo, startNew, remove, handleFrame, isRenameAck, settleRename, unread };
+  return { render, request, switchTo, startNew, remove, handleFrame, takeAck, unread };
 }

@@ -1481,7 +1481,7 @@ const conn = createConnection({
   onFrame: (msg) => {
     // The header (persona/agents/modules) is the page's concern, not the chat pane's.
     if (msg && msg.type === "meta") { onMeta(msg); return; }
-    if (convs.isRenameAck(msg)) { convs.settleRename(msg.session_id); return; }
+    if (convs.takeAck(msg)) return;
     chat && chat.handleFrame(msg);
   },
   onStatus: (state) => chat && chat.setStatus(state),
@@ -1538,6 +1538,7 @@ const convs = createConversationList({
   beforeOpen: () => activateTab("chat"),
   onRead: () => renderAgentPicker(),
   onBackground: () => renderAgentPicker(),
+  confirmDelete: () => confirm("Delete this conversation?"),
   hiddenChannel: "local_web",
 });
 const unread = convs.unread;
