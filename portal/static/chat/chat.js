@@ -278,18 +278,16 @@ export function createChat(config) {
   }
 
   // === Status / offline ===
-  let bootstrappedOnline = false;  // bootstrap already ran for this online period
+  // True once the server has said the agent is not online since the last bootstrap: the
+  // requests that bootstrap sent may have gone nowhere, so the next online edge repeats them.
+  // (A page that loads with the agent already online sees no such frame: one bootstrap.)
+  let offlineSinceBootstrap = false;
   function setStatus(state) {
     statusDot.className = "cu-dot " + state;
     statusText.textContent = state;
     const wasOnline = agentOnline;
     agentOnline = state === "online";
-    if (agentOnline && !wasOnline) {
-      if (feat.resyncOnOnline && !bootstrappedOnline) bootstrap();
-      bootstrappedOnline = true;
-    } else if (!agentOnline) {
-      bootstrappedOnline = false;
-    }
+    if (agentOnline && !wasOnline && feat.resyncOnOnline && offlineSinceBootstrap) bootstrap();
     offlineOverlay.hidden = state === "online";
     // While the card shows, the messages and the composer behind it are out of
     // the tab order and the accessibility tree; the toolbar stays usable.
@@ -326,7 +324,7 @@ export function createChat(config) {
 
   // === Bootstrap ===
   function bootstrap() {
-    if (agentOnline) bootstrappedOnline = true;  // the online edge need not repeat this
+    offlineSinceBootstrap = false;
     connection.send({ content: "", command: "history_request", session_id: getSessionId() });
     if (feat.skills) connection.send({ command: "skills_request", session_id: getSessionId() });
     if (feat.eagerIngest) {
@@ -342,7 +340,11 @@ export function createChat(config) {
 
   // === Inbound frame routing ===
   function handleFrame(msg) {
-    if (msg.type === "agent_status") { setStatus(msg.status); return; }
+    if (msg.type === "agent_status") {
+      if (msg.status !== "online") offlineSinceBootstrap = true;
+      setStatus(msg.status);
+      return;
+    }
     if (msg.type === "upload_result") {
       if (applyUploadResult(staged, msg)) renderStaged();
       return;

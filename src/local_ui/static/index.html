@@ -392,6 +392,7 @@ import { createConnection } from "/static/chat/connection.js";
 import { createChat } from "/static/chat/chat.js";
 import { agentsWithUnread } from "/static/chat/sidebar.js";
 import { createConversationList, convGroup } from "/static/chat/conversations.js";
+import { initDrawer } from "/static/chat/shell.js";
 
 // === Auth token ===
 // The operator opens http://host:port/?token=XXX. We read it once and reuse
@@ -491,21 +492,11 @@ const tabs = document.querySelectorAll("nav button");
 const settingsNav = document.getElementById("settings-nav");
 const openArtifactsBtn = document.getElementById("open-artifacts");
 const openSettingsBtn = document.getElementById("open-settings");
-// Phone drawer for the conversation sidebar.
-function setSideOpen(open) {
-  const wasOpen = document.body.classList.contains("side-open");
-  document.body.classList.toggle("side-open", open);
-  document.getElementById("scrim").hidden = !open;
-  document.getElementById("menu-btn").setAttribute("aria-expanded", open ? "true" : "false");
-  // Move focus into the drawer when it opens, and back to the menu button when
-  // it closes, so keyboard and screen-reader users are never left behind it.
-  if (open) document.getElementById("conv-new").focus();
-  else if (wasOpen) document.getElementById("menu-btn").focus();
-}
-document.getElementById("menu-btn").addEventListener("click", () => setSideOpen(true));
-document.getElementById("side-close").addEventListener("click", () => setSideOpen(false));
-document.getElementById("scrim").addEventListener("click", () => setSideOpen(false));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSideOpen(false); });
+// Phone drawer for the conversation sidebar (shared with the portal page).
+const setSideOpen = initDrawer({
+  menuBtn: document.getElementById("menu-btn"), closeBtn: document.getElementById("side-close"),
+  scrim: document.getElementById("scrim"), focusOnOpen: document.getElementById("conv-new"),
+});
 const loaders = { artifacts: () => loadFiles(), usage: loadUsage, portfolio: loadPortfolio, crm: loadCrm, memory: loadMemory, schedules: loadSchedules };
 function activateTab(name) {
   tabs.forEach((x) => x.classList.toggle("active", x.dataset.tab === name));

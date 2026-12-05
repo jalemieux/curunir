@@ -53,6 +53,7 @@
 import { createConnection } from "/static/chat/connection.js";
 import { createChat } from "/static/chat/chat.js";
 import { createConversationList } from "/static/chat/conversations.js";
+import { initDrawer } from "/static/chat/shell.js";
 
 // The portal's own chat page, on the shared modules. The session id lives under the
 // same key as the page at `/`, so the two pages open the same conversation.
@@ -66,18 +67,10 @@ if (!activeSessionId || activeSessionId === SCRATCH_SESSION_ID) {
 }
 
 // The phone drawer for the conversation list.
-function setSideOpen(open) {
-  const was = document.body.classList.contains("side-open");
-  document.body.classList.toggle("side-open", open);
-  document.getElementById("scrim").hidden = !open;
-  document.getElementById("menu-btn").setAttribute("aria-expanded", open ? "true" : "false");
-  if (open) document.getElementById("conv-new").focus();
-  else if (was) document.getElementById("menu-btn").focus();
-}
-document.getElementById("menu-btn").addEventListener("click", () => setSideOpen(true));
-document.getElementById("side-close").addEventListener("click", () => setSideOpen(false));
-document.getElementById("scrim").addEventListener("click", () => setSideOpen(false));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSideOpen(false); });
+const setSideOpen = initDrawer({
+  menuBtn: document.getElementById("menu-btn"), closeBtn: document.getElementById("side-close"),
+  scrim: document.getElementById("scrim"), focusOnOpen: document.getElementById("conv-new"),
+});
 
 let chat;
 const conn = createConnection({
