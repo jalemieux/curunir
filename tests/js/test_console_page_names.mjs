@@ -14,7 +14,7 @@ const GLOBALS = new Set(`if for while switch catch function return typeof await 
   setTimeout clearTimeout setInterval requestAnimationFrame queueMicrotask encodeURIComponent
   decodeURIComponent parseInt parseFloat isNaN String Number Boolean Array Object Date Math JSON Promise
   Map Set URL URLSearchParams Error RegExp Symbol WeakMap Uint8Array structuredClone getComputedStyle
-  atob btoa var addEventListener getSessionId`.split(/\s+/));
+  atob btoa var addEventListener getSessionId Blob`.split(/\s+/));
 
 for (const page of ["src/local_ui/static/index.html", "portal/static/index.html"]) {
   const html = readFileSync(path.resolve(here, "../..", page), "utf8");
@@ -26,6 +26,7 @@ for (const page of ["src/local_ui/static/index.html", "portal/static/index.html"
   for (const x of js.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) defined.add(x[1]);
   for (const x of js.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}/g)) for (const n of x[1].split(",")) defined.add(n.split(":").pop().trim());
   for (const x of js.matchAll(/import\s*\{([^}]*)\}/g)) for (const n of x[1].split(",")) defined.add(n.trim().split(/\s+as\s+/).pop());
+  for (const x of js.matchAll(/^\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/gm)) defined.add(x[1]);   // method shorthand
   for (const x of js.matchAll(/\(\s*([A-Za-z_$][\w$,\s]*)\)\s*=>/g)) for (const n of x[1].split(",")) defined.add(n.trim());
   for (const x of js.matchAll(/\b([A-Za-z_$][\w$]*)\s*=>/g)) defined.add(x[1]);
   for (const x of js.matchAll(/function\s*[\w$]*\s*\(([^)]*)\)/g)) for (const n of x[1].split(",")) defined.add(n.trim().split("=")[0].trim());
