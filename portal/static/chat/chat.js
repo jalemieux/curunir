@@ -161,6 +161,10 @@ export function createChat(config) {
     // attach, block send until each document's card frame lands. Off by
     // default — only hosts whose server handles `upload` frames enable it.
     eagerIngest: false,
+    // Re-pull history, skills and the conversation list when the agent goes from offline
+    // to online. The portal's browser can connect before the agent container has dialled
+    // in, so the first requests are dropped (#334). The console's agent is in-process.
+    resyncOnOnline: false,
     ...features,
   };
 
@@ -355,10 +359,16 @@ export function createChat(config) {
   }
 
   // === Status / offline ===
+  // True once the server has said the agent is not online since the last bootstrap: the
+  // requests that bootstrap sent may have gone nowhere, so the next online edge repeats them.
+  // (A page that loads with the agent already online sees no such frame: one bootstrap.)
+  let offlineSinceBootstrap = false;
   function setStatus(state) {
     statusDot.className = "cu-dot " + state;
     statusText.textContent = state;
+    const wasOnline = agentOnline;
     agentOnline = state === "online";
+    if (agentOnline && !wasOnline && feat.resyncOnOnline && offlineSinceBootstrap) bootstrap();
     offlineOverlay.hidden = state === "online";
     // While the card shows, the messages and the composer behind it are out of
     // the tab order and the accessibility tree; the toolbar stays usable.
@@ -395,6 +405,7 @@ export function createChat(config) {
 
   // === Bootstrap ===
   function bootstrap() {
+    offlineSinceBootstrap = false;
     if (thinkingControl) thinkingControl.store.refresh();
     connection.send({ content: "", command: "history_request", session_id: getSessionId() });
     if (feat.skills) connection.send({ command: "skills_request", session_id: getSessionId() });
@@ -411,7 +422,11 @@ export function createChat(config) {
 
   // === Inbound frame routing ===
   function handleFrame(msg) {
-    if (msg.type === "agent_status") { setStatus(msg.status); return; }
+    if (msg.type === "agent_status") {
+      if (msg.status !== "online") offlineSinceBootstrap = true;
+      setStatus(msg.status);
+      return;
+    }
     if (msg.type === "upload_result") {
       if (applyUploadResult(staged, msg)) renderStaged();
       return;

@@ -138,6 +138,21 @@ async def root(request: Request, user=Depends(auth.optional_current_user)):
     return FileResponse(_STATIC_DIR / "index.html")
 
 
+# The shared chat module (the local console serves the same folder at /static/chat).
+# Code and styles only: StaticFiles does not list a directory, and a path outside the
+# folder is refused. Public like the other static assets; nothing in it is per user.
+_CHAT_DIR = _STATIC_DIR / "chat"
+if _CHAT_DIR.is_dir():
+    app.mount("/static/chat", StaticFiles(directory=_CHAT_DIR), name="static-chat")
+
+
+@app.get("/next")
+async def next_page(user=Depends(auth.current_user)):
+    """The chat page rebuilt on the shared module (#666 and after), served beside `/`
+    until it replaces it. Same sign-in check as /m; same /ws/browser backend."""
+    return FileResponse(_STATIC_DIR / "next.html")
+
+
 @app.get("/m")
 async def mobile(user=Depends(auth.current_user)):
     """Mobile-first chat UI. Shares the /ws/browser backend with the desktop

@@ -447,3 +447,19 @@ async def test_extract_skips_indexes_when_no_summary(agent_config):
 
     assert result is None
     assert not (mem_dir / "summaries").exists()
+
+
+@pytest.mark.asyncio
+async def test_an_empty_reply_is_reported_with_what_the_model_said(agent_config, caplog):
+    """The failure names the finish reason and token counts, so an empty reply can be diagnosed."""
+    import logging
+    from src.llm import LLMUsage
+    mem_dir = agent_config.context_dir / "memory"
+    mem_dir.mkdir(parents=True)
+    empty = LLMResponse(text=None, tool_calls=None, finish_reason="length",
+                        usage=LLMUsage(completion_tokens=16000, reasoning_tokens=15990))
+    with patch("src.memory_extractor.call_llm", new_callable=AsyncMock, return_value=empty), \
+         caplog.at_level(logging.ERROR, logger="src.memory_extractor"):
+        await extract_learnings(agent_config, _history())
+    assert "finish_reason=length" in caplog.text
+    assert "reasoning_tokens=15990" in caplog.text
