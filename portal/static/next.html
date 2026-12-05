@@ -101,6 +101,8 @@ chat = createChat({
   connection: conn,
   getSessionId: () => activeSessionId,
   features: { attachments: true, skills: true, theme: true, emptyState: true, resyncOnOnline: true },
+  // Voice is the portal's own screen (it needs the phone's microphone); the button opens it.
+  voiceEntry: { href: "/m/voice" },
   hooks: {
     // The socket opened (or the agent came online): pull the conversation list.
     onSocketOpen: () => convs.request(),

@@ -153,6 +153,7 @@ export function createChat(config) {
     getSessionId = () => "local",
     features = {},
     hooks = {},
+    voiceEntry = null,   // {href}: a Voice button by the message box that opens the voice screen; off when null
     thinkingControl = null,   // {store, agentLabel(), onOpenSettings()}: the Thinking button; off when null
   } = config;
   const feat = {
@@ -221,6 +222,7 @@ export function createChat(config) {
           ${feat.attachments ? '<button class="cu-attach" title="Attach files"><span class="glyph">+</span>Attach</button>' : ""}
           <span class="cu-hint">Enter to send · Shift+Enter for newline${feat.attachments ? " · drop or paste files to attach" : ""}</span>
           ${thinkingControl ? '<button type="button" class="cu-think-chip" aria-haspopup="dialog" aria-expanded="false" hidden></button>' : ""}
+          ${voiceEntry ? '<a class="cu-voice" href="' + voiceEntry.href.replace(/[&<>"]/g, "") + '" aria-label="Start a voice conversation" title="Voice"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></a>' : ""}
           <button class="cu-send" data-mode="send" title="Send" aria-label="Send">↑</button>
         </div>
         ${feat.attachments ? '<div class="cu-drop-hint">Drop files to attach</div>' : ""}
@@ -239,6 +241,7 @@ export function createChat(config) {
   const messagesEl = $(".cu-messages");
   const footerEl = $(".cu-footer");
   if (thinkingControl) $(".cu-composer").classList.add("has-think");
+  if (voiceEntry) $(".cu-composer").classList.add("has-voice");
   const inputEl = $(".cu-input");
   const sendBtn = $(".cu-send");
   const composerEl = $(".cu-composer");
