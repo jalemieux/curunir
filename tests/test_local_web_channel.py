@@ -1159,19 +1159,19 @@ def test_api_memory_item_errors_and_token(client, config):
 def test_api_settings_get_and_put(client, config):
     h = {"X-Curunir-Token": TOKEN}
     r = client.get("/api/settings", headers=h)
-    assert r.status_code == 200 and r.json()["reasoning_effort"] is None
-    assert r.json()["reasoning_levels"] == ["low", "medium", "high"]
-    r = client.put("/api/settings", json={"reasoning_effort": "medium"}, headers=h)
-    assert r.status_code == 200 and r.json() == {"ok": True, "reasoning_effort": "medium"}
-    assert client.get("/api/settings", headers=h).json()["reasoning_effort"] == "medium"
+    body = r.json()
+    assert r.status_code == 200 and body["level"] is None and body["levels"] == ["low", "medium", "high"]
+    assert body["model"] == config.model and body["default"] is None and isinstance(body["supported"], bool)
+    r = client.put("/api/settings", json={"level": "medium"}, headers=h)
+    assert r.status_code == 200 and r.json()["level"] == "medium" and r.json()["levels"] == body["levels"]
+    assert client.get("/api/settings", headers=h).json()["level"] == "medium"
     assert config.reasoning_effort == "medium"
-    r = client.put("/api/settings", json={"reasoning_effort": None}, headers=h)
-    assert r.json()["reasoning_effort"] is None
+    assert client.put("/api/settings", json={"level": None}, headers=h).json()["level"] is None
 
 
 def test_api_settings_errors_and_token(client):
     h = {"X-Curunir-Token": TOKEN}
     assert client.get("/api/settings").status_code == 401
-    assert client.put("/api/settings", json={"reasoning_effort": "low"}).status_code == 401
-    assert client.put("/api/settings", json={"reasoning_effort": "extreme"}, headers=h).status_code == 400
+    assert client.put("/api/settings", json={"level": "low"}).status_code == 401
+    assert client.put("/api/settings", json={"level": "extreme"}, headers=h).status_code == 400
     assert client.put("/api/settings", json=["not", "an", "object"], headers=h).status_code == 400

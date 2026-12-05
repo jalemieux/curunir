@@ -22,6 +22,7 @@ def _path(config: AgentConfig) -> Path:
 
 def apply_saved(config: AgentConfig) -> None:
     """Load the saved settings onto the config. A missing or unreadable file changes nothing."""
+    config.reasoning_default = config.reasoning_effort
     try:
         saved = json.loads(_path(config).read_text())
     except (OSError, ValueError):

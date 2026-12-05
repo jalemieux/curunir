@@ -36,3 +36,11 @@ def test_a_missing_or_broken_file_changes_nothing(agent_config):
     (agent_config.context_dir / "settings.json").write_text('{"reasoning_effort": "extreme"}')
     rs.apply_saved(agent_config)
     assert agent_config.reasoning_effort == "medium"
+
+
+def test_the_starting_level_is_remembered_as_the_default(agent_config):
+    agent_config.reasoning_effort = "low"            # as set from REASONING_EFFORT
+    rs.set_reasoning(agent_config, "high")
+    agent_config.reasoning_effort = "low"
+    rs.apply_saved(agent_config)
+    assert agent_config.reasoning_default == "low" and agent_config.reasoning_effort == "high"
