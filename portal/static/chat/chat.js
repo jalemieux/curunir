@@ -159,6 +159,10 @@ export function createChat(config) {
     // attach, block send until each document's card frame lands. Off by
     // default — only hosts whose server handles `upload` frames enable it.
     eagerIngest: false,
+    // Re-pull history, skills and the conversation list when the agent goes from offline
+    // to online. The portal's browser can connect before the agent container has dialled
+    // in, so the first requests are dropped (#334). The console's agent is in-process.
+    resyncOnOnline: false,
     ...features,
   };
 
@@ -274,10 +278,18 @@ export function createChat(config) {
   }
 
   // === Status / offline ===
+  let bootstrappedOnline = false;  // bootstrap already ran for this online period
   function setStatus(state) {
     statusDot.className = "cu-dot " + state;
     statusText.textContent = state;
+    const wasOnline = agentOnline;
     agentOnline = state === "online";
+    if (agentOnline && !wasOnline) {
+      if (feat.resyncOnOnline && !bootstrappedOnline) bootstrap();
+      bootstrappedOnline = true;
+    } else if (!agentOnline) {
+      bootstrappedOnline = false;
+    }
     offlineOverlay.hidden = state === "online";
     // While the card shows, the messages and the composer behind it are out of
     // the tab order and the accessibility tree; the toolbar stays usable.
@@ -314,6 +326,7 @@ export function createChat(config) {
 
   // === Bootstrap ===
   function bootstrap() {
+    if (agentOnline) bootstrappedOnline = true;  // the online edge need not repeat this
     connection.send({ content: "", command: "history_request", session_id: getSessionId() });
     if (feat.skills) connection.send({ command: "skills_request", session_id: getSessionId() });
     if (feat.eagerIngest) {
