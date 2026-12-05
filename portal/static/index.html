@@ -140,7 +140,7 @@ const files = (() => {
     if (!entry) return;
     clearTimeout(entry.timer);
     inflight.delete(key);
-    fn(entry);
+    try { fn(entry); } catch (e) { entry.reject(e); }   // e.g. invalid base64: reject, never leave it hanging
   }
   return {
     list: () => ask("list", { command: "files_request" }),
