@@ -581,3 +581,43 @@ async def test_rename_command_sets_the_title_and_acks(agent_config, memory_dir):
     ))
     await _drive_worker_once(in_q, out_q, agent)
     assert cs.list_conversations(agent_config.context_dir)[0]["title"] == "Quarterly plan"
+
+
+# --- a failed turn is marked ------------------------------------------------
+
+async def _final_for(agent, handle_side_effect):
+    in_q, out_q = asyncio.Queue(), asyncio.Queue()
+    await in_q.put(IncomingMessage(content="hi", channel="local_web", session_id="s1", reply_address={}))
+    import run as run_module
+    with patch.object(agent, "handle", side_effect=handle_side_effect):
+        task = asyncio.create_task(run_module.agent_worker(agent, in_q, out_q))
+        out = await asyncio.wait_for(out_q.get(), timeout=2.0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    return out
+
+
+@pytest.mark.asyncio
+async def test_a_crash_in_the_turn_is_marked_as_an_error(agent_config, memory_dir):
+    out = await _final_for(Agent(agent_config), RuntimeError("boom"))
+    assert out.error is True and out.content.startswith("Sorry")
+
+
+@pytest.mark.asyncio
+async def test_an_error_reply_from_the_agent_is_marked(agent_config, memory_dir):
+    async def fails(content, session_id, metadata=None, **kw):
+        metadata["error"] = True
+        return "Sorry, the conversation is too long. Please start a new thread."
+    out = await _final_for(Agent(agent_config), fails)
+    assert out.error is True
+
+
+@pytest.mark.asyncio
+async def test_a_normal_reply_is_not_marked(agent_config, memory_dir):
+    async def fine(content, session_id, **kw):
+        return "all good"
+    out = await _final_for(Agent(agent_config), fine)
+    assert out.error is False

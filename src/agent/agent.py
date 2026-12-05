@@ -689,6 +689,12 @@ class Agent:
         llm_calls = 0
         t_start = time.monotonic()
 
+        def _failed(message: str) -> str:
+            """The turn ends in an error reply: mark it, so a client can tell it from an answer."""
+            if metadata is not None:
+                metadata["error"] = True
+            return message
+
         def _finalize_stats() -> None:
             """Write accumulated LLM stats into metadata dict."""
             if metadata is None:
@@ -818,7 +824,7 @@ class Agent:
                 logger.debug("[%s] iteration %d — calling LLM (%d messages)", sid, iteration + 1, len(messages))
                 response, err = await _call_and_record()
                 if err is not None:
-                    return err
+                    return _failed(err)
 
                 # Empty response (no text, no tool_calls): a transient model
                 # glitch that otherwise kills the session. Retry the same call
@@ -831,7 +837,7 @@ class Agent:
                     )
                     response, err = await _call_and_record()
                     if err is not None:
-                        return err
+                        return _failed(err)
 
                     if not response.tool_calls and not response.text:
                         logger.warning(
@@ -843,7 +849,7 @@ class Agent:
                         messages = _assemble_messages()
                         response, err = await _call_and_record()
                         if err is not None:
-                            return err
+                            return _failed(err)
 
                 if response.tool_calls:
                     assistant_msg: dict = {"role": "assistant", "tool_calls": response.tool_calls}

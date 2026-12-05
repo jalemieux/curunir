@@ -1631,3 +1631,22 @@ async def test_cancel_event_is_dropped_when_the_turn_ends(agent):
         await agent.handle("hello", "s1")
     assert agent._cancel_events == {}
     assert agent.request_cancel("s1") is False
+
+
+@pytest.mark.asyncio
+async def test_a_provider_error_reply_sets_the_error_marker(agent):
+    import litellm
+    exc = litellm.ContextWindowExceededError("too long", model="m", llm_provider="p")
+    meta: dict = {}
+    with patch("src.agent.agent.call_llm", new_callable=AsyncMock, side_effect=exc):
+        reply = await agent.handle("hello", "s-err", metadata=meta)
+    assert reply.startswith("Sorry") and meta["error"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_normal_reply_leaves_the_marker_unset(agent):
+    meta: dict = {}
+    with patch("src.agent.agent.call_llm", new_callable=AsyncMock,
+               return_value=LLMResponse(text="fine", tool_calls=None)):
+        await agent.handle("hello", "s-ok", metadata=meta)
+    assert "error" not in meta

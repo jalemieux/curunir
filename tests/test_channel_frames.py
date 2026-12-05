@@ -40,3 +40,8 @@ def test_audio_frame():
 
 def test_agent_message_frame():
     assert agent_message_frame({"session_id": "s"}) == {"type": "agent_message", "payload": {"session_id": "s"}}
+
+
+def test_reply_frame_marks_a_failed_turn_and_only_then():
+    assert reply_frame(_msg(error=True))["error"] is True
+    assert "error" not in reply_frame(_msg())
