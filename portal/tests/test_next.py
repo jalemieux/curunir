@@ -30,5 +30,7 @@ async def test_the_chat_folder_is_served_to_anyone_as_files_only(client):
     assert (await client.get("/static/chat/shell.css")).status_code == 200
     # no directory listing, and nothing outside the folder
     assert (await client.get("/static/chat/")).status_code == 404
-    assert (await client.get("/static/chat/../index.html")).status_code == 404
+    # httpx resolves "../" before it sends, so use an encoded slash to test the guard itself
+    assert (await client.get("/static/chat/..%2findex.html")).status_code == 404
+    assert (await client.get("/static/chat/%2e%2e/index.html")).status_code == 404
     assert (await client.get("/static/chat/missing.js")).status_code == 404
