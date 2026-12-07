@@ -15,7 +15,7 @@
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
 import { createWork, hasThinking, workPlainText } from "./work.js";
-import { chipText, renderThinkingOptions, unsupportedText } from "./thinking.js";
+import { chipText, levelName, renderThinkingOptions, unsupportedText } from "./thinking.js";
 import {
   beginUpload,
   markUploadUndeliverable,
@@ -291,6 +291,7 @@ export function createChat(config) {
 
   // === Thinking button ===
   // The setting lives in the store (thinking.js); the Settings page reads the same one.
+  const THINK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>';
   const thinkChip = thinkingControl ? $(".cu-think-chip") : null;
   const thinkPanel = thinkingControl ? $(".cu-think-panel") : null;
   function renderThinkChip() {
@@ -299,7 +300,13 @@ export function createChat(config) {
     thinkChip.hidden = !st;
     if (!st) return;
     const off = st.supported === false;
-    thinkChip.textContent = chipText(st) + (off ? "" : " \u2304");
+    // Icon alone at the default; the level's word appears only once one is chosen.
+    const set = !off && !!st.level;
+    thinkChip.innerHTML = THINK_ICON + (set ? '<span class="lvl"></span>' : "");
+    if (set) thinkChip.querySelector(".lvl").textContent = levelName(st.level);
+    thinkChip.classList.toggle("set", set);
+    thinkChip.title = chipText(st);
+    thinkChip.setAttribute("aria-label", chipText(st));
     thinkChip.setAttribute("aria-disabled", off ? "true" : "false");
     thinkChip.classList.toggle("dis", off);
   }
@@ -407,6 +414,10 @@ export function createChat(config) {
       sendBtn.textContent = "↑"; sendBtn.title = "Send";
       sendBtn.setAttribute("aria-label", "Send"); sendBtn.disabled = !agentOnline;
     }
+    // Nothing to send: a quiet grey circle, never a hidden or missing button.
+    const nothing = sendBtn.dataset.mode === "send" && !inputEl.value.trim() && staged.length === 0;
+    sendBtn.classList.toggle("empty", nothing);
+    if (nothing) sendBtn.setAttribute("aria-disabled", "true"); else sendBtn.removeAttribute("aria-disabled");
   }
 
   // === Bootstrap ===
@@ -929,6 +940,8 @@ export function createChat(config) {
       const el = appendMessage("user");
       setUserBody(el.querySelector(".body"), content);
       inputEl.value = "";
+      queueMicrotask(updateComposerMode);
+    queueMicrotask(updateComposerMode);
       if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
       updateComposerMode();
       return;
@@ -959,6 +972,7 @@ export function createChat(config) {
     el.querySelector(".body").textContent = content;
     renderAttachments(el, staged.map((a) => ({ filename: a.filename })));
     inputEl.value = "";
+    queueMicrotask(updateComposerMode);
     staged = [];
     renderStaged();
     if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
@@ -1033,6 +1047,7 @@ export function createChat(config) {
   }
 
   function renderStaged() {
+    queueMicrotask(updateComposerMode);
     stagedEl.innerHTML = "";
     staged.forEach((a, i) => {
       const chip = document.createElement("span");
@@ -1051,7 +1066,7 @@ export function createChat(config) {
   function autosizeInput() {
     if (composerEl.classList.contains("collapsed")) return;
     inputEl.style.height = "auto";
-    inputEl.style.height = Math.min(Math.max(inputEl.scrollHeight, 60), window.innerHeight * 0.3) + "px";
+    inputEl.style.height = Math.min(Math.max(inputEl.scrollHeight, 40), window.innerHeight * 0.3) + "px";
   }
   function setCollapsed(collapsed) {
     composerEl.classList.toggle("collapsed", collapsed);
@@ -1066,7 +1081,10 @@ export function createChat(config) {
   inputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
   });
-  inputEl.addEventListener("input", autosizeInput);
+  const narrow = window.matchMedia("(max-width: 30rem)");
+  const setPlaceholder = () => { inputEl.placeholder = narrow.matches ? "Message" : "Message Curunir"; };
+  setPlaceholder(); narrow.addEventListener("change", setPlaceholder);
+  inputEl.addEventListener("input", () => { autosizeInput(); updateComposerMode(); });
   collapseHandle.addEventListener("click", () => setCollapsed(!composerEl.classList.contains("collapsed")));
   inputEl.addEventListener("focus", () => { if (composerEl.classList.contains("collapsed")) setCollapsed(false); });
 

@@ -308,7 +308,7 @@
   box-shadow: 0 1px 4px rgba(0,0,0,.06);
   transition: border-color 120ms ease;
 }
-.cu-composer:focus-within { border-color: var(--accent); }
+.cu-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .cu-composer-row { display: contents; }
 .cu-collapse, .cu-hint { display: none; }
 .cu-chat.dragging .cu-composer {
@@ -351,10 +351,8 @@
   font-size: 1.125rem; padding: 0; box-sizing: border-box;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.cu-send:disabled { background: var(--btn-disabled-bg); color: var(--btn-disabled-fg); cursor: not-allowed; }
-.cu-send[data-mode="stop"] { background: var(--stop); color: #fff; }
-.cu-send[data-mode="stop"]:hover { background: var(--stop-hover); }
-.cu-chat button:focus-visible, .cu-chat textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cu-send.empty, .cu-send:disabled { background: var(--btn-disabled-bg); color: var(--btn-disabled-fg); cursor: not-allowed; }
+.cu-chat button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 480px) {
   .cu-chat .msg.user .body { margin-left: 2rem; }
 }
@@ -362,12 +360,15 @@
 /* === Thinking button and panel === */
 .cu-think-chip {
   grid-column: 3; grid-row: 1; align-self: center;
-  border: 1px solid var(--border-strong); background: var(--bg); color: var(--fg);
-  border-radius: 999px; padding: 0.25rem 0.75rem; font: inherit; font-size: 0.875rem;
-  min-height: 2.5rem; white-space: nowrap; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.25rem; justify-content: center;
+  border: 0; background: transparent; color: var(--muted);
+  border-radius: 999px; padding: 0 0.5rem; font: inherit; font-size: 0.875rem; font-weight: 600;
+  min-width: 2.5rem; height: 2.5rem; white-space: nowrap; cursor: pointer;
 }
+.cu-think-chip:hover { background: var(--hover-bg); color: var(--fg); }
+.cu-think-chip.set { color: var(--accent); background: var(--accent-soft); }
 .cu-think-chip[hidden] { display: none; }
-.cu-think-chip.dis { color: var(--muted); background: var(--panel); }
+.cu-think-chip.dis { opacity: 0.55; }
 .cu-think-panel {
   position: absolute; right: 0; bottom: calc(100% + 0.5rem); width: min(23rem, 100%); z-index: 20;
   background: var(--bg); border: 1px solid var(--border-strong); border-radius: 1rem;
@@ -386,13 +387,6 @@
 .think-opt span { display: block; color: var(--muted); font-size: 0.8125rem; line-height: 1.35; }
 .cu-chat .msg .nothink { color: var(--muted); font-size: 0.875rem; margin: 0.25rem 0 0.5rem; }
 @media (max-width: 30rem) {
-  .cu-composer.has-think .cu-input { grid-column: 1 / -1; }
-  .cu-composer.has-think .cu-attach { grid-row: 2; }
-  .cu-composer.has-think .cu-think-chip { grid-column: 2; grid-row: 2; justify-self: start; }
-  .cu-composer.has-think .cu-send { grid-row: 2; }
-  .cu-composer.has-voice .cu-voice { grid-row: 2; }
-  .cu-composer.has-voice .cu-input { grid-column: 1 / -1; }
-  .cu-composer.has-voice .cu-attach, .cu-composer.has-voice .cu-send { grid-row: 2; }
   .cu-think-panel { position: fixed; left: 0; right: 0; bottom: 0; width: auto; border-radius: 1.25rem 1.25rem 0 0; padding-bottom: 1rem; }
 }
 
