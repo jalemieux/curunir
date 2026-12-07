@@ -19,11 +19,11 @@ from pydantic import BaseModel, Field, field_validator
 
 from portal import db
 from portal.config import settings
+from portal.net import client_ip
 
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _NO_HTML_META_RE = re.compile(r'[<>&"\']')
-_IP_SHAPE_RE = re.compile(r"^[0-9a-fA-F:.]{1,45}$")
 
 
 logger = logging.getLogger(__name__)
@@ -44,14 +44,6 @@ def _rate_limited(ip: str) -> bool:
         return True
     bucket.append(now)
     return False
-
-
-def _client_ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        first = fwd.split(",")[0].strip()
-        return first if _IP_SHAPE_RE.match(first) else "unknown"
-    return request.client.host if request.client else "unknown"
 
 
 class BetaSignupIn(BaseModel):
@@ -79,7 +71,7 @@ class BetaSignupIn(BaseModel):
 
 @router.post("/beta/signup")
 async def beta_signup(payload: BetaSignupIn, request: Request):
-    ip = _client_ip(request)
+    ip = client_ip(request)
     if _rate_limited(ip):
         return JSONResponse(
             {"ok": False, "error": "rate_limited"},
