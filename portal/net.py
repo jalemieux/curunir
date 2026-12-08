@@ -6,6 +6,8 @@ one proxy) is the proxy's. `trusted_proxy_hops` is how many proxies sit in front
 """
 
 import re
+import time
+from collections import defaultdict, deque
 
 from fastapi import Request
 
@@ -22,3 +24,23 @@ def client_ip(request: Request) -> str:
         value = parts[-hops] if len(parts) >= hops else parts[0]
         return value if _IP_SHAPE_RE.match(value) else "unknown"
     return request.client.host if request.client else "unknown"
+
+
+class RateLimit:
+    """Per-address limit: `settings.rate_limit_per_min` calls in any 60 seconds.
+
+    Each route group makes its own, so page views cannot use up a sign-up's allowance.
+    """
+
+    def __init__(self) -> None:
+        self.buckets: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=64))
+
+    def __call__(self, ip: str) -> bool:
+        now = time.monotonic()
+        bucket = self.buckets[ip]
+        while bucket and now - bucket[0] > 60:
+            bucket.popleft()
+        if len(bucket) >= settings.rate_limit_per_min:
+            return True
+        bucket.append(now)
+        return False

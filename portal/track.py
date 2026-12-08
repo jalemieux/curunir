@@ -11,8 +11,6 @@ Rate-limited per-IP using the same in-memory bucket pattern as beta signup.
 import hashlib
 import hmac
 import logging
-import time
-from collections import defaultdict, deque
 from typing import Literal
 
 from fastapi import APIRouter, Request, Response, status
@@ -20,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from portal import db
-from portal.net import client_ip
+from portal.net import RateLimit, client_ip
 from portal.config import settings
 
 
@@ -30,18 +28,8 @@ router = APIRouter()
 
 
 # Separate bucket from /beta/signup so page views can't starve a sign-up.
-_rate_buckets: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=64))
-
-
-def _rate_limited(ip: str) -> bool:
-    now = time.monotonic()
-    bucket = _rate_buckets[ip]
-    while bucket and now - bucket[0] > 60:
-        bucket.popleft()
-    if len(bucket) >= settings.rate_limit_per_min:
-        return True
-    bucket.append(now)
-    return False
+_rate_limited = RateLimit()
+_rate_buckets = _rate_limited.buckets
 
 
 def hash_ip(ip: str) -> str:
