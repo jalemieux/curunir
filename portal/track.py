@@ -5,7 +5,7 @@ already in beta_signups.source; this records views and CTA clicks so
 conversion (signups ÷ views) is computable. No cookies, no third-party
 scripts, no raw IPs — the client IP is stored only as a keyed hash.
 
-Rate-limited per-IP using the same in-memory bucket pattern as beta signup.
+Rate-limited per address, with its own RateLimit (portal/net.py).
 """
 
 import hashlib
