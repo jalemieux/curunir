@@ -13,7 +13,7 @@ from portal.net import RateLimit, client_ip
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
-# In-memory rate limit: per-IP deque of timestamps (seconds).
+# Its own limit (see portal.net.RateLimit).
 _rate_limited = RateLimit()
 _rate_buckets = _rate_limited.buckets
 
