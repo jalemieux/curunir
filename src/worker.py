@@ -567,13 +567,13 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
         ))
 
 
-VOICE_WORKING_INTERVAL = 4.0  # seconds between "working" frames while a voice turn has not started to answer
+VOICE_WORKING_INTERVAL = 4.0  # seconds between "thinking" frames while a voice turn has not started to answer
 
 
 async def _voice_working(msg: "IncomingMessage", agent_name: str, out_queue: asyncio.Queue,
                          replying: asyncio.Event, interval: float | None = None) -> None:
     """Tell the voice screen the agent has the words and is working: one `voice_state`
-    "working" frame at once, then one every `interval` seconds, until the reply starts
+    "thinking" frame at once, then one every `interval` seconds, until the reply starts
     (`replying` is set on the first text) or this task is cancelled. Without it a long
     think is silence, and a page cannot tell that from a message that was lost."""
     wait = VOICE_WORKING_INTERVAL if interval is None else interval
@@ -581,7 +581,7 @@ async def _voice_working(msg: "IncomingMessage", agent_name: str, out_queue: asy
         await out_queue.put(OutgoingMessage(
             content="", channel=msg.channel, session_id=msg.session_id,
             reply_address=msg.reply_address, final=False, agent=agent_name,
-            audio={"type": "voice_state", "state": "working"},
+            audio={"type": "voice_state", "state": "thinking"},
         ))
         try:
             await asyncio.wait_for(replying.wait(), timeout=wait)
