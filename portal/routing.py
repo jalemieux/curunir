@@ -1,8 +1,8 @@
 """In-memory user→connections routing table.
 
 Single-process. Each user has at most one agent socket and zero or
-more browser sockets. Each browser socket is associated with a
-`session_id` (a per-tab UUID minted by the browser). Agent-emitted
+more browser sockets. Each browser socket is associated with the
+`session_id`s (per-tab UUIDs minted by the browser) it has sent frames for. Agent-emitted
 frames carry that `session_id` and are routed only to the browser(s)
 bound to it — open tabs running other sessions never see another
 session's stream. The portal stores no chat content; this table is
@@ -42,7 +42,9 @@ class Sender(Protocol):
 @dataclass
 class BrowserConn:
     ws: Sender
-    session_id: str | None = None
+    # One page holds more than one chat on a socket (the open chat and the Scratchpad), so a
+    # socket receives for every session it has sent a frame for.
+    sessions: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -111,9 +113,8 @@ class RoutingTable:
     ) -> None:
         """Associate a browser ws with a session_id. Idempotent.
 
-        If the session_id changes mid-connection (unusual — would mean
-        the tab cleared sessionStorage without reloading) the latest
-        binding wins.
+        A socket can hold several sessions: binding a new one adds it and keeps the
+        others, so a frame for the Scratchpad does not cut the open chat off (#729).
 
         On bind, any frames buffered for the session while it had no bound
         browser are flushed to this socket in arrival order, then cleared —
@@ -126,7 +127,7 @@ class RoutingTable:
                 return
             for b in route.browsers:
                 if b.ws is ws:
-                    b.session_id = session_id
+                    b.sessions.add(session_id)
                     buffered = self._buffers.pop((user_id, session_id), [])
                     break
             else:
@@ -160,7 +161,7 @@ class RoutingTable:
         route = self._routes.get(user_id)
         if route is None:
             return []
-        return [b.ws for b in route.browsers if b.session_id == session_id]
+        return [b.ws for b in route.browsers if session_id in b.sessions]
 
     async def fan_out_to_browsers(self, user_id: int, payload: str) -> int:
         """Send payload to all browsers; return count delivered.

@@ -142,6 +142,26 @@ def test_browser_frame_binds_session_on_routing_table(sync_client):
         )
 
 
+def test_socket_stays_bound_to_the_chat_after_a_scratchpad_frame(sync_client):
+    """#729: the page sends frames for the open chat, then scratch_discard for the Scratchpad,
+    on one socket. The chat must still receive (the real routing table, not a mock)."""
+    user = _create_user(sync_client, "two-sessions@example.com")
+    cookie = auth.sign_session(user.id)
+    with sync_client.websocket_connect(
+        "/ws/browser",
+        cookies={auth.SESSION_COOKIE: cookie},
+        headers=GOOD_ORIGIN,
+    ) as ws:
+        ws.receive_text()  # agent_status
+        ws.send_text(json.dumps({"command": "history_request", "session_id": "chat-X"}))
+        ws.send_text(json.dumps({"command": "scratch_discard", "session_id": "scratch"}))
+        # Frames are handled in order, so once the second is bound both have been.
+        delivered = sync_client.portal.call(routing.route_to_session, user.id, "chat-X", "list-for-X")
+        assert delivered == 1  # not held back (the bug: 0)
+        assert ws.receive_text() == "list-for-X"
+        assert routing.browsers_for_session(user.id, "scratch")
+
+
 def test_typed_voice_frame_with_no_agent_does_not_reply_offline(sync_client):
     """Voice frames (#614) carry a ``type`` and no ``command``; they are not
     chat messages, so a failed forward must not produce an offline bubble."""
