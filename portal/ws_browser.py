@@ -71,7 +71,6 @@ async def ws_browser(ws: WebSocket) -> None:
         "status": "online" if routing.agent_for(user.id) else "offline",
     }))
 
-    bound_session: str | None = None
     try:
         while True:
             raw = await ws.receive_text()
@@ -83,9 +82,8 @@ async def ws_browser(ws: WebSocket) -> None:
                 continue
 
             session_id = payload.get("session_id")
-            if isinstance(session_id, str) and session_id and session_id != bound_session:
+            if isinstance(session_id, str) and session_id:
                 await routing.bind_browser_session(user.id, ws, session_id)
-                bound_session = session_id
 
             wrapped = json.dumps({"type": "user_message", "payload": payload})
             ok = await routing.forward_to_agent(user.id, wrapped)

@@ -109,17 +109,41 @@ async def test_route_to_session_returns_zero_when_no_binding():
 
 
 @pytest.mark.asyncio
-async def test_bind_browser_session_is_idempotent_and_overwrites():
+async def test_bind_browser_session_is_idempotent():
     rt = RoutingTable()
     b = FakeWS()
     await rt.add_browser(7, b)
     await rt.bind_browser_session(7, b, "tab-A")
     await rt.bind_browser_session(7, b, "tab-A")  # idempotent
-    await rt.bind_browser_session(7, b, "tab-B")  # rebinds
-    await rt.route_to_session(7, "tab-A", "old")
-    await rt.route_to_session(7, "tab-B", "new")
-    assert "old" not in b.sent
-    assert "new" in b.sent
+    await rt.route_to_session(7, "tab-A", "once")
+    assert b.sent.count("once") == 1
+
+
+@pytest.mark.asyncio
+async def test_socket_keeps_every_session_it_bound():
+    """#729: the page sends for the open chat, then for the Scratchpad, on one socket.
+    Binding the second must not cut off the first."""
+    rt = RoutingTable()
+    b = FakeWS()
+    await rt.add_browser(7, b)
+    await rt.bind_browser_session(7, b, "chat-X")
+    await rt.bind_browser_session(7, b, "scratch")
+    assert await rt.route_to_session(7, "chat-X", "list") == 1
+    assert await rt.route_to_session(7, "scratch", "note") == 1
+    assert b.sent == ["list", "note"]
+
+
+@pytest.mark.asyncio
+async def test_other_socket_still_gets_nothing_for_a_session_it_did_not_bind():
+    rt = RoutingTable()
+    a, b = FakeWS(), FakeWS()
+    await rt.add_browser(7, a)
+    await rt.add_browser(7, b)
+    await rt.bind_browser_session(7, a, "chat-X")
+    await rt.bind_browser_session(7, a, "scratch")
+    await rt.bind_browser_session(7, b, "chat-Y")
+    await rt.route_to_session(7, "chat-X", "for-X")
+    assert "for-X" in a.sent and "for-X" not in b.sent
 
 
 @pytest.mark.asyncio
@@ -359,3 +383,19 @@ async def test_partial_live_delivery_does_not_buffer():
     await rt.add_browser(1, later)
     await rt.bind_browser_session(1, later, "tab-A")
     assert later.sent == []
+
+
+@pytest.mark.asyncio
+async def test_socket_holds_a_bounded_number_of_sessions_and_drops_the_least_recent():
+    from portal.routing import MAX_SESSIONS_PER_SOCKET
+
+    rt = RoutingTable()
+    b = FakeWS()
+    await rt.add_browser(7, b)
+    await rt.bind_browser_session(7, b, "open-chat")
+    for i in range(MAX_SESSIONS_PER_SOCKET):
+        await rt.bind_browser_session(7, b, f"other-{i}")
+        await rt.bind_browser_session(7, b, "open-chat")  # the page keeps sending for it
+    assert len(rt._routes[7].browsers[0].sessions) == MAX_SESSIONS_PER_SOCKET
+    assert await rt.route_to_session(7, "open-chat", "x") == 1  # still bound
+    assert await rt.route_to_session(7, "other-0", "y") == 0  # the oldest went
