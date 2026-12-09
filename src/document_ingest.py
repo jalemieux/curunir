@@ -227,6 +227,8 @@ async def ingest_document(
             tools=[],
             api_base=config.api_base,
             openrouter_provider=config.openrouter_provider,
+            reasoning_effort="low",
+            quiet_reasoning=True,
         )
         if usage_store is not None:
             record = UsageRecord(
