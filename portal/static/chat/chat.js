@@ -403,6 +403,8 @@ export function createChat(config) {
     updateComposerMode();
   }
 
+  // Send / Stop and the grey empty state. Call it whenever a reply opens or closes, the text
+  // field changes or is cleared, or a file is staged or removed (input handler, renderStaged, send).
   function updateComposerMode() {
     const responding = inProgressMsg !== null;
     if (responding && agentOnline) {
@@ -941,7 +943,6 @@ export function createChat(config) {
       setUserBody(el.querySelector(".body"), content);
       inputEl.value = "";
       queueMicrotask(updateComposerMode);
-    queueMicrotask(updateComposerMode);
       if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
       updateComposerMode();
       return;
