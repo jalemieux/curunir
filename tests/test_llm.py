@@ -751,3 +751,12 @@ async def test_call_llm_sends_reasoning_effort_only_when_it_applies():
         assert mock_litellm.acompletion.await_args.kwargs["reasoning_effort"] == "medium"
         await call_llm("openrouter/z-ai/glm-5.2", [{"role": "user", "content": "hi"}], [])
         assert "reasoning_effort" not in mock_litellm.acompletion.await_args.kwargs
+
+
+def test_quiet_reasoning_skips_the_ignored_warning(caplog):
+    from src import llm
+
+    llm._warned_reasoning.discard("some/plain-model")
+    with caplog.at_level("WARNING", logger="src.llm"):
+        assert llm.reasoning_kwargs("some/plain-model", "low", quiet=True) == {}
+    assert "ignored" not in caplog.text
