@@ -496,7 +496,9 @@ async def describe_image(
     }
     if api_base:
         kwargs["api_base"] = api_base
-    kwargs.update(reasoning_kwargs(model, "low", quiet=True))
+    kwargs.update(reasoning_kwargs(
+        model, ONE_SHOT_REASONING["reasoning_effort"], quiet=ONE_SHOT_REASONING["quiet_reasoning"],
+    ))
 
     for attempt in range(MAX_RETRIES):
         try:
