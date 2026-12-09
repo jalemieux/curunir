@@ -383,3 +383,19 @@ async def test_partial_live_delivery_does_not_buffer():
     await rt.add_browser(1, later)
     await rt.bind_browser_session(1, later, "tab-A")
     assert later.sent == []
+
+
+@pytest.mark.asyncio
+async def test_socket_holds_a_bounded_number_of_sessions_and_drops_the_least_recent():
+    from portal.routing import MAX_SESSIONS_PER_SOCKET
+
+    rt = RoutingTable()
+    b = FakeWS()
+    await rt.add_browser(7, b)
+    await rt.bind_browser_session(7, b, "open-chat")
+    for i in range(MAX_SESSIONS_PER_SOCKET):
+        await rt.bind_browser_session(7, b, f"other-{i}")
+        await rt.bind_browser_session(7, b, "open-chat")  # the page keeps sending for it
+    assert len(rt._routes[7].browsers[0].sessions) == MAX_SESSIONS_PER_SOCKET
+    assert await rt.route_to_session(7, "open-chat", "x") == 1  # still bound
+    assert await rt.route_to_session(7, "other-0", "y") == 0  # the oldest went

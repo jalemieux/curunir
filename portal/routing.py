@@ -32,6 +32,10 @@ logger = logging.getLogger(__name__)
 # are dropped first.
 MAX_BUFFERED_FRAMES = 64
 
+# Most sessions one browser socket holds at once. A page keeps two (the open chat and the
+# Scratchpad) and adds one per conversation the person opens; past this the one least recently
+# used is dropped, so a socket cannot grow without bound.
+MAX_SESSIONS_PER_SOCKET = 32
 
 class Sender(Protocol):
     """Anything we can json-send to and close. WebSocket-shaped."""
@@ -44,7 +48,7 @@ class BrowserConn:
     ws: Sender
     # One page holds more than one chat on a socket (the open chat and the Scratchpad), so a
     # socket receives for every session it has sent a frame for.
-    sessions: set[str] = field(default_factory=set)
+    sessions: dict[str, None] = field(default_factory=dict)  # in order of last use
 
 
 @dataclass
@@ -127,7 +131,10 @@ class RoutingTable:
                 return
             for b in route.browsers:
                 if b.ws is ws:
-                    b.sessions.add(session_id)
+                    b.sessions.pop(session_id, None)
+                    b.sessions[session_id] = None  # most recently used goes last
+                    while len(b.sessions) > MAX_SESSIONS_PER_SOCKET:
+                        del b.sessions[next(iter(b.sessions))]
                     buffered = self._buffers.pop((user_id, session_id), [])
                     break
             else:
