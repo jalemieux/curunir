@@ -297,6 +297,12 @@ After processing every finding (filed, commented, or skipped), append one line
 per finding to `{{context}}/memory/introspection.md`. Create the file with a header
 if it doesn't exist.
 
+Use that path exactly as written, from the directory your shell starts in. Do
+not turn it into an absolute path, and do not run `mkdir` for it: the folder
+`{{context}}/memory/` always exists. If it does not, you are in the wrong
+directory, so stop and say so instead of creating a second ledger (an orphan
+ledger once forked the history this way, #714).
+
 ```
 {ISO8601 timestamp} | {category} | {action: new|dup|dup-stale|skipped|error} | {issue_num or "-"} | {short signature}
 ```

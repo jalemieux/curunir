@@ -127,7 +127,7 @@ What people come to Curunir to do, most common first. Walkthroughs of the web UI
 
 - **Who**: someone who prefers speaking: hands busy, on a phone, or not typing.
 - **Goal**: speak a request, hear the answer, interrupt it.
-- **Start**: today the voice client is its own page, `/m/voice` on the portal, with its own conversation per visit. The chat page has no voice control.
+- **Start**: the Voice button next to the message box on the portal's chat page. It opens the voice screen, `/m/voice`, on the open conversation; opened on its own, the voice screen makes its own conversation.
 - **Success**: the person sees their words as captions, hears the reply, can cut it off, and can read the exchange in the chat afterwards.
 - **Last verdict**: not yet walked.
 
@@ -153,5 +153,5 @@ What people come to Curunir to do, most common first. Walkthroughs of the web UI
 2. **Who is the product for?** Several use cases are narrow: investing (7), tax and health (8). Are they core, or examples of what skills can do? A web UX judged against ChatGPT and Claude would put 1, 3, 5, 9 and 10 first.
 3. **Local console and hosted portal.** Is use case 17, and the person who signs in, in scope for the redo? Does the redo cover both surfaces, so that use case 10 (files) must work on the portal?
 4. **Operator tasks.** Are 12 and 16 meant for every user, or only for the owner who runs the container?
-5. **Voice (15).** Voice ships as a separate page, `/m/voice`, by the owner's earlier decision that the chat page stays as it is. Does the redo keep it separate, or move voice into the chat? Must it run locally?
+5. **Voice (15).** Voice is the portal's own screen, opened from a Voice button on the chat page. Should it become an overlay inside the chat (it would mean moving the audio code into the shared module)? Must it run locally? The owner said voice is for use on the go, so it belongs on the hosted portal.
 6. **Not listed on purpose.** Email and the peer-to-peer handoff between containers are not web UI use cases. (The terminal client was removed.) Say if either should be listed.

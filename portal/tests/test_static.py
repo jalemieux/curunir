@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 
-_INDEX_HTML = Path(__file__).resolve().parents[1] / "static" / "index.html"
+_INDEX_HTML = Path(__file__).resolve().parents[1] / "static" / "chat" / "chat.js"   # the chat page's code
 
 
 @pytest.mark.asyncio

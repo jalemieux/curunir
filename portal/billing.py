@@ -34,7 +34,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from portal import db
-from portal.beta import _client_ip, _rate_limited
+from portal.beta import _rate_limited
+from portal.net import client_ip
 from portal.config import settings
 
 
@@ -194,7 +195,7 @@ async def pricing(request: Request):
 @router.post("/billing/checkout")
 async def checkout(request: Request, price_id: str = Form(..., max_length=128)):
     _require_configured()
-    if _rate_limited(_client_ip(request)):
+    if _rate_limited(client_ip(request)):
         return JSONResponse(
             {"ok": False, "error": "rate_limited"},
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

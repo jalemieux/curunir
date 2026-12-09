@@ -104,37 +104,14 @@ _LAUNCH_DIR = _STATIC_DIR / "launch"
 _FINANCE_DIR = _STATIC_DIR / "finance"
 _VARIANTS_DIR = _STATIC_DIR / "v"
 
-# Phones get the dedicated mobile UI (#304). The match is deliberately narrow —
-# "Mobile" plus the major phone platforms — so tablets and desktops fall
-# through to the full desktop SPA. It's only a convenience redirect; /m and
-# /?desktop=1 are explicit escape hatches in both directions, so a bad UA match
-# never traps a user.
-_MOBILE_UA = re.compile(
-    r"(iPhone|iPod|Android.*Mobile|Windows Phone|webOS|BlackBerry|"
-    r"IEMobile|Opera Mini)",
-    re.IGNORECASE,
-)
-
-
-def _is_mobile_ua(user_agent: str | None) -> bool:
-    return bool(user_agent and _MOBILE_UA.search(user_agent))
-
-
 @app.get("/")
-async def root(request: Request, user=Depends(auth.optional_current_user)):
+async def root(user=Depends(auth.optional_current_user)):
     if user is None:
         # Public homepage: the device, every role it runs, and the privacy
         # model. Its beta form posts source="home". The persona landings stay
         # at /finance, /launch and /assistant (plus the legacy /curunir alias).
-        # Unauthenticated phone visitors stay here rather than being bounced to
-        # /m (which 401s) — that would trap them with no next step.
         return FileResponse(_HOME_DIR / "index.html")
-    # Authenticated: redirect phones to the mobile UI unless ?desktop=1 forces
-    # the desktop SPA.
-    if "desktop" not in request.query_params and _is_mobile_ua(
-        request.headers.get("user-agent")
-    ):
-        return RedirectResponse("/m", status_code=307)
+    # Signed in: the chat page, on the shared chat module, for desktops and phones alike.
     return FileResponse(_STATIC_DIR / "index.html")
 
 
@@ -146,30 +123,24 @@ if _CHAT_DIR.is_dir():
     app.mount("/static/chat", StaticFiles(directory=_CHAT_DIR), name="static-chat")
 
 
+# The chat page used to be at /next while it was built, and phones used to be sent to /m.
+# Both now go to the one page at /; old bookmarks and the home-screen icon keep working.
 @app.get("/next")
-async def next_page(user=Depends(auth.current_user)):
-    """The chat page rebuilt on the shared module (#666 and after), served beside `/`
-    until it replaces it. Same sign-in check as /m; same /ws/browser backend."""
-    return FileResponse(_STATIC_DIR / "next.html")
-
-
 @app.get("/m")
-async def mobile(user=Depends(auth.current_user)):
-    """Mobile-first chat UI. Shares the /ws/browser backend with the desktop
-    SPA — frontend split only. Gated by auth like the desktop chat surface."""
-    return FileResponse(_STATIC_DIR / "mobile.html")
+async def chat_page_moved():
+    return RedirectResponse("/", status_code=307)
 
 
 @app.get("/m/voice")
 async def mobile_voice(user=Depends(auth.current_user)):
     """Curunir Voice: a page of its own next to the chat (#617). Same /ws/browser backend,
-    its own conversation; nothing in the chat UI changes. Gated like /m."""
+    its own conversation unless opened from a chat (`?session=`). Gated like the chat page."""
     return FileResponse(_STATIC_DIR / "voice.html")
 
 
 @app.get("/voice/{asset}")
 async def voice_asset(asset: str, user=Depends(auth.current_user)):
-    """The mobile page's audio worklets (portal/static/voice/). Gated like /m."""
+    """The voice page's audio worklets (portal/static/voice/). Gated like the voice page."""
     path = (_STATIC_DIR / "voice" / asset).resolve()
     if path.parent != (_STATIC_DIR / "voice").resolve() or not path.is_file():
         raise HTTPException(status_code=404)

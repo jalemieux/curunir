@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     portal_base_url: str = "http://localhost:8000"
     admin_emails: str = ""  # comma-separated
     rate_limit_per_min: int = 10
+    # Proxies in front of the app (Render's is one). The caller's address is that many values
+    # from the end of X-Forwarded-For; anything before it is what the caller wrote.
+    trusted_proxy_hops: int = 1
     debug: bool = False
     log_level: str = "INFO"  # root level for the `portal.*` logger tree
 

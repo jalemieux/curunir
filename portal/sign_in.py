@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 
 from portal import auth, db
 from portal.config import settings
+from portal.net import client_ip
 
 
 router = APIRouter()
@@ -29,14 +30,6 @@ def _rate_limited(ip: str) -> bool:
     return False
 
 
-def _client_ip(request: Request) -> str:
-    # Render terminates TLS and forwards via proxy; honor X-Forwarded-For first hop.
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
-
-
 def _no_cache_headers() -> dict[str, str]:
     return {
         "Cache-Control": "no-store",
@@ -54,7 +47,7 @@ def _too_many_attempts(request: Request):
 
 @router.get("/sign-in", response_class=HTMLResponse)
 async def sign_in_get(request: Request, token: str = ""):
-    if _rate_limited(_client_ip(request)):
+    if _rate_limited(client_ip(request)):
         return _too_many_attempts(request)
     user = await db.get_active_user_by_sign_in_token(token)
     if user is None:
@@ -71,7 +64,7 @@ async def sign_in_get(request: Request, token: str = ""):
 
 @router.post("/sign-in")
 async def sign_in_post(request: Request, token: str = Form(...)):
-    if _rate_limited(_client_ip(request)):
+    if _rate_limited(client_ip(request)):
         return _too_many_attempts(request)
     user = await db.get_active_user_by_sign_in_token(token)
     if user is None:
@@ -102,7 +95,7 @@ async def sign_in_request(request: Request, email: str = Form(..., max_length=32
     The answer is the same whether or not the address has an account, so the form
     cannot be used to find out who has one.
     """
-    if _rate_limited(_client_ip(request)):
+    if _rate_limited(client_ip(request)):
         return _too_many_attempts(request)
     email = email.strip()
     if _EMAIL_SHAPE.match(email):
