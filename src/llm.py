@@ -253,7 +253,7 @@ _NEEDS_THINKING_ROUNDTRIP = ("claude", "anthropic", "gemini")
 _warned_reasoning: set[str] = set()
 
 
-def reasoning_kwargs(model: str, effort: str | None) -> dict:
+def reasoning_kwargs(model: str, effort: str | None, quiet: bool = False) -> dict:
     """`reasoning_effort` for the request, only for a model that supports it and needs no round trip."""
     if not effort:
         return {}
@@ -267,7 +267,7 @@ def reasoning_kwargs(model: str, effort: str | None) -> dict:
         except Exception:  # noqa: BLE001 - an unknown model is just not listed
             why = "LiteLLM does not know it"
     if why:
-        if model not in _warned_reasoning:
+        if not quiet and model not in _warned_reasoning:
             _warned_reasoning.add(model)
             log.warning("reasoning_effort=%s ignored for %s: %s", effort, model, why)
         return {}
@@ -283,6 +283,7 @@ async def call_llm(
     on_text_delta: Callable[[str], Awaitable[None]] | None = None,
     on_reasoning_delta: Callable[[str], Awaitable[None]] | None = None,
     reasoning_effort: str | None = None,
+    quiet_reasoning: bool = False,
 ) -> LLMResponse:
     """Call LLM via LiteLLM, return normalized response.
 
@@ -315,7 +316,7 @@ async def call_llm(
         kwargs["extra_body"] = extra_body
     if tools:
         kwargs["tools"] = tools
-    kwargs.update(reasoning_kwargs(model, reasoning_effort))
+    kwargs.update(reasoning_kwargs(model, reasoning_effort, quiet_reasoning))
 
     streaming = on_text_delta is not None
     if streaming:

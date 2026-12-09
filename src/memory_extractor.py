@@ -133,7 +133,10 @@ async def _extract(
         {"role": "user", "content": _format_history(history)},
     ]
 
-    response = await call_llm(config.model, messages, tools=[], api_base=config.api_base, openrouter_provider=config.openrouter_provider)
+    response = await call_llm(config.model, messages, tools=[], api_base=config.api_base, openrouter_provider=config.openrouter_provider,
+                              # Filing facts needs no long reasoning; a reasoning model left at its default
+                              # can spend the whole completion budget thinking and return nothing (#702).
+                              reasoning_effort="low", quiet_reasoning=True)  # our default: no warning
 
     if not response.text:
         usage = response.usage
