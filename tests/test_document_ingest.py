@@ -28,6 +28,7 @@ async def test_ingest_writes_card_file_and_returns_text(tmp_path, agent_config):
     assert card_file.exists()
     assert card_file.read_text() == CARD
     assert llm.await_count == 1
+    assert llm.await_args.kwargs["reasoning_effort"] == "low"  # #725
 
 
 async def test_prompt_contains_line_numbered_document(tmp_path, agent_config):
