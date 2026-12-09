@@ -91,7 +91,7 @@ async def test_help_lists_intercepted_and_skills(tmp_skills):
     assert "yfinance" in body
     assert "fred" in body
     # Cancellation hint — slash can't cancel; the channel does it out-of-band.
-    assert "Ctrl-C" in body or "stop button" in body
+    assert "stop button" in body
 
 
 @pytest.mark.asyncio

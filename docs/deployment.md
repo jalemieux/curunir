@@ -138,7 +138,7 @@ up --build`:
    ```bash
    docker compose ps
    docker exec curunir tail -n 50 /app/workspace/curunir.log
-   curl -i ws://localhost:8765   # (or use the cli.py client)
+   curl -i ws://localhost:8765   # the WebSocket channel, used by the evals
    ```
 
 6. Once stable, delete the old `git clone` directory. Do one host first,

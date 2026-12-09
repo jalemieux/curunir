@@ -859,7 +859,7 @@ async def test_process_inbound_attachment_rejection_uses_local_session_id(tmp_up
 
 class TestOriginAllowed:
     def test_missing_origin_accepted(self):
-        # Native clients (cli.py) don't send Origin.
+        # Native clients (the evals' runner) don't send Origin.
         assert _origin_allowed(None, _DEFAULT_LOCALHOST_ORIGINS) is True
 
     def test_null_origin_accepted(self):

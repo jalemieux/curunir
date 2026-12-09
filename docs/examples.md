@@ -181,13 +181,9 @@ to carry their own context. You just describe the outcome.
 
 ## How to Interact
 
-**CLI (fastest loop):**
+**The web console (fastest loop):**
 
-```bash
-python cli.py --host localhost
-```
-
-Then just type. Curunir will load whichever skill fits what you asked for —
+Start the server (`python run.py`) and open the console at the address it prints (port 8766, with the pairing token). Then just type. Curunir will load whichever skill fits what you asked for —
 you don't name the skill, you describe what you want.
 
 **Email (the one you set up with Gmail):**

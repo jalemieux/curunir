@@ -154,4 +154,4 @@ What people come to Curunir to do, most common first. Walkthroughs of the web UI
 3. **Local console and hosted portal.** Is use case 17, and the person who signs in, in scope for the redo? Does the redo cover both surfaces, so that use case 10 (files) must work on the portal?
 4. **Operator tasks.** Are 12 and 16 meant for every user, or only for the owner who runs the container?
 5. **Voice (15).** Voice is the portal's own screen, opened from a Voice button on the chat page. Should it become an overlay inside the chat (it would mean moving the audio code into the shared module)? Must it run locally? The owner said voice is for use on the go, so it belongs on the hosted portal.
-6. **Not listed on purpose.** Email, the terminal client and the peer-to-peer handoff between containers are not web UI use cases. The terminal client is being dropped. Say if any of them should be listed.
+6. **Not listed on purpose.** Email and the peer-to-peer handoff between containers are not web UI use cases. (The terminal client was removed.) Say if either should be listed.

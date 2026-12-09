@@ -5,8 +5,6 @@
 litellm==1.104.0
 markdown
 python-dotenv
-rich
-prompt_toolkit
 httpx
 trafilatura
 pypdf[crypto,fonts]
