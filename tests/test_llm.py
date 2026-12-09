@@ -760,3 +760,18 @@ def test_quiet_reasoning_skips_the_ignored_warning(caplog):
     with caplog.at_level("WARNING", logger="src.llm"):
         assert llm.reasoning_kwargs("some/plain-model", "low", quiet=True) == {}
     assert "ignored" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_describe_image_asks_for_low_reasoning(tmp_path):
+    """#727: the vision pre-pass has a small budget, so a reasoning model must not spend it thinking."""
+    from src import llm
+
+    img = tmp_path / "a.png"
+    img.write_bytes(b"not really a png, unique for the cache")
+    reply = MagicMock()
+    reply.choices = [MagicMock(message=MagicMock(content="a cat"))]
+    with patch("src.llm.litellm.acompletion", new_callable=AsyncMock, return_value=reply) as acomp, \
+            patch("src.llm.litellm.supports_reasoning", return_value=True):
+        await llm.describe_image("openrouter/z-ai/glm-5.3", str(img), "image/png", "")
+    assert acomp.await_args.kwargs["reasoning_effort"] == "low"

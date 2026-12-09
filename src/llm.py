@@ -274,6 +274,12 @@ def reasoning_kwargs(model: str, effort: str | None, quiet: bool = False) -> dic
     return {"reasoning_effort": effort}
 
 
+# For a one-shot call that files, rewrites or reads something and needs no long reasoning: a reasoning
+# model left at its default can spend the whole completion budget thinking and return nothing (#702).
+# Pass as `**ONE_SHOT_REASONING`. Our own default, so a model that ignores it is not warned about.
+ONE_SHOT_REASONING = {"reasoning_effort": "low", "quiet_reasoning": True}
+
+
 async def call_llm(
     model: str,
     messages: list[dict],
@@ -490,6 +496,9 @@ async def describe_image(
     }
     if api_base:
         kwargs["api_base"] = api_base
+    kwargs.update(reasoning_kwargs(
+        model, ONE_SHOT_REASONING["reasoning_effort"], quiet=ONE_SHOT_REASONING["quiet_reasoning"],
+    ))
 
     for attempt in range(MAX_RETRIES):
         try:
