@@ -198,7 +198,13 @@ const conn = createConnection({
     if (msg && msg.type === "agent_status") scratch && scratch.handleFrame(msg);   // both panes show the agent's state
   },
   onStatus: (state) => { chat && chat.setStatus(state); scratch && scratch.setStatus(state); },
-  onOpen: () => chat && chat.bootstrap(),
+  // The socket is bound to the session of the last frame the page sends, and the portal holds
+  // back replies for any other session. So the one frame for the Scratchpad (drop any scratch
+  // left on the server from before this page load) goes first, then the chat asks for its own.
+  onOpen: () => {
+    if (document.getElementById("scratch-overlay").hidden) discardScratch();   // a reconnect with the Scratchpad open keeps it
+    chat && chat.bootstrap();
+  },
 });
 
 const convs = createConversationList({
@@ -222,9 +228,9 @@ chat = createChat({
   // the open conversation, which the exchange then continues.
   voiceEntry: { href: (id) => "/m/voice?session=" + encodeURIComponent(id) },
   hooks: {
-    // The socket opened (or the agent came online): pull the conversation list, and drop any
-    // scratch left on the server from before this page load, so the Scratchpad opens empty.
-    onSocketOpen: () => { convs.request(); if (document.getElementById("scratch-overlay").hidden) discardScratch(); },
+    // The socket opened (or the agent came online, or a conversation was opened): pull the list.
+    // No scratch_discard here: it would bind the socket to the Scratchpad's session (see onOpen).
+    onSocketOpen: () => { convs.request(); },
     onUnhandledFrame: (msg) => { convs.handleFrame(msg); },
     // A turn finished: a new conversation joins the list, titles and times refresh.
     onTurnFinal: () => { convs.request(); if (!document.getElementById("tab-artifacts").hidden) artifacts.load(); },
