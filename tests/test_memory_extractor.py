@@ -59,6 +59,7 @@ async def test_calls_llm_with_history(agent_config):
         args = mock_llm.call_args
         assert args[0][0] == agent_config.model
         assert len(args[0][1]) == 2  # system + user messages
+        assert args.kwargs["reasoning_effort"] == "low"  # #702: no budget spent on long reasoning
 
 
 @pytest.mark.asyncio
