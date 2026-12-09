@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import AgentConfig
-from .llm import call_llm
+from .llm import ONE_SHOT_REASONING, call_llm
 from .memory_indexer import update_indexes
 from .skills import load_skill, render_paths
 
@@ -134,9 +134,7 @@ async def _extract(
     ]
 
     response = await call_llm(config.model, messages, tools=[], api_base=config.api_base, openrouter_provider=config.openrouter_provider,
-                              # Filing facts needs no long reasoning; a reasoning model left at its default
-                              # can spend the whole completion budget thinking and return nothing (#702).
-                              reasoning_effort="low", quiet_reasoning=True)  # our default: no warning
+                              **ONE_SHOT_REASONING)
 
     if not response.text:
         usage = response.usage
