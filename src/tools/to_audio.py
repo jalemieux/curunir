@@ -77,6 +77,8 @@ async def exec_to_audio(
             tools=[],
             api_base=config.api_base,
             openrouter_provider=config.openrouter_provider,
+            reasoning_effort="low",
+            quiet_reasoning=True,
         )
         script = (rewrite.text or "").strip()
         if not script:

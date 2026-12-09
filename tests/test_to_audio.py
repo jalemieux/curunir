@@ -52,6 +52,7 @@ class TestToAudio:
             )
 
         assert mock_llm.await_count == 1
+        assert mock_llm.await_args.kwargs["reasoning_effort"] == "low"  # #725
         rewrite_messages = mock_llm.await_args.kwargs["messages"]
         # System message must be exactly the rewrite prompt; user message the
         # raw content. Locks the wiring so prompt edits stay safe.
