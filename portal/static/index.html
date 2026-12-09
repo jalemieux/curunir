@@ -201,7 +201,10 @@ const conn = createConnection({
   // The socket is bound to the session of the last frame the page sends, and the portal holds
   // back replies for any other session. So the one frame for the Scratchpad (drop any scratch
   // left on the server from before this page load) goes first, then the chat asks for its own.
-  onOpen: () => { discardScratch(); chat && chat.bootstrap(); },
+  onOpen: () => {
+    if (document.getElementById("scratch-overlay").hidden) discardScratch();   // a reconnect with the Scratchpad open keeps it
+    chat && chat.bootstrap();
+  },
 });
 
 const convs = createConversationList({

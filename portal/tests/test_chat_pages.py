@@ -122,7 +122,8 @@ def test_scratch_discard_is_sent_once_and_before_the_chat_asks_for_its_history()
     replies for any other session (#729). So the page's one scratch_discard must go out before
     the chat's own frames, and not again on every bootstrap."""
     page = (_STATIC / "index.html").read_text()
-    on_open = page.split("onOpen:", 1)[1].split("\n", 1)[0]
+    on_open = page.split("onOpen:", 1)[1].split("});", 1)[0]
     assert on_open.index("discardScratch()") < on_open.index("chat.bootstrap()")
+    assert "scratch-overlay" in on_open      # a reconnect must not drop a Scratchpad that is open
     on_socket_open = page.split("onSocketOpen:", 1)[1].split("\n", 1)[0]
     assert "discardScratch" not in on_socket_open
