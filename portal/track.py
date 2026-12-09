@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from portal import db
-from portal.beta import _client_ip
+from portal.net import client_ip
 from portal.config import settings
 
 
@@ -64,7 +64,7 @@ class TrackIn(BaseModel):
 
 @router.post("/track")
 async def track(payload: TrackIn, request: Request):
-    ip = _client_ip(request)
+    ip = client_ip(request)
     if _rate_limited(ip):
         return JSONResponse(
             {"ok": False, "error": "rate_limited"},

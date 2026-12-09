@@ -101,7 +101,7 @@ async def test_signup_keeps_well_shaped_xff(client):
     resp = await client.post(
         "/beta/signup",
         json={"email": "gina@example.com"},
-        headers={"X-Forwarded-For": "203.0.113.5, 10.0.0.1"},
+        headers={"X-Forwarded-For": "10.0.0.1, 203.0.113.5"},
     )
     assert resp.status_code == 200
     rows = await db.list_beta_signups()
