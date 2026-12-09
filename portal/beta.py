@@ -4,13 +4,11 @@ Captures email addresses (and an optional one-line message) from the
 landing page. Idempotent on email — re-submitting the same address
 returns the existing record without raising.
 
-Rate-limited per-IP using the same in-memory bucket pattern as sign_in.
+Rate-limited per address, with its own RateLimit (portal/net.py).
 """
 
 import logging
 import re
-import time
-from collections import defaultdict, deque
 from typing import Optional
 
 from fastapi import APIRouter, Request, status
@@ -18,8 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from portal import db
-from portal.config import settings
-from portal.net import client_ip
+from portal.net import RateLimit, client_ip
 
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -31,19 +28,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# Per-IP rate limit (mirrors sign_in.py).
-_rate_buckets: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=64))
-
-
-def _rate_limited(ip: str) -> bool:
-    now = time.monotonic()
-    bucket = _rate_buckets[ip]
-    while bucket and now - bucket[0] > 60:
-        bucket.popleft()
-    if len(bucket) >= settings.rate_limit_per_min:
-        return True
-    bucket.append(now)
-    return False
+# Per-address rate limit (shared with the checkout route in billing.py).
+_rate_limited = RateLimit()
+_rate_buckets = _rate_limited.buckets
 
 
 class BetaSignupIn(BaseModel):
