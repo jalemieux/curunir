@@ -16,7 +16,6 @@ LLM_API_KEY = "LLM_API_KEY"   # a persona key meaning "the provider key of MODEL
 _ENV_ALLOWLIST = frozenset({
     "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "TERM", "TMPDIR",
     "VIRTUAL_ENV", "PYTHONIOENCODING", "PYTHONUTF8",
-    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
     # settings some skills read; none holds a credential
     "MODEL", "VISION_MODEL", "API_BASE", "OPENROUTER_PROVIDER",
@@ -25,11 +24,15 @@ _ENV_ALLOWLIST = frozenset({
 
 
 def _provider_key(model: str | None) -> str | None:
-    """The key LiteLLM reads for ``model``: its provider prefix, upper case, plus _API_KEY."""
+    """The key LiteLLM reads for ``model``: its provider, upper case, plus _API_KEY."""
     if not model:
         return None
-    prefix = model.split("/", 1)[0] if "/" in model else "ANTHROPIC"
-    return prefix.upper().replace("-", "_") + "_API_KEY"
+    try:
+        from litellm import get_llm_provider   # the same lookup the call itself makes
+        provider = get_llm_provider(model)[1]
+    except Exception:
+        provider = model.split("/", 1)[0] if "/" in model else None   # no guess for a bare name
+    return provider.upper().replace("-", "_") + "_API_KEY" if provider else None
 
 
 def _script_env(config: AgentConfig) -> dict[str, str]:

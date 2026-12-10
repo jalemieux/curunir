@@ -1,3 +1,4 @@
+import pytest
 from src.tools.bash_tool import exec_bash
 
 
@@ -111,6 +112,18 @@ class TestScriptEnv:
         agent_config.env_keys = ["LLM_API_KEY"]
         out = exec_bash({"command": "echo $OPENROUTER_API_KEY $ANTHROPIC_API_KEY $MODEL"}, agent_config)
         assert out.split() == ["or-value", "openrouter/some-model"]
+
+    @pytest.mark.parametrize("model,key", [
+        ("openrouter/x/y", "OPENROUTER_API_KEY"), ("anthropic/claude-3", "ANTHROPIC_API_KEY"),
+        ("gpt-4o-mini", "OPENAI_API_KEY"), ("not-a-model", None), (None, None),
+    ])
+    def test_provider_key_follows_litellm(self, model, key):
+        from src.tools.bash_tool import _provider_key
+        assert _provider_key(model) == key
+
+    def test_proxy_variables_are_not_passed(self, agent_config, monkeypatch):
+        monkeypatch.setenv("HTTPS_PROXY", "http://user:pw@proxy:3128")
+        assert "pw@" not in exec_bash({"command": "env"}, agent_config)
 
     def test_the_personas_keys_reach_the_config(self, tmp_path):
         from src.container import build_agent_config, synthesize_container
