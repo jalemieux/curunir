@@ -295,3 +295,13 @@ async def test_a_symlinked_parent_of_the_audio_folder_is_refused(tmp_path, audio
     result, att = await _run_name(audio_cfg, "x.mp3")
     assert result.startswith("Error") and att == []
     assert list(elsewhere.rglob("*")) == []
+
+
+async def test_a_symlinked_parent_of_the_attachment_folder_is_allowed(tmp_path, audio_cfg):
+    """/tmp is a symlink on macOS; only the attachment folder and below are checked."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    audio_cfg.attachment_dir = str(tmp_path / "link" / "att")
+    result, att = await _run_name(audio_cfg, "x.mp3")
+    assert (real / "att" / "audio" / "x.mp3").read_bytes() == b"BYTES"

@@ -71,8 +71,12 @@ async def exec_to_audio(
 
     # The file lands in the audio folder and nowhere else: the model chose the
     # name, so a symlink there must not lead out of the folder.
-    out_dir = os.path.join(os.path.abspath(config.attachment_dir), "audio")
-    if os.path.realpath(out_dir) != out_dir:   # any symlink on the way, not only the last part
+    base = os.path.abspath(config.attachment_dir)
+    out_dir = os.path.join(base, "audio")
+    # The folder itself and its parents below the attachment folder's parent must not
+    # be symlinks. That parent may be (macOS: /tmp is /private/tmp), so it is resolved.
+    expected = os.path.join(os.path.realpath(os.path.dirname(base)), os.path.basename(base), "audio")
+    if os.path.realpath(out_dir) != expected:
         return "Error: the audio folder is, or sits under, a symlink"
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, filename)
