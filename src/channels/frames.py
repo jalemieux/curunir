@@ -64,6 +64,19 @@ def reasoning_frame(msg: OutgoingMessage) -> dict:
     return {"type": "reasoning_delta", "content": msg.reasoning, **({"agent": msg.agent} if msg.agent else {})}
 
 
+def confirm_shared_fact_frame(msg: OutgoingMessage) -> dict:
+    """Ask the user to approve one exact wording for the shared corpus.
+
+    The only way a proposal becomes an entry is the user's ``confirm_shared_fact``
+    command for this ``proposal_id`` with the same ``text``.
+    """
+    return {
+        "type": "confirm_shared_fact", "proposal_id": msg.shared_fact["proposal_id"],
+        "text": msg.shared_fact["text"], "action": "add",
+        **({"agent": msg.agent} if msg.agent else {}),
+    }
+
+
 def files_snapshot_frame(files: list[dict], *, error: str | None = None) -> dict:
     """The generated-files listing: the rows ``readers.generated_files`` returns."""
     return {"type": "files_snapshot", "files": files, **({"error": error} if error else {})}

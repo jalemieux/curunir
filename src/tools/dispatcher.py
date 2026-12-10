@@ -35,6 +35,9 @@ def _get_native_async_executor(name: str):
     if name == "to_audio":
         from src.tools.to_audio import exec_to_audio
         return exec_to_audio
+    if name == "propose_shared_fact":
+        from src.tools.shared_fact_tool import exec_propose_shared_fact
+        return exec_propose_shared_fact
     if name == "ask_agent":
         from src.tools.ask_agent import exec_ask_agent
         return exec_ask_agent
@@ -48,7 +51,7 @@ def _get_native_async_executor(name: str):
 _ASYNC_EXECUTORS_WITH_ATTACHMENTS = {"to_audio"}
 
 # Async executors that need the calling Agent (to reach its container).
-_ASYNC_EXECUTORS_WITH_AGENT = {"ask_agent", "handoff"}
+_ASYNC_EXECUTORS_WITH_AGENT = {"ask_agent", "handoff", "propose_shared_fact"}
 
 
 async def execute_tool_call(

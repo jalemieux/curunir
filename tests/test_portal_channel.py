@@ -1097,3 +1097,13 @@ async def test_files_request_for_an_unknown_agent_is_an_error(portal_server, age
         {"command": "files_request", "session_id": "tab-F", "agent": "ghost"})
     assert msg["payload"]["error"] == "unknown agent"
     assert msg["payload"]["agent"] == "ghost"
+
+
+@pytest.mark.asyncio
+async def test_shared_fact_commands_become_incoming_messages_with_the_proposal_id():
+    in_q: asyncio.Queue = asyncio.Queue()
+    ch = PortalChannel(in_queue=in_q, url="ws://x", token="t")
+    await ch._handle_user_message({"command": "confirm_shared_fact", "proposal_id": 9, "text": "a b",
+                                   "session_id": "tab-A", "agent": "x"})
+    msg = in_q.get_nowait()
+    assert (msg.command, msg.proposal_id, msg.content, msg.channel) == ("confirm_shared_fact", 9, "a b", "portal")

@@ -23,6 +23,8 @@ class IncomingMessage:
     # the listener: ``speech_end``, ``transcript``. The worker and the speaker
     # add theirs; the closing audio frame carries the durations.
     voice_stamps: dict | None = None
+    # The proposal a ``confirm_shared_fact`` / ``dismiss_shared_fact`` command is about.
+    proposal_id: int | None = None
 
 
 @dataclass
@@ -58,6 +60,10 @@ class OutgoingMessage:
     # carrying it has no reply text and is never final: channels that show
     # reasoning send it as its own frame type, and the others drop it.
     reasoning: str | None = None
+    # A pending shared fact the user is asked to confirm, ``{proposal_id, text}``
+    # (src/tools/shared_fact_tool.py). A message carrying it has no reply text:
+    # channels send it as a ``confirm_shared_fact`` frame; one that does not know it drops it.
+    shared_fact: dict | None = None
 
 
 class Channel(Protocol):

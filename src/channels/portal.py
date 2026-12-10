@@ -61,7 +61,7 @@ from src.channels._attachments import (
 from src.channels.base import IncomingMessage, OutgoingMessage
 from src.local_ui import readers
 from src.channels.frames import (
-    agent_message_frame, audio_frame, file_data_frame, files_snapshot_frame, reasoning_frame, reply_frame,
+    agent_message_frame, audio_frame, confirm_shared_fact_frame, file_data_frame, files_snapshot_frame, reasoning_frame, reply_frame,
 )
 
 
@@ -335,6 +335,17 @@ class PortalChannel:
             await self._handle_file_request(session_id, agent, payload.get("path"))
             return
 
+        if payload.get("command") in ("confirm_shared_fact", "dismiss_shared_fact"):
+            pid = payload.get("proposal_id")
+            text = payload.get("text")
+            await self.in_queue.put(IncomingMessage(
+                content=text if isinstance(text, str) else "",
+                channel="portal", session_id=session_id, reply_address={},
+                command=payload["command"], agent=agent,
+                proposal_id=pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
+            ))
+            return
+
         if payload.get("command") == "scratch_discard":
             # Ephemeral session reset — bypass the dedup window so two rapid
             # Start-overs (or a Start-over right after a switch-away) both
@@ -520,6 +531,11 @@ class PortalChannel:
         if msg.reasoning:
             payload = {**reasoning_frame(msg), "session_id": msg.session_id}
             await self._deliver(json.dumps(agent_message_frame(payload)), ephemeral=True)
+            return
+
+        if msg.shared_fact:
+            payload = {**confirm_shared_fact_frame(msg), "session_id": msg.session_id}
+            await self._deliver(json.dumps(agent_message_frame(payload)), ephemeral=False)
             return
 
         if msg.audio:

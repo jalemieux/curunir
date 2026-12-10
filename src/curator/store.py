@@ -129,6 +129,17 @@ class Curator:
             )
             return cur.lastrowid
 
+    def get(self, proposal_id: int) -> dict | None:
+        """``{agent, text, state}`` of a proposal, or None when there is none."""
+        with self._db() as con:
+            row = con.execute("SELECT agent, text, state FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+        return dict(row) if row else None
+
+    def entry_texts(self) -> list[str]:
+        """The merged entries, oldest first."""
+        with self._lock:
+            return list(self._entries().values())
+
     def reject(self, proposal_id: int, now: float | None = None) -> None:
         with self._lock, self._db() as con:
             con.execute(

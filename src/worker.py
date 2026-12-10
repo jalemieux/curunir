@@ -309,6 +309,30 @@ async def _vision_prepass(
     return out
 
 
+SHARED_FACT_COMMANDS = ("confirm_shared_fact", "dismiss_shared_fact")
+# Only the user's own browser channels may confirm; email, peers and scheduled tasks carry no such command.
+_CONFIRMING_CHANNELS = ("portal", "local_web")
+
+
+async def _handle_shared_fact_command(agent: Agent, msg: "IncomingMessage", out_queue: asyncio.Queue) -> None:
+    """The user's answer to a shared-fact card; the reply says what happened."""
+    from src.curator.confirm import confirm, dismiss
+
+    curator = getattr(agent.container, "curator", None)
+    agent_name = agent.config.agent_name
+    if curator is None or msg.channel not in _CONFIRMING_CHANNELS or not isinstance(msg.proposal_id, int):
+        logger.warning("Ignoring %s on session %s (channel %s)", msg.command, msg.session_id, msg.channel)
+        return
+    if msg.command == "confirm_shared_fact":
+        text = await confirm(curator, agent.config, agent_name, msg.proposal_id, msg.content)
+    else:
+        text = await dismiss(curator, agent_name, msg.proposal_id)
+    await out_queue.put(OutgoingMessage(
+        content=text, channel=msg.channel, session_id=msg.session_id,
+        reply_address=msg.reply_address, agent=agent_name, final=True,
+    ))
+
+
 async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio.Queue):
     """Bridge between the message queues and the agent loop.
 
@@ -338,6 +362,10 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
         # so channels stay ignorant of skills; outgoing replies go to
         # out_queue, and any synthetic prompts (e.g. /clear, /<skill>) loop
         # back through in_queue and hit the appropriate branch next iter.
+        if msg.command in SHARED_FACT_COMMANDS:
+            await _handle_shared_fact_command(agent, msg, out_queue)
+            continue
+
         if msg.command == "slash":
             ctx = SlashContext(
                 args="",
@@ -565,6 +593,11 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
             handoffs=turn.handoffs or None,
             segment=segments.final(),
         ))
+        for proposal in (turn.proposals if msg.channel in _CONFIRMING_CHANNELS else ()):
+            await out_queue.put(OutgoingMessage(
+                content="", channel=msg.channel, session_id=msg.session_id,
+                reply_address=msg.reply_address, agent=agent_name, shared_fact=proposal,
+            ))
 
 
 VOICE_WORKING_INTERVAL = 4.0  # seconds between "thinking" frames while a voice turn has not started to answer

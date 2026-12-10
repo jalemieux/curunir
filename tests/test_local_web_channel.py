@@ -6,6 +6,7 @@ Covers the read-only REST endpoints, the loopback/token auth gate on
 import asyncio
 import json
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -1175,3 +1176,29 @@ def test_api_settings_errors_and_token(client):
     assert client.put("/api/settings", json={"level": "low"}).status_code == 401
     assert client.put("/api/settings", json={"level": "extreme"}, headers=h).status_code == 400
     assert client.put("/api/settings", json=["not", "an", "object"], headers=h).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_inbound_shared_fact_commands_carry_the_proposal_id(channel):
+    await channel._handle_inbound_frame(
+        {"command": "confirm_shared_fact", "proposal_id": 4, "text": "a b", "agent": "x"})
+    await channel._handle_inbound_frame({"command": "dismiss_shared_fact", "proposal_id": True})
+    ok, bad = channel.in_queue.get_nowait(), channel.in_queue.get_nowait()
+    assert (ok.command, ok.proposal_id, ok.content, ok.agent) == ("confirm_shared_fact", 4, "a b", "x")
+    assert bad.proposal_id is None   # a bool is not an id
+
+
+@pytest.mark.asyncio
+async def test_outgoing_shared_fact_is_its_own_frame(config):
+    from src.channels.base import OutgoingMessage
+    ch = LocalWebChannel(in_queue=asyncio.Queue(), config=config, pairing_token=TOKEN)
+    sent = []
+    ch._socket = SimpleNamespace(send_text=lambda s: _append(sent, s))
+    await ch.send(OutgoingMessage(content="", channel="local_web", session_id="s", reply_address={},
+                                  agent="a", shared_fact={"proposal_id": 2, "text": "x y"}))
+    frame = json.loads(sent[0])
+    assert frame["type"] == "confirm_shared_fact" and frame["proposal_id"] == 2 and frame["session_id"] == "s"
+
+
+async def _append(lst, s):
+    lst.append(s)

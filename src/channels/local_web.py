@@ -62,7 +62,7 @@ from src.channels._attachments import (
 from src.channels.base import IncomingMessage, OutgoingMessage
 from src.llm import reasoning_kwargs
 from src.runtime_settings import REASONING_LEVELS, set_reasoning
-from src.channels.frames import audio_frame, reasoning_frame, reply_frame
+from src.channels.frames import audio_frame, confirm_shared_fact_frame, reasoning_frame, reply_frame
 from src.channels.ws import _DEFAULT_LOCALHOST_ORIGINS, _origin_allowed
 from src.config import AgentConfig
 from src.local_ui import readers
@@ -635,6 +635,16 @@ class LocalWebChannel:
                 })
             return
 
+        if command in ("confirm_shared_fact", "dismiss_shared_fact"):
+            pid, text = payload.get("proposal_id"), payload.get("text")
+            await self.in_queue.put(IncomingMessage(
+                content=text if isinstance(text, str) else "",
+                channel="local_web", session_id=sid, reply_address={},
+                command=command, agent=agent,
+                proposal_id=pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
+            ))
+            return
+
         if command == "upload":
             await self._handle_upload_frame(payload, sid, respond)
             return
@@ -825,6 +835,9 @@ class LocalWebChannel:
             return
         if msg.audio:
             await self._send_frame(ws, {**audio_frame(msg), "session_id": msg.session_id})
+            return
+        if msg.shared_fact:
+            await self._send_frame(ws, {**confirm_shared_fact_frame(msg), "session_id": msg.session_id})
             return
         if msg.attachments:
             _enrich_attachments(msg.attachments, self.project_root)

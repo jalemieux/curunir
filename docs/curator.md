@@ -15,9 +15,15 @@ It is off unless the container manifest says `curator: true`. It refuses to star
 
 About 200 characters, one line of plain text. No URL or domain, email address, phone number, or key-shaped string. Nothing that imitates prompt delimiters or a speaker label. An IP address, a line or paragraph separator and an unassigned character are refused too. Words from credentials, health, money, children and other people's details are refused. The word list is a first filter; the user's confirmation of every entry is the safeguard. At most 10 pending proposals for each agent, 100 entries and 8 KB for the file.
 
+## Proposing and confirming
+
+`propose_shared_fact(text)` (`src/tools/shared_fact_tool.py`) stores the wording as pending and tells the model to ask the user to confirm. It submits nothing. It is offered only when the curator is on, `user` is in the container's `outbound`, and the constant `OFFERED` is true; `OFFERED` stays false until the confirmation card (#752) ships.
+
+The worker sends the user a `confirm_shared_fact` frame (proposal id and the exact text) after the reply. The user's browser answers with the command `confirm_shared_fact` (id and the same text) or `dismiss_shared_fact` (id). Only a browser channel (`portal`, `local_web`) can send them; the model has no tool for it. `src/curator/confirm.py` then checks that the proposal is pending and belongs to the agent, that the text matches byte for byte, runs the label step, and merges only on `ok`. A duplicate, a conflict, or an unusable answer rejects the proposal and tells the user why.
+
 ## Not here yet
 
-The label step, the propose tool, the confirmation, retiring an entry and reading the file into the prompt are later issues. Nothing calls `submit` or `merge` yet.
+Retiring an entry and the card in the interface (#752) are later issues.
 
 ## Purge history by hand
 

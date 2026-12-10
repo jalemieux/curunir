@@ -492,6 +492,7 @@ class Container:
             raise ValueError(f"container: no Agent built for {missing}")
         self.manifest = manifest
         self.agents = agents
+        self.curator = None   # the common corpus's curator, set by run.py when the manifest turns it on
         self.queues: dict[str, asyncio.Queue] = {name: asyncio.Queue() for name in agents}
         for agent in agents.values():
             agent.container = self
