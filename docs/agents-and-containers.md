@@ -24,6 +24,18 @@ The lists do not govern network egress. `bash`, `web_fetch` and the LLM provider
 
 Inside a container, collaboration is internal and two-way. An agent asks another agent and gets the answer in its own conversation. A shared area holds what every agent needs: the user's profile, deliverables. Each agent keeps its own context, and siblings are encouraged to ask rather than read each other's files. That is convention, not enforcement, because inside a container there is nothing to protect from a sibling.
 
+### Each agent's shell is a separate user
+
+In a container with several agents, started as root (the image's default: its `Dockerfile` has no `USER` line), each agent's shell commands and skill scripts run as an OS user of their own. The process gives agent number *n* of the manifest the user id 20000 + *n* and all of them the group 19999. Its private folder is owned by that user, mode 0700. A shell started for agent A cannot read agent B's folder, with `cat`, `grep -r` or anything else. The shared area (the container root) stays readable by every agent, and `workspace/` and `uploads/` are group-writable.
+
+What an operator must know:
+
+- **It needs root and the default capabilities.** Switching user needs `CAP_SETUID`, `CAP_SETGID` and `CAP_CHOWN`, which Docker grants by default. Do not run the container with `--cap-drop ALL`, and do not run it as a non-root user: then the boot log warns "Isolation is OFF" and agents can read each other's files through the shell. One agent in the container: nothing changes.
+- **It changes who owns your files.** On first boot the private folders under `context/` (every `agents/<name>/`, and for the default agent that keeps `context: .`, its `identity.md`, `memory/`, `conversations/`, `schedules.db` and `skills/`) become owned by uids 20000 and up, mode 0700. On the host you need `sudo` to read or edit them. The root `context/` keeps its owner. Files the process writes there later are owned by root and stay readable to that agent.
+- **A volume that refuses `chown` turns it off, loudly.** NFS with root squash and some macOS and Windows bind mounts do. The log then says "Isolation is OFF" with the reason, and nothing is half applied.
+- **An agent's `HOME` is `<its folder>/.home`**, so tools that keep a cache or a config there work.
+- **What it does not cover.** The file tools (`read`, `grep`, `glob`) run in the process, not as the agent's user: they are gated separately. The shell still inherits the process's environment, so any key the container holds is visible to a command. A bash command can still reach the network. This is a boundary between agents, not a sandbox.
+
 There are two verbs, told apart by where the answer goes:
 
 | | Consult (`ask_agent`) | Transfer (`handoff`) |

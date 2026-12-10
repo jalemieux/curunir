@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from src.config import AgentConfig
+from src.isolation import run_as_kwargs
 
 
 def _resolve(path: str | Path, config: AgentConfig) -> Path:
@@ -68,7 +69,7 @@ def exec_grep(args: dict, config: AgentConfig) -> str:
             # absolute), so the model sees the same shape as before.
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=30,
-                cwd=config.repo_root,
+                cwd=config.repo_root, **run_as_kwargs(config),
             )
             return result.stdout if result.stdout else ""
         except Exception as e:

@@ -17,6 +17,7 @@ from src.channels.peer import PeerChannel
 from src.channels.portal import PortalChannel
 from src.channels.ws import WebSocketChannel
 from src.channels.router import route_outbound
+from src import isolation
 from src.config import AgentConfig, EmailChannelConfig, LocalWebConfig
 from src.container import (
     Container, build_agent_config, check_airtight, context_root, resolve_manifest, route_inbound,
@@ -185,6 +186,8 @@ async def main():
         [configs[manifest.default_agent.name].context_dir]
         + [c.context_dir for n, c in configs.items() if n != manifest.default_agent.name],
     )
+    # With several agents, run each one's shell as its own OS user (src/isolation.py).
+    isolation.apply(configs, container_root)
     # The default agent's config also carries the container-wide settings
     # (model, shared paths) the rest of boot reads.
     config = configs[manifest.default_agent.name]

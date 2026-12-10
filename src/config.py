@@ -3,6 +3,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+@dataclass(frozen=True)
+class RunAs:
+    """The OS user an agent's shell commands run as (src/isolation.py)."""
+    uid: int
+    gid: int
+    groups: tuple[int, ...] = ()
+    home: str = ""
+
+
 @dataclass
 class AgentConfig:
     """Per-agent settings.
@@ -61,6 +70,8 @@ class AgentConfig:
     # may touch a shared state file (``shared_state_files``). Used to name
     # it in the refusal a sibling gets.
     default_agent_name: str = "default"
+    # Set by src/isolation.py when a multi-agent container isolates its agents; None runs commands as the process.
+    run_as: RunAs | None = None
 
     def __post_init__(self) -> None:
         if self.shared_dir is None:
