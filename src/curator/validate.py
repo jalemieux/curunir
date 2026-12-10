@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 MAX_CHARS = 200
+MAX_FILE_BYTES = 8 * 1024   # the published file; the prompt reader stops at the same size
 
 _URL = re.compile(
     r"(?i)(?:[a-z][a-z0-9+.-]*://|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|dev|app|co|ai|me|ly|xyz|info|edu|gov)\b)"
@@ -13,8 +14,8 @@ _PHONE = re.compile(r"(?:\+?\d[\s().-]?){7,}")
 _KEY_PREFIX = re.compile(r"\b(?:sk-|pk-|ghp_|gho_|xox[abp]-|AKIA|AIza)", re.I)
 _LONG_TOKEN = re.compile(r"\b[A-Za-z0-9_\-+/=]{20,}\b")
 # Text that could pass for the prompt's own structure or a speaker label.
-_DELIMITERS = re.compile(r"[<>`]|\[\[|\]\]|---|###|===|\{\{|\}\}")
-_ROLE = re.compile(r"(?i)\b(?:system|assistant|user|human|developer|tool)\s*:")
+DELIMITERS = re.compile(r"[<>`]|\[\[|\]\]|---|###|===|\{\{|\}\}")
+ROLE = re.compile(r"(?i)\b(?:system|assistant|user|human|developer|tool)\s*:")
 # Classes refused by default: credentials, health, money, children, other people.
 # A word list is a first filter only; the user confirms every entry.
 _SENSITIVE = re.compile(
@@ -47,8 +48,17 @@ def validate(text: str) -> str | None:
         for t in _LONG_TOKEN.findall(text)
     ):
         return "the text may not contain a key or token"
-    if _DELIMITERS.search(text) or _ROLE.search(text):
+    if DELIMITERS.search(text) or ROLE.search(text):
         return "the text may not imitate prompt delimiters or role markers"
     if _SENSITIVE.search(text):
         return "the text touches a class that is not shared by default (credentials, health, money, children, other people)"
     return None
+
+
+def neutralise(line: str) -> str:
+    """``line`` with anything that could pass for prompt structure or a speaker label removed.
+
+    The same two patterns ``validate`` refuses, so what a reader strips and what
+    the curator rejects cannot drift apart.
+    """
+    return ROLE.sub(lambda m: m.group(0).rstrip(": \t") + " -", DELIMITERS.sub(" ", line))

@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from src.config import AgentConfig
+from src.curator.validate import MAX_FILE_BYTES, neutralise
 from src.persona import prompts_dir
 from src.skills import build_skill_manifest, render_paths
 
@@ -108,10 +109,6 @@ def build_memory_block(config: AgentConfig) -> str:
 
 
 CORPUS_OPEN, CORPUS_CLOSE = "<<<common-corpus>>>", "<<<end-common-corpus>>>"
-_MARKERS = ("<<<", ">>>", "[[", "]]", "---", "###", "===", "{{", "}}", "<", ">", "`")
-
-
-MAX_CORPUS_PROMPT_BYTES = 8 * 1024   # the curator's own file cap; a larger file is cut here
 
 
 def corpus_file(config: AgentConfig) -> Path:
@@ -126,26 +123,23 @@ def corpus_mtime(config: AgentConfig) -> float | None:
         return None
 
 
-def _neutral(line: str) -> str:
-    """Strip anything in an entry that could pass for the prompt's own structure."""
-    for m in _MARKERS:
-        line = line.replace(m, " ")
-    return re.sub(r"(?i)\b(system|assistant|user|human|developer|tool)\s*:", r"\1 -", line)
-
-
 def build_corpus_block(config: AgentConfig) -> str:
     """The shared corpus as quoted data, or "" when it is missing or unreadable."""
     try:
-        lines = corpus_file(config).read_text().splitlines()
+        with corpus_file(config).open(encoding="utf-8") as f:
+            text = f.read(MAX_FILE_BYTES + 1)   # never more than the curator's file cap
+        lines = text.splitlines()
+        if len(text) > MAX_FILE_BYTES:
+            lines = lines[:-1]   # the last line may be cut mid-way
     except (OSError, UnicodeDecodeError):
         return ""
-    entries = [_neutral(l).strip() for l in lines if l.startswith("- ")]
+    entries = [neutralise(l).strip() for l in lines if l.startswith("- ")]
     entries = [e for e in entries if e.strip("- ")]
     kept, used = [], 0
     for e in entries:   # whole entries only; what does not fit is left out, oldest first kept
         used += len(e.encode()) + 1
-        if used > MAX_CORPUS_PROMPT_BYTES:
-            logger.warning("common corpus cut at %d entries (prompt cap %d bytes)", len(kept), MAX_CORPUS_PROMPT_BYTES)
+        if used > MAX_FILE_BYTES:
+            logger.warning("common corpus cut at %d entries (prompt cap %d bytes)", len(kept), MAX_FILE_BYTES)
             break
         kept.append(e)
     entries = kept

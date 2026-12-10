@@ -350,7 +350,8 @@ class Agent:
         # line). Built on the first turn of a session and reused for the rest
         # of that session so auto-cache providers keep hitting the prefix cache
         # across the tool loop. External edits during a session are picked up
-        # next session.
+        # next session, except the common corpus file: its modification time is
+        # checked each turn and the prompt is rebuilt when it changed.
         self._session_prompts: dict[str, str] = {}
         self._corpus_stamps: dict[str, float | None] = {}
         # First-turn fallback timestamp for brand-new sessions that have not
@@ -406,7 +407,8 @@ class Agent:
         prompt stays byte-stable across turns within a session — required for
         auto-cache providers (OpenAI, DeepSeek, xAI, GLM via OpenRouter) to keep
         hitting the prefix cache during the tool loop. External file edits
-        during a session are picked up on the next session start. The live
+        during a session are picked up on the next session start, except the common
+        corpus file, which is checked by modification time each turn. The live
         per-turn "Current date/time" signal is *not* here — it rides outside
         the cached prefix as a trailing note in handle().
         """

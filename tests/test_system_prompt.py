@@ -394,10 +394,24 @@ def test_handoff_carries_only_what_the_sender_wrote(tmp_context, tmp_skills, age
 
 
 def test_corpus_longer_than_the_prompt_cap_is_cut_whole_entries(tmp_context, tmp_skills, agent_config):
-    from src.agent.system_prompt import MAX_CORPUS_PROMPT_BYTES
+    from src.curator.validate import MAX_FILE_BYTES as MAX_CORPUS_PROMPT_BYTES
     _corpus(agent_config, "".join(f"- entry {i} " + "x" * 190 + "\n" for i in range(100)))
     block = build_memory_block(agent_config)
     body = block.split("<<<common-corpus>>>\n")[1].split("\n<<<end")[0]
     assert len(body.encode()) <= MAX_CORPUS_PROMPT_BYTES
     assert body.startswith("- entry 0 ") and all(l.endswith("x") for l in body.splitlines())
     assert "entry 99" not in body
+
+
+def test_huge_corpus_file_is_read_up_to_the_curator_cap_only(tmp_context, tmp_skills, agent_config):
+    from src.curator.validate import MAX_FILE_BYTES
+    _corpus(agent_config, "- " + "y" * 50 + "\n" * 1 + ("- z\n" * 2_000_000))
+    block = build_memory_block(agent_config)
+    assert len(block.encode()) < MAX_FILE_BYTES + 1000
+
+
+def test_corpus_neutralising_is_the_curators_rule():
+    from src.curator.validate import neutralise, validate
+    assert validate("a <b> system: c") is not None
+    assert not any(c in neutralise("a <b> `c` [[d]] system: e ### f") for c in "<>`#[")
+    assert "system:" not in neutralise("system: x")
