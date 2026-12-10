@@ -34,9 +34,14 @@ class RateLimit:
 
     def __init__(self) -> None:
         self.buckets: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=64))
+        self._next_sweep = 0.0
 
     def __call__(self, ip: str) -> bool:
         now = time.monotonic()
+        if now >= self._next_sweep:  # an address that stopped calling must not stay in the dict
+            for key in [k for k, b in self.buckets.items() if not b or now - b[-1] > 60]:
+                del self.buckets[key]
+            self._next_sweep = now + 60
         bucket = self.buckets[ip]
         while bucket and now - bucket[0] > 60:
             bucket.popleft()

@@ -1,6 +1,8 @@
+from unittest.mock import patch
+
 import pytest
 
-from portal.net import client_ip
+from portal.net import RateLimit, client_ip
 from portal.sign_in import _rate_buckets
 
 
@@ -41,3 +43,24 @@ async def test_a_caller_cannot_dodge_the_limit_by_changing_the_first_value(clien
         codes.append(r.status_code)
     assert codes == [200, 200, 429]
     _rate_buckets.clear()
+
+
+def test_an_address_that_stopped_calling_leaves_the_dictionary():
+    limit = RateLimit()
+    with patch("portal.net.time.monotonic", return_value=1000.0):
+        limit("1.1.1.1")
+        limit("2.2.2.2")
+    assert set(limit.buckets) == {"1.1.1.1", "2.2.2.2"}
+    with patch("portal.net.time.monotonic", return_value=1200.0):  # both are over a minute old
+        limit("3.3.3.3")
+    assert set(limit.buckets) == {"3.3.3.3"}
+
+
+def test_a_recent_address_is_kept_and_still_counted():
+    limit = RateLimit()
+    with patch("portal.net.time.monotonic", return_value=1000.0), patch("portal.net.settings.rate_limit_per_min", 2):
+        assert limit("1.1.1.1") is False
+        assert limit("1.1.1.1") is False
+    with patch("portal.net.time.monotonic", return_value=1030.0), patch("portal.net.settings.rate_limit_per_min", 2):
+        assert limit("1.1.1.1") is True  # still inside its minute
+        assert "1.1.1.1" in limit.buckets
