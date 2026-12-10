@@ -1,6 +1,7 @@
 import glob as glob_module
 import os
 import re
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
@@ -369,25 +370,49 @@ def _write_refusal(path: Path, shown: str, config: AgentConfig) -> str | None:
     return _outside(shown)
 
 
-def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int) -> int:
-    """Open ``path`` for writing, checking where the open really lands.
+def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, make_parents: bool = False) -> int:
+    """Open ``path`` for writing without following any link, checking where it lands.
 
-    The agent's shell can swap a symlink in a group-writable folder between a
-    check and the write. So the parent folder is opened first and its real
-    location (``/proc/self/fd``) checked against the allow list; the file is
-    then opened inside that folder by name with ``O_NOFOLLOW``. Nothing the
-    shell does afterwards changes where the descriptor points.
+    The agent's shell can swap a symlink into a group-writable folder at any
+    moment, so nothing is checked and then used by name. The path is resolved
+    once, then walked from ``/`` one folder at a time with ``O_NOFOLLOW`` (a link
+    swapped in later makes the open fail). Before a missing folder is made, and
+    before the file is opened, the real location of the folder held open
+    (``/proc/self/fd``) is checked against the allow list. The file is opened
+    inside that folder by name, must be a regular file, and is only then truncated.
     """
     if path.name in ("", ".", ".."):
         raise ValueError(f"{shown} is not a file path")
-    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    deny = PermissionError(_outside(shown).removeprefix("Error: "))
+    cur = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        real = Path(os.readlink(f"/proc/self/fd/{parent}"))
-        if not _may_write(real / path.name, config):
-            raise PermissionError(_outside(shown).removeprefix("Error: "))
-        return os.open(path.name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, 0o666, dir_fd=parent)
+        real = Path("/")
+        for part in path.parent.resolve().parts[1:]:
+            try:
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+            except FileNotFoundError:
+                if not make_parents:
+                    raise
+                if not _may_write(real / part, config):
+                    raise deny
+                os.mkdir(part, 0o777, dir_fd=cur)
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+            os.close(cur)
+            cur = nxt
+            real = real / part
+        held = Path(os.readlink(f"/proc/self/fd/{cur}"))
+        if not _may_write(held / path.name, config):
+            raise deny
+        # No O_TRUNC here: truncate only after the descriptor is known to be a regular file.
+        fd = os.open(path.name, (flags & ~os.O_TRUNC) | os.O_NOFOLLOW | os.O_CLOEXEC, 0o666, dir_fd=cur)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise PermissionError(f"{shown} is not a regular file")
+        if flags & os.O_TRUNC:
+            os.ftruncate(fd, 0)
+        return fd
     finally:
-        os.close(parent)
+        os.close(cur)
 
 
 def exec_edit(args: dict, config: AgentConfig) -> str:
@@ -445,12 +470,12 @@ def exec_write(args: dict, config: AgentConfig) -> str:
         refusal = _write_refusal(path, args["file_path"], config) or _shared_state_refusal(path, args["file_path"], config)
         if refusal:
             return refusal
-        path.parent.mkdir(parents=True, exist_ok=True)
         if config.run_as is not None:
-            fd = _open_for_write(path, args["file_path"], config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+            fd = _open_for_write(path, args["file_path"], config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
             with os.fdopen(fd, "w") as f:
                 f.write(args["content"])
         else:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(args["content"])
         return f"Wrote {len(args['content'])} bytes to {args['file_path']}"
     except Exception as e:

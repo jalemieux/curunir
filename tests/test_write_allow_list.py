@@ -118,3 +118,66 @@ def test_edit_with_no_match_leaves_the_file_alone(tmp_path):
     f.write_text("abc")
     assert "not found" in exec_edit({"file_path": str(f), "old_string": "zzz", "new_string": "y"}, c)
     assert f.read_text() == "abc"
+
+
+def test_new_parent_folders_are_made_only_inside_the_roots(tmp_path, monkeypatch):
+    from src.tools import fs_tools
+    c = cfg(tmp_path)
+    assert write(c, tmp_path / "root/workspace/a/b/c.txt").startswith("Wrote")
+    monkeypatch.setattr(fs_tools, "_write_refusal", lambda *a: None)
+    assert "outside the folders" in write(c, tmp_path / "newdir/sub/f.txt")
+    assert not (tmp_path / "newdir").exists()
+    (tmp_path / "root/workspace/dirlink").symlink_to(tmp_path)
+    assert "outside the folders" in write(c, tmp_path / "root/workspace/dirlink/made/f.txt")
+    assert not (tmp_path / "made").exists()
+
+
+def test_a_pipe_is_not_opened_for_writing(tmp_path, monkeypatch):
+    import os
+    from src.tools import fs_tools
+    c = cfg(tmp_path)
+    fifo = tmp_path / "root/workspace/fifo"
+    os.mkfifo(fifo)
+    monkeypatch.setattr(fs_tools, "_write_refusal", lambda *a: None)
+    # O_NONBLOCK keeps a bad open from hanging the test; the tool itself must refuse.
+    monkeypatch.setattr(os, "O_CREAT", os.O_CREAT | os.O_NONBLOCK)
+    reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)   # so the write-open would succeed
+    try:
+        assert "not a regular file" in write(c, fifo)
+    finally:
+        os.close(reader)
+
+
+def test_swapping_a_name_between_file_and_link_in_a_loop_never_escapes(tmp_path):
+    import os
+    import threading
+    c = cfg(tmp_path)
+    outside = tmp_path / "src"
+    outside.mkdir()
+    victim = outside / "worker.py"
+    victim.write_text("keep")
+    name = tmp_path / "root/workspace/a"
+    stop = threading.Event()
+
+    def swap():
+        while not stop.is_set():
+            for make in (lambda: name.write_text("x"), lambda: name.symlink_to(victim)):
+                try:
+                    name.unlink()
+                except FileNotFoundError:
+                    pass
+                try:
+                    make()
+                except OSError:
+                    pass
+
+    t = threading.Thread(target=swap)
+    t.start()
+    try:
+        for _ in range(3000):
+            write(c, name)
+            exec_edit({"file_path": str(name), "old_string": "x", "new_string": "y"}, c)
+    finally:
+        stop.set()
+        t.join()
+    assert victim.read_text() == "keep"
