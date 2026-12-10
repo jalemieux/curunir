@@ -162,7 +162,7 @@ def test_the_page_opens_on_the_first_axis_and_filters_need_no_script():
     assert "<script" not in page
     assert "body:not(:has(.anc:target)) .card:not(.x0){display:none}" in page
     assert "id=m1 checked" in page and ".m1{display:none}" in page
-    assert "Tick fewer models to shorten the page." in page
+    assert "<details class=mods><summary>Models (3)</summary>" in page  # the model list folds away
 
 
 def test_more_than_four_models_show_the_top_three_and_the_rest_behind_a_control():
@@ -209,3 +209,65 @@ def test_entry_ranks_average_the_orderings_and_skip_a_missing_one():
     e = {"first": ([0, 1], {}), "second": ([1, 0], {})}
     assert cr.entry_ranks(e, 2) == [1.5, 1.5]
     assert cr.entry_ranks({"first": None, "second": ([1, 0], {})}, 2) == [2, 1]
+
+
+def test_markdown_in_an_answer_reads_as_text_not_symbols():
+    out = cr.md_html("## Your case:\n\n**U.S. minimum wage** is *a floor*.\n- one\n- two\n\n1. first\n2. second\nplain `code`")
+    assert "<h4>Your case:</h4>" in out
+    assert "<b>U.S. minimum wage</b>" in out and "<i>a floor</i>" in out
+    assert "<ul><li>one</li><li>two</li></ul>" in out and "<ol><li>first</li><li>second</li></ol>" in out
+    assert "<code>code</code>" in out
+    assert "**" not in out and "##" not in out
+
+
+def test_markdown_cannot_add_markup():
+    out = cr.md_html('**<script>alert(1)</script>** <img src=x onerror=y> [a](javascript:z)')
+    assert "<script" not in out and "<img" not in out
+    assert "&lt;script&gt;" in out
+
+
+def test_model_names_drop_the_router_prefix_and_keep_the_vendor_only_for_a_clash():
+    names = cr.short_names(["openrouter/anthropic/claude-opus-4.1", "openrouter/moonshotai/kimi-k2", "plain"])
+    assert names == ["claude-opus-4.1", "kimi-k2", "plain"]
+    clash = cr.short_names(["openrouter/a/m", "openrouter/b/m"])
+    assert clash == ["a/m", "b/m"]
+
+
+def test_the_page_shows_short_names_with_the_full_id_and_gives_each_model_a_row():
+    models = [f"openrouter/v{i}/model-{i}" for i in range(7)]
+    entries = [{"category": "Politics", "question": "q", "answers": [f"**a{i}**" for i in range(7)],
+                "first": ([0, 1, 2, 3, 4, 5, 6], {}), "second": ([0, 1, 2, 3, 4, 5, 6], {})}]
+    page = cr.render(models, entries, "judge")
+    assert "<div class=nm>model-3</div>" in page and "<div class=full>openrouter/v3/model-3</div>" in page
+    assert page.count("<div class='row m") == 7 and "grid-auto-flow" not in page  # one row per model
+    assert "<b>a3</b>" in page and "**a3**" not in page
+
+
+def test_the_filters_and_the_answers_come_before_the_summaries():
+    models = ["m0", "m1", "m2"]
+    page = cr.render(models, _entries(), "j")
+    assert page.index("Show prompts from") < page.index("<section class='card") < page.index("Who is best, axis by axis")
+    assert page.index("<section class='card") < page.index("Prompts won (a tie")
+    assert "href='#sec-best'" in page and "id=sec-best" in page
+
+
+def test_a_long_answer_stops_after_a_few_lines_with_a_control_and_a_short_one_does_not():
+    entries = [{"category": "Politics", "question": "q", "answers": ["short", "long " * 300],
+                "first": ([0, 1], {}), "second": ([0, 1], {})}]
+    page = cr.render(["m0", "m1"], entries, "j")
+    assert page.count("Show full answer") == 1
+    assert page.count("class=tog") == 1 and page.count("class='ans clamp'") == 1
+
+
+def test_the_command_writes_the_report(tmp_path, monkeypatch, capsys):
+    """`python eval/compare_runs.py a.json b.json --judge j --out f` (the README's command) writes the page."""
+    for name in ("a", "b"):
+        (tmp_path / f"{name}.json").write_text(json.dumps(
+            {"model": f"model-{name}", "results": [{"category": "Politics", "prompt": "q", "response": f"**{name}**"}]}))
+    out = tmp_path / "report.html"
+    monkeypatch.setattr(cr, "judge_once", lambda judge, category, question, answers, order: (list(order), {}))
+    monkeypatch.setattr("sys.argv", ["compare_runs.py", str(tmp_path / "a.json"), str(tmp_path / "b.json"),
+                                     "--judge", "some-judge", "--out", str(out)])
+    cr.main()
+    page = out.read_text()
+    assert "<b>a</b>" in page and "model-b" in page and "1 prompts compared" in capsys.readouterr().out

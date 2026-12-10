@@ -229,15 +229,89 @@ fieldset{border:1px solid var(--bd);border-radius:.75rem;padding:.4rem .8rem .6r
 .ctl input{width:1.1rem;height:1.1rem}
 .pw{margin:0;padding-left:1.2rem}
 .showing span{display:none}.showing{font-weight:600}
-.cols{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));margin:.6rem 0 0}
-.col{border:1px solid var(--bd);border-radius:.75rem;padding:.8rem;background:var(--bg)}
-.col.top{border:2px solid var(--ac)}.col .nm{font-weight:700;font-size:1.05rem}.col .rk{color:var(--muted);font-size:.85rem}
-.why{margin:.4rem 0;font-weight:500}.ans{white-space:pre-wrap;margin:.4rem 0 0;overflow-wrap:anywhere}
+.rows{margin:.6rem 0 0}
+.row{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:1rem;border-top:1px solid var(--bd);padding:.75rem 0}.row:first-child{border-top:0}
+.row.top{border-left:3px solid var(--ac);padding-left:.75rem}
+.row .nm{font-weight:700;overflow-wrap:anywhere}.row .full{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}.row .rk{color:var(--muted);font-size:.85rem}
+.clamp{max-height:8.5rem;overflow:hidden;position:relative}.clamp::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2.2rem;background:linear-gradient(transparent,var(--bg))}
+.cl:checked~.clamp{max-height:none}.cl:checked~.clamp::after{display:none}
+.tog{display:inline-block;margin-top:.25rem;color:var(--ac);cursor:pointer;font-size:.9rem}.tog .fewer,.cl:checked~.tog .full-ans{display:none}.cl:checked~.tog .fewer{display:inline}
+.cl{position:absolute;opacity:0;pointer-events:none}.cl:focus-visible~.tog{outline:2px solid var(--ac);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.5rem 0}
+.mods summary{cursor:pointer;color:var(--ac);min-height:2.5rem;display:inline-flex;align-items:center}
+.links a{margin-right:1rem}
+@media (max-width:40rem){.row{grid-template-columns:1fr;gap:.3rem}}
+.why{margin:.4rem 0;font-weight:500}.ans{margin:.4rem 0 0;overflow-wrap:anywhere}.ans p{margin:.4rem 0}.ans h4{margin:.7rem 0 .2rem;font-size:1rem}.ans ul,.ans ol{margin:.3rem 0;padding-left:1.2rem}.ans code{background:var(--panel);border-radius:.25rem;padding:0 .25rem}
 .card{border:1px solid var(--bd);border-radius:.75rem;padding:1rem;margin:1rem 0}
 .how{font-size:.9rem;color:var(--muted);margin:.5rem 0}
 .anc{display:block;height:0}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 """
+
+
+def short_names(models: list[str]) -> list[str]:
+    """What tells the models apart, without the router prefix: `openrouter/anthropic/claude-x`
+    shows as `claude-x`. Two models that end alike keep their vendor as well."""
+    parts = [[p for p in m.split("/") if p and p != "openrouter"] or [m] for m in models]
+    last = [p[-1] for p in parts]
+    return [("/".join(p[-2:]) if last.count(last[i]) > 1 else last[i]) for i, p in enumerate(parts)]
+
+
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_ITAL = re.compile(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])")
+_CODE = re.compile(r"`([^`\n]+)`")
+_LIST = re.compile(r"^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$")
+
+
+def md_html(text: str) -> str:
+    """The few Markdown forms a model uses in an answer (headings, bold, italic, code, lists,
+    paragraphs) as HTML, so the models are compared on what they say and not on their symbols.
+    Everything is escaped first and the tags are only the ones made here, so a hostile answer
+    cannot add markup."""
+    def inline(t: str) -> str:
+        t = html.escape(t)
+        t = _CODE.sub(r"<code>\1</code>", t)
+        t = _BOLD.sub(r"<b>\1</b>", t)
+        return _ITAL.sub(r"<i>\1</i>", t)
+
+    out: list[str] = []
+    para: list[str] = []
+    items: list[str] = []
+    kind = ""
+
+    def flush_para():
+        if para:
+            out.append("<p>" + "<br>".join(inline(x) for x in para) + "</p>")
+            para.clear()
+
+    def flush_list():
+        nonlocal kind
+        if items:
+            out.append(f"<{kind}>" + "".join(f"<li>{inline(x)}</li>" for x in items) + f"</{kind}>")
+            items.clear()
+        kind = ""
+
+    for line in text.splitlines():
+        if not line.strip():
+            flush_para(); flush_list()
+            continue
+        h = re.match(r"^\s*#{1,6}\s+(.*?)\s*#*\s*$", line)
+        m = _LIST.match(line)
+        if h:
+            flush_para(); flush_list()
+            out.append(f"<h4>{inline(h.group(1))}</h4>")
+        elif m:
+            flush_para()
+            want = "ul" if m.group(1) else "ol"
+            if kind and kind != want:
+                flush_list()
+            kind = want
+            items.append(m.group(3))
+        else:
+            flush_list()
+            para.append(line.strip())
+    flush_para(); flush_list()
+    return "".join(out)
 
 
 def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0) -> str:
@@ -250,6 +324,8 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
     """
     esc = html.escape
     n = len(models)
+    full_names = models
+    models = short_names(models)  # what a reader sees; the full ids stay in the answer headers
     cats = list(dict.fromkeys(e["category"] for e in entries))
     means = {c: v for c, v in mean_ranks(entries, n).items()}
     for c in cats:
@@ -344,32 +420,42 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
             if j:
                 reasons.update({i: v for i, v in j[1].items() if i not in reasons})
         by_rank = sorted(range(n), key=lambda i: (per_entry[k][i] is None, per_entry[k][i] or 0))
-        cols = "".join(
-            f"<div class='col m{i}{' top' if per_entry[k][i] == 1 else ''}'><div class=nm>{esc(models[i])}</div>"
-            f"<div class=rk>{rank_label(e, i, n)}</div><div class=why>{esc(reasons.get(i, ''))}</div>"
-            f"<p class=ans>{esc(e['answers'][i])}</p></div>" for i in by_rank)
+        def row(k: int, i: int) -> str:
+            ans = str(e["answers"][i])
+            long = len(ans) > 700 or ans.count("\n") > 8  # no script, so a guess: long ones stop after about six lines
+            body = (f"<input type=checkbox class=cl id=f{k}_{i} aria-label='Show the full answer'>"
+                    f"<div class='ans clamp'>{md_html(ans)}</div>"
+                    f"<label class=tog for=f{k}_{i}><span class=full-ans>Show full answer</span><span class=fewer>Show less</span></label>"
+                    if long else f"<div class=ans>{md_html(ans)}</div>")
+            return (f"<div class='row m{i}{' top' if per_entry[k][i] == 1 else ''}'><div><div class=nm>{esc(models[i])}</div>"
+                    f"<div class=full>{esc(full_names[i])}</div><div class=rk>{rank_label(e, i, n)}</div></div>"
+                    f"<div><div class=why>{esc(reasons.get(i, ''))}</div>{body}</div></div>")
+
+        rows = "".join(row(k, i) for i in by_rank)
         cards += (f"<section class='card x{axis_no[e['category']]}'><div class=muted>{esc(e['category'])}"
                   f"{' ' + CONT if k in contested else ''}</div><h3>{esc(e['question'])}</h3>"
-                  f"<div class=big>{best_line(k)}</div><div class=cols>{cols}</div></section>")
+                  f"<div class=big>{best_line(k)}</div><div class=rows>{rows}</div></section>")
 
     left_out = f" ({dropped} left out: not answered by every run)" if dropped else ""
     return (
         f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
         f"<title>Dialogue comparison</title><style>{REPORT_CSS}{css}</style><div class=wrap>"
-        f"<h1>Dialogue comparison</h1><p class=muted>Judge: {esc(judge)}. {len(entries)} prompts compared{left_out}.</p>"
-        f"<h2>Who is best, axis by axis</h2><div class=box><p class=head>Number next to a name: average rank out of {n} "
-        f"models. <b>Lower is better</b>: 1.0 means first on every prompt.</p>{axis_html}</div>"
+        f"<h1>Dialogue comparison</h1><p class=muted>Judge: {esc(judge)}. {len(entries)} prompts compared{left_out}, {n} models.</p>"
         f"<div class=ctl><div class=seg role=group aria-label='Show prompts from'><span class=lg>Show prompts from</span>{seg}</div>"
-        f"<fieldset><legend>Show answers from</legend>{boxes}<p class=how>Tick fewer models to shorten the page.</p></fieldset></div>"
-        f"<h2>Read these first: contested prompts</h2><ul>{read_first}</ul>"
+        f"<details class=mods><summary>Models ({n})</summary><fieldset><legend>Show answers from</legend>{boxes}</fieldset></details></div>"
+        f"<p class='links'><a href='#sec-best'>Who is best</a><a href='#sec-contested'>Contested prompts</a>"
+        f"<a href='#sec-won'>Prompts won</a></p>"
+        f"{anchors}<p class=showing aria-live=polite>Showing: {showing}</p>"
+        f"<p class=how>Best answer first within each prompt. The page opens on the first axis; "
+        f"use “Show prompts from” to change it.</p>{cards}"
+        f"<h2 id=sec-best>Who is best, axis by axis</h2><div class=box><p class=head>Number next to a name: average rank out of {n} "
+        f"models. <b>Lower is better</b>: 1.0 means first on every prompt.</p>{axis_html}</div>"
+        f"<h2 id=sec-contested>Read these first: contested prompts</h2><ul>{read_first}</ul>"
         f"<p class=how><b>How to read ranks.</b> The judge ranks every prompt twice, with the answers in opposite orders, "
         f"to cancel the bias of reading one first. When both rankings agree you see one rank (“1st of {n}”). "
         f"When they disagree you see both (“1st or 2nd of {n}”) and the prompt is marked {CONT}. "
         f"An average like 2.5 is an average of ranks, not an error. Tied models share a number (“=1.”).</p>"
-        f"<h2>Prompts won (a tie counts for each tied model)</h2><ul class=pw>{pw}</ul>"
-        f"{anchors}<h2>Answers</h2><p class=showing aria-live=polite>Showing: {showing}</p>"
-        f"<p class=how>Best first within each prompt. Every answer is shown in full. The page opens on the first axis; "
-        f"use “Show prompts from” to change it.</p>{cards}</div></html>"
+        f"<h2 id=sec-won>Prompts won (a tie counts for each tied model)</h2><ul class=pw>{pw}</ul></div></html>"
     )
 
 
