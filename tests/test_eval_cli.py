@@ -44,8 +44,12 @@ def test_free_port_is_usable():
 
 STUB = textwrap.dedent("""
     import os, socket, time
+    # Like the real server (run.py): the token is on disk before the port accepts, and it is
+    # renamed into place, so a client that sees the port never sees a missing or empty file.
+    root = os.environ["CURUNIR_CONTEXT_ROOT"]
+    open(root + "/.ws-token.tmp", "w").write("t")
+    os.replace(root + "/.ws-token.tmp", root + "/.ws-token")
     s = socket.socket(); s.bind(("127.0.0.1", int(os.environ["WS_PORT"]))); s.listen()
-    open(os.environ["CURUNIR_CONTEXT_ROOT"] + "/.ws-token", "w").write("t")
     time.sleep(60)
 """)
 
