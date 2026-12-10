@@ -15,7 +15,6 @@
 
 import { convGroup } from "./conversations.js";
 import { relativeTime } from "./time.js";
-export { relativeTime };
 
 export function fmtBytes(n) {
   n = n || 0;
