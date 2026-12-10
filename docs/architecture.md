@@ -69,6 +69,9 @@ One way to open a store: `src/sqlite_util.py`, `connect(path, readonly=, pragmas
 ### Configuration
 Settings live in three places: `AgentConfig` fields (`src/config.py`), the container manifest (`src/container.py`), and `os.environ`. One way for a channel that has a config dataclass: the dataclass reads its own environment in `from_env`, and `run.py:main` calls it with `os.environ` (`EmailChannelConfig`, `LocalWebConfig` in `src/config.py`). The WebSocket, portal and peer channels have no config dataclass, so `run.py:main` still reads their variables. Secrets are env only. One setting is also changed at run time: the reasoning level (`src/runtime_settings.py`). The order is the level saved in `<context>/settings.json`, then `REASONING_EFFORT`, then off; a saved choice, including a saved off, beats the environment, and boot logs one line when it does.
 
+### One way to read or write a file as an agent
+One way: the fs tools (`src/tools/fs_tools.py`) and `attach` go through `_resolve`, which refuses a path inside `AgentConfig.refused_roots` (the private data of sibling agents, filled by `src/container.py`). Do not open a file for a tool with `Path(...)` and skip it. `grep` and `glob` over a parent folder skip refused subtrees. Not covered: `bash` (a separate OS user per agent is a later change); `src/artifacts.py` also calls `_resolve`.
+
 ### Errors and logging
 One way: module `logging.getLogger(__name__)`, configured once in `run.py:_configure_logging`. A tool never raises to the loop: executors return `"Error: ..."` strings and `Agent._run_tool_call` is the backstop.
 

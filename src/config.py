@@ -3,6 +3,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+# What belongs to one agent when its context dir is the container root (the
+# legacy agent keeps ``context: .``, and the root is also the shared area).
+# One list for the fs gate (src/container.py) and the per-agent users for bash.
+PRIVATE_NAMES = (
+    "identity.md", "memory", "conversations", "skills",
+    "schedules.db", "schedules.db-wal", "schedules.db-shm", "schedules.db-journal",
+    ".home",
+)
+
+
 @dataclass
 class AgentConfig:
     """Per-agent settings.
@@ -61,6 +71,9 @@ class AgentConfig:
     # may touch a shared state file (``shared_state_files``). Used to name
     # it in the refusal a sibling gets.
     default_agent_name: str = "default"
+    # Roots this agent's fs tools refuse: the private data of its sibling
+    # agents. Filled by the container; empty with one agent.
+    refused_roots: list[Path] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.shared_dir is None:

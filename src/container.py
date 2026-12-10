@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Mapping
 import yaml
 
 from src.channels.base import IncomingMessage, OutgoingMessage
-from src.config import AgentConfig
+from src.config import PRIVATE_NAMES, AgentConfig
 from src.persona import DEFAULT_PERSONA, load_persona
 from src.voice.speaker import registry as voice_speakers
 
@@ -407,18 +407,34 @@ def check_airtight(
                 raise ValueError(message)
 
 
-def build_agent_config(entry: AgentEntry, root: Path, **overrides) -> AgentConfig:
+def private_roots(entry: AgentEntry, root: Path) -> list[Path]:
+    """The paths of this agent that its siblings' fs tools must refuse."""
+    context = entry.context_dir(root)
+    if context == Path(root):
+        return [context / name for name in PRIVATE_NAMES]
+    return [context]
+
+
+def build_agent_config(
+    entry: AgentEntry, root: Path, manifest: ContainerManifest | None = None, **overrides,
+) -> AgentConfig:
     """An ``AgentConfig`` for one manifest entry.
 
     Private paths derive from the entry's context dir and shared paths from
     the container root (``AgentConfig.for_agent``); the persona sets the
     allowlist. ``overrides`` are the env-derived settings ``run.py`` applies
-    to every agent (model, limits, vision, ...).
+    to every agent (model, limits, vision, ...). With a ``manifest``, the
+    agent's fs tools refuse the private data of every other agent in it.
     """
     persona = load_persona(entry.persona)
     kwargs: dict = {"persona": entry.persona}
     if persona.skills:
         kwargs["skill_allowlist"] = persona.skills
+    if manifest is not None:
+        kwargs["refused_roots"] = [
+            p for other in manifest.agents if other.name != entry.name
+            for p in private_roots(other, root)
+        ]
     kwargs.update(overrides)
     return AgentConfig.for_agent(
         entry.name, entry.context_dir(root), root,

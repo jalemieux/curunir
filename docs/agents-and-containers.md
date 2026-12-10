@@ -22,7 +22,7 @@ The lists do not govern network egress. `bash`, `web_fetch` and the LLM provider
 
 ## Agent collaboration inside a container
 
-Inside a container, collaboration is internal and two-way. An agent asks another agent and gets the answer in its own conversation. A shared area holds what every agent needs: the user's profile, deliverables. Each agent keeps its own context, and siblings are encouraged to ask rather than read each other's files. That is convention, not enforcement, because inside a container there is nothing to protect from a sibling.
+Inside a container, collaboration is internal and two-way. An agent asks another agent and gets the answer in its own conversation. A shared area holds what every agent needs: the user's profile, deliverables. Each agent keeps its own context, and siblings ask rather than read each other's files. The file tools enforce this: `read`, `grep`, `glob`, `edit`, `write` and `attach` refuse a path inside a sibling's private data, after `..` and symlinks are resolved, and `grep` and `glob` over a parent folder skip it. Each agent's refused list is `AgentConfig.refused_roots`, filled by `src/container.py`. A container with one agent refuses nothing. The `bash` tool is not covered: it still runs as one OS user, so a shell command can read a sibling's files until bash is isolated too. An agent whose context is the container root (`context: .`, the legacy layout) shares that root with the container, so only the names in `PRIVATE_NAMES` (`src/config.py`) are refused.
 
 There are two verbs, told apart by where the answer goes:
 
