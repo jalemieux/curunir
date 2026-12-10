@@ -1,3 +1,4 @@
+import os
 from datetime import date
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -204,3 +205,57 @@ class TestSpeechRewritePrompt:
         prompt = SPEECH_REWRITE_PROMPT.lower()
         # OpenAI tts-1/tts-1-hd read SSML literally — the prompt must forbid it.
         assert "ssml" in prompt
+
+
+# --- the file name is the model's: it stays in the audio folder (#762) ---
+
+async def _run_name(config, filename):
+    resp = MagicMock()
+    resp.content = b"BYTES"
+    client = MagicMock()
+    client.audio.speech.create = AsyncMock(return_value=resp)
+    attachments: list[dict] = []
+    with patch("src.tools.to_audio.call_llm", new_callable=AsyncMock,
+               return_value=LLMResponse(text="Script.", tool_calls=None)), \
+         patch("src.tools.to_audio.AsyncOpenAI", return_value=client):
+        result = await exec_to_audio({"content": "hi", "filename": filename}, config, attachments)
+    return result, attachments
+
+
+@pytest.fixture
+def audio_cfg(tmp_path, agent_config):
+    agent_config.attachment_dir = str(tmp_path / "att")
+    return agent_config
+
+
+async def test_plain_name_is_written_in_the_audio_folder(tmp_path, audio_cfg):
+    result, att = await _run_name(audio_cfg, "x.mp3")
+    assert att[0]["path"] == str(tmp_path / "att" / "audio" / "x.mp3")
+    assert (tmp_path / "att" / "audio" / "x.mp3").read_bytes() == b"BYTES"
+
+
+@pytest.mark.parametrize("make", [
+    lambda t: str(t / "outside.mp3"),                  # absolute name
+    lambda t: "../../outside.mp3",                     # ../ name
+])
+async def test_absolute_and_dotdot_names_stay_in_the_folder(tmp_path, audio_cfg, make):
+    result, att = await _run_name(audio_cfg, make(tmp_path))
+    assert not (tmp_path / "outside.mp3").exists()
+    assert att[0]["path"] == str(tmp_path / "att" / "audio" / "outside.mp3")
+
+
+async def test_symlink_in_the_folder_does_not_lead_out(tmp_path, audio_cfg):
+    audio = tmp_path / "att" / "audio"
+    audio.mkdir(parents=True)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep")
+    (audio / "link.mp3").symlink_to(victim)
+    result, att = await _run_name(audio_cfg, "link.mp3")
+    assert result.startswith("Error")
+    assert att == [] and victim.read_text() == "keep"
+
+
+async def test_empty_or_dot_name_gets_the_default(tmp_path, audio_cfg):
+    for name in ("", "..", "a/.."):
+        result, att = await _run_name(audio_cfg, name)
+        assert os.path.dirname(att[0]["path"]) == str(tmp_path / "att" / "audio")

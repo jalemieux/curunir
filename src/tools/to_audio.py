@@ -65,7 +65,17 @@ async def exec_to_audio(
 
     voice = args.get("voice") or config.tts_voice
     model = args.get("model") or config.tts_model
-    filename = args.get("filename") or f"digest-{date.today().isoformat()}.mp3"
+    filename = os.path.basename(args.get("filename") or "")
+    if filename in ("", ".", ".."):
+        filename = f"digest-{date.today().isoformat()}.mp3"
+
+    # The file lands in the audio folder and nowhere else: the model chose the
+    # name, so a symlink there must not lead out of the folder.
+    out_dir = os.path.join(os.path.abspath(config.attachment_dir), "audio")
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, filename)
+    if os.path.dirname(os.path.realpath(out_path)) != os.path.realpath(out_dir):
+        return f"Error: {filename!r} is not a file name in the audio folder"
 
     try:
         rewrite = await call_llm(
@@ -98,9 +108,6 @@ async def exec_to_audio(
         logger.warning("to_audio TTS failed: %s", exc)
         return f"Error: text-to-speech failed: {exc}"
 
-    out_dir = os.path.join(os.path.abspath(config.attachment_dir), "audio")
-    os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, filename)
     with open(out_path, "wb") as f:
         f.write(audio_bytes)
 
