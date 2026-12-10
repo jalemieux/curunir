@@ -14,6 +14,7 @@
 // Canonical home: portal/static/chat/ (served by the portal and, at /static/chat, by the local console). See the design doc:
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
+import { slashQuery as parseSlash, filterSkills } from "./skills.js";
 import { createWork, hasThinking, workPlainText } from "./work.js";
 import { chipText, levelName, renderThinkingOptions, unsupportedText } from "./thinking.js";
 import {
@@ -889,10 +890,7 @@ export function createChat(config) {
   }
 
   // "/" followed by no space: the text typed so far filters the list.
-  function slashQuery() {
-    const m = /^\/(\S*)$/.exec(inputEl.value);
-    return m ? m[1].toLowerCase() : null;
-  }
+  const slashQuery = () => parseSlash(inputEl.value);
   function renderSlash() {
     const q = slashQuery() ?? "";
     slashItems = [];
@@ -901,11 +899,7 @@ export function createChat(config) {
       slashEl.innerHTML = '<div class="cu-skills-empty">Loading\u2026</div>';
       return;
     }
-    for (const sk of skillsCache) {
-      if (!q || sk.name.toLowerCase().includes(q) || sk.display_name.toLowerCase().includes(q) || sk.summary.toLowerCase().includes(q)) slashItems.push({ skill: sk });
-    }
-    const cmds = SKILLS_CONFIG.filter((c) => !q || c.label.toLowerCase().includes(q) || c.command.toLowerCase().includes(q));
-    for (const c of cmds) slashItems.push({ cmd: c });
+    slashItems = filterSkills(skillsCache, SKILLS_CONFIG, q);
     if (!slashItems.length) {
       slashEl.innerHTML = '<div class="cu-skills-empty">' + (skillsCache.length ? "No matches." : "No skills available yet.") + "</div>";
       return;
