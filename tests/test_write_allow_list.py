@@ -1,0 +1,89 @@
+"""write and edit when isolation is on: only the agent's own folders (issue 759)."""
+import pytest
+
+from src.config import AgentConfig, RunAs
+from src.tools.fs_tools import exec_edit, exec_write
+
+RUN_AS = RunAs(uid=20001, gid=19999, groups=(19999,))
+
+
+@pytest.fixture(autouse=True)
+def private_tmp(tmp_path, monkeypatch):
+    """pytest's tmp_path is under /tmp; the real temp folder is allowed, so point it elsewhere."""
+    import tempfile
+    t = tmp_path / "systmp"
+    t.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(t))
+    return t
+
+
+def cfg(tmp_path, *, default=False, isolated=True, legacy=False):
+    shared = tmp_path / "root"
+    ctx = shared if legacy else shared / "agents" / "a"
+    for d in (ctx, shared / "workspace", shared / "uploads", shared / "corpus", tmp_path / "att"):
+        d.mkdir(parents=True, exist_ok=True)
+    return AgentConfig(
+        repo_root=tmp_path, context_dir=ctx, shared_dir=shared, is_default=default,
+        attachment_dir=str(tmp_path / "att"), run_as=RUN_AS if isolated else None,
+    )
+
+
+def write(c, path):
+    return exec_write({"file_path": str(path), "content": "x"}, c)
+
+
+@pytest.mark.parametrize("rel", ["src/tools/fs_tools.py", "run.py", "root/corpus/common-corpus.txt",
+                                 "root/.curator/repo/x", "root/profile.md", "root/agents/b/memory/x"])
+def test_refused_outside_the_allowed_folders(tmp_path, rel):
+    c = cfg(tmp_path)
+    assert "outside the folders" in write(c, tmp_path / rel)
+    assert not (tmp_path / rel).exists()
+
+
+def test_absolute_path_and_dotdot_and_symlink_are_refused(tmp_path):
+    c = cfg(tmp_path)
+    assert "outside" in exec_write({"file_path": "/etc/cron.d/x", "content": "x"}, c)
+    assert "outside" in write(c, tmp_path / "root/workspace/../../run.py")
+    (tmp_path / "root/workspace/link").symlink_to(tmp_path / "src")
+    (tmp_path / "src").mkdir()
+    assert "outside" in write(c, tmp_path / "root/workspace/link/evil.py")
+    assert not (tmp_path / "src/evil.py").exists()
+
+
+@pytest.mark.parametrize("rel", ["root/agents/a/memory/n.md", "root/agents/a/skills/s/SKILL.md",
+                                 "root/workspace/generated/r.md", "root/uploads/u.txt", "att/t.txt"])
+def test_allowed_folders(tmp_path, rel):
+    assert write(cfg(tmp_path), tmp_path / rel).startswith("Wrote")
+
+
+def test_temp_folder_is_allowed(tmp_path, private_tmp):
+    assert write(cfg(tmp_path), private_tmp / "f").startswith("Wrote")
+
+
+def test_only_the_default_agent_writes_profile(tmp_path):
+    assert write(cfg(tmp_path, default=True), tmp_path / "root/profile.md").startswith("Wrote")
+    assert "Error" in write(cfg(tmp_path, default=False), tmp_path / "root/profile.md")
+
+
+def test_edit_is_gated_too(tmp_path):
+    c = cfg(tmp_path)
+    (tmp_path / "run.py").write_text("old")
+    out = exec_edit({"file_path": str(tmp_path / "run.py"), "old_string": "old", "new_string": "new"}, c)
+    assert "outside the folders" in out and (tmp_path / "run.py").read_text() == "old"
+    f = tmp_path / "root/workspace/e.txt"
+    f.write_text("old")
+    assert exec_edit({"file_path": str(f), "old_string": "old", "new_string": "new"}, c).startswith("Replaced")
+
+
+def test_legacy_agent_at_the_root_may_write_only_its_private_names(tmp_path):
+    c = cfg(tmp_path, default=True, legacy=True)
+    assert write(c, tmp_path / "root/memory/n.md").startswith("Wrote")
+    assert write(c, tmp_path / "root/identity.md").startswith("Wrote")
+    assert "Error" in write(c, tmp_path / "root/corpus/common-corpus.txt")
+    assert "Error" in write(c, tmp_path / "root/.curator/x")
+    assert "Error" in write(c, tmp_path / "root/.ws-token")
+
+
+def test_isolation_off_changes_nothing(tmp_path):
+    c = cfg(tmp_path, isolated=False)
+    assert write(c, tmp_path / "run.py").startswith("Wrote")

@@ -2,9 +2,10 @@ import glob as glob_module
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
-from src.config import AgentConfig
+from src.config import PRIVATE_NAMES, AgentConfig
 from src.isolation import run_as_kwargs
 
 
@@ -330,12 +331,44 @@ def _shared_state_refusal(path: Path, shown: str, config: AgentConfig) -> str | 
     return None
 
 
+def _write_roots(config: AgentConfig) -> list[Path]:
+    """Where ``write`` and ``edit`` may put a file when isolation is on."""
+    base = Path(config.repo_root)
+    ctx, shared = (Path(base, p).resolve() for p in (config.context_dir, config.shared_dir))
+    # When the agent's folder is the container root (the legacy agent), the root also
+    # holds the curator's folders, tokens and databases: allow only its private names.
+    own = [ctx] if ctx != shared else [ctx / n for n in PRIVATE_NAMES]
+    roots = [*own, shared / "workspace", shared / "uploads",
+             Path(base, config.attachment_dir).resolve(), Path(tempfile.gettempdir()).resolve()]
+    if config.is_default:
+        roots += [Path(base, f).resolve() for f in config.shared_state_files]
+    return roots
+
+
+def _write_refusal(path: Path, shown: str, config: AgentConfig) -> str | None:
+    """With isolation on, refuse a write outside the agent's own folders.
+
+    Root runs these tools in the main process, so any absolute path would
+    otherwise be writable: ``src/``, ``run.py``, ``/etc/cron.d``. Isolation off
+    (one agent, or not root): no change.
+    """
+    if config.run_as is None:
+        return None
+    target = path.resolve()
+    if any(target == r or r in target.parents for r in _write_roots(config)):
+        return None
+    return (
+        f"Error: {shown} is outside the folders this agent may write to "
+        f"(its own folder, workspace, uploads, the temporary folder)."
+    )
+
+
 def exec_edit(args: dict, config: AgentConfig) -> str:
     """Replace exact string in a file."""
     try:
         shown = args["file_path"]  # echo the path as the model gave it
         path = _resolve(shown, config)
-        refusal = _shared_state_refusal(path, shown, config)
+        refusal = _write_refusal(path, shown, config) or _shared_state_refusal(path, shown, config)
         if refusal:
             return refusal
         if not path.exists():
@@ -367,7 +400,7 @@ def exec_write(args: dict, config: AgentConfig) -> str:
     """Write content to a file, creating parent dirs if needed."""
     try:
         path = _resolve(args["file_path"], config)
-        refusal = _shared_state_refusal(path, args["file_path"], config)
+        refusal = _write_refusal(path, args["file_path"], config) or _shared_state_refusal(path, args["file_path"], config)
         if refusal:
             return refusal
         path.parent.mkdir(parents=True, exist_ok=True)

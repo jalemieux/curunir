@@ -53,6 +53,8 @@ Email reaches a non-default agent by address. An agent entry may set `email:` to
 
 What an agent knows about a sibling is its routing text: the persona's optional `handles:` line (`personas/<name>/persona.yaml`), written for other agents ("The user wants help with ... Not for ..."). An operator can replace it per agent with `handles:` in `container.yaml`. Without either, the persona's `description` is used. A `peers` entry takes an optional `description` so a container target is more than a name. Both tools list these lines.
 
+When isolation is on, `write` and `edit` also refuse any path outside the agent's own folder, the shared `workspace` and `uploads`, the attachment folder and the temporary folder; only the default agent may write `profile.md`. That keeps a prompt-injected agent from changing `src/`, `run.py` or `/etc` through the root process. When the agent's folder is the container root, only its private names (`memory`, `skills`, `identity.md`, ...) count as its own. Isolation off: no change.
+
 ## Agent collaboration between containers
 
 Communication between agents in different containers is one-way. An agent may send a message to an agent in another container if both lists allow it. The message carries a short note about what the sender thinks the receiver can help with, and the context the sender chooses to share. The receiving agent's answer goes to the user, never back to the sending agent.
