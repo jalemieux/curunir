@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+from src.llm import LLMResponse
+
 from src.channels.fastmail import FastmailError
 from src.tools.dispatcher import execute_tool_call
 from src.tools.schemas import ALL_TOOL_SCHEMAS, get_tool_schemas
@@ -106,3 +108,82 @@ def test_no_persona_gives_the_shell_the_fastmail_variables():
     from src.persona import load_persona
     for name in ("default", "finance", "scout", "marketing", "companion"):
         assert not [k for k in load_persona(name).keys if k.startswith("FASTMAIL") or k.startswith("EMAIL_")], name
+
+
+# --- an agent that was not offered the tool cannot run it ---------------------
+
+def _call(name, args):
+    return LLMResponse(text=None, tool_calls=[{
+        "id": "c1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}])
+
+
+async def test_an_agent_without_the_skill_cannot_run_send_email(agent_config, monkeypatch):
+    from unittest.mock import AsyncMock, patch
+    from src.agent.agent import Agent
+    built = []
+    monkeypatch.setattr("src.tools.send_email.build_client_from_env", lambda: built.append(1) or FakeClient())
+    agent = Agent(agent_config)
+    args = {"to": ["a@x.com"], "subject": "S", "body": "t"}
+    with patch("src.agent.agent.call_llm", new_callable=AsyncMock,
+               side_effect=[_call("send_email", args), LLMResponse(text="ok", tool_calls=None)]):
+        await agent.handle("send it", "s1")
+    tool_msg = [m for m in agent.sessions["s1"] if m["role"] == "tool"][0]
+    assert "not available" in tool_msg["content"] and built == []
+
+
+async def test_after_the_skill_is_loaded_the_tool_runs(agent_config, monkeypatch):
+    from unittest.mock import AsyncMock, patch
+    from src.agent.agent import Agent
+    fake = FakeClient()
+    monkeypatch.setattr("src.tools.send_email.build_client_from_env", lambda: fake)
+    agent = Agent(agent_config)
+    agent._session_tools["s1"] = {"send_email"}
+    args = {"to": ["a@x.com"], "subject": "S", "body": "t"}
+    with patch("src.agent.agent.call_llm", new_callable=AsyncMock,
+               side_effect=[_call("send_email", args), LLMResponse(text="ok", tool_calls=None)]):
+        await agent.handle("send it", "s1")
+    assert fake.sent is not None
+
+
+# --- with isolation on, files come only from the agent's own folders ----------
+
+@pytest.fixture
+def isolated(tmp_path, agent_config, monkeypatch):
+    # the real temp folder is an allowed place, and tmp_path lives in it
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "tmp"))
+    from src.config import RunAs
+    agent_config.run_as = RunAs(uid=12345, gid=12345)
+    agent_config.shared_dir = tmp_path / "shared"
+    agent_config.context_dir = tmp_path / "ctx"
+    agent_config.attachment_dir = str(tmp_path / "att")
+    for d in ("shared/workspace", "ctx", "att", "tmp"):
+        (tmp_path / d).mkdir(parents=True, exist_ok=True)
+    return agent_config
+
+
+async def test_a_file_in_the_workspace_is_attached(tmp_path, isolated):
+    f = tmp_path / "shared" / "workspace" / "report.txt"
+    f.write_text("report")
+    out, fake = await send({"to": ["a@x.com"], "subject": "S", "body": "t", "attach": [str(f)]}, isolated)
+    assert out["sent"] is True
+    assert fake.sent["attachment_paths"][0].endswith("report.txt")
+
+
+@pytest.mark.parametrize("where", [".env", "shared/.ws-token", "elsewhere/data.txt"])
+async def test_a_file_outside_the_agents_folders_is_not_mailed(tmp_path, isolated, where):
+    f = tmp_path / where
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("key=secret")
+    for arg in ({"attach": [str(f)]}, {"body_file": str(f)}, {"body": "t", "html_file": str(f)}):
+        args = {"to": ["a@x.com"], "subject": "S", **({"body": "t"} if "body" not in arg and "body_file" not in arg else {}), **arg}
+        out, fake = await send(args, isolated)
+        assert "error" in out and fake.sent is None
+
+
+async def test_a_symlink_in_the_workspace_pointing_out_is_not_followed(tmp_path, isolated):
+    secret = tmp_path / ".env"
+    secret.write_text("key=secret")
+    link = tmp_path / "shared" / "workspace" / "link.txt"
+    link.symlink_to(secret)
+    out, fake = await send({"to": ["a@x.com"], "subject": "S", "body": "t", "attach": [str(link)]}, isolated)
+    assert "error" in out and fake.sent is None
