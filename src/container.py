@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Mapping
 import yaml
 
 from src.channels.base import IncomingMessage, OutgoingMessage
-from src.config import AgentConfig
+from src.config import PRIVATE_NAMES, AgentConfig
 from src.curator.store import curator_dir
 from src.persona import DEFAULT_PERSONA, load_persona
 from src.voice.speaker import registry as voice_speakers
@@ -416,16 +416,11 @@ def check_airtight(
                 raise ValueError(message)
 
 
-# What a legacy agent (``context: .``) keeps private inside the container
-# root, which is also the shared area.
-_PRIVATE_NAMES = ("conversations", "memory", "identity.md", "schedules.db", "skills")
-
-
 def private_roots(entry: AgentEntry, root: Path) -> list[Path]:
     """The paths of this agent that its siblings' fs tools must refuse."""
     context = entry.context_dir(root)
     if context == Path(root):
-        return [context / name for name in _PRIVATE_NAMES]
+        return [context / name for name in PRIVATE_NAMES]
     return [context]
 
 

@@ -3,6 +3,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+# What belongs to one agent when its context dir is the container root (the
+# legacy agent keeps ``context: .``, and the root is also the shared area).
+# One list for the fs gate (src/container.py) and the per-agent users for bash.
+PRIVATE_NAMES = (
+    "identity.md", "memory", "conversations", "skills",
+    "schedules.db", "schedules.db-wal", "schedules.db-shm", "schedules.db-journal",
+    ".home",
+)
+
+
 @dataclass
 class AgentConfig:
     """Per-agent settings.

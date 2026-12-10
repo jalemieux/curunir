@@ -187,6 +187,7 @@ def test_build_agent_config_refuses_the_siblings_private_data(personas, tmp_path
     # (also the shared area), so only its private children are refused
     assert default.refused_roots == [root / "agents" / "finance"]
     assert root / "conversations" in finance.refused_roots
+    assert root / "schedules.db-wal" in finance.refused_roots and root / ".home" in finance.refused_roots
     assert root not in finance.refused_roots and root / "agents" / "finance" not in finance.refused_roots
     assert build_agent_config(m.agent("finance"), root).refused_roots == []
 
