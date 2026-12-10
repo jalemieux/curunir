@@ -43,15 +43,22 @@ def curator_dir(root: Path) -> Path:
 
 
 def require_isolation(configs: dict, root: Path) -> None:
-    """Refuse to start the curator unless every agent's fs tools refuse its directory.
+    """Refuse to start the curator unless isolation is on for every agent.
 
-    The per-agent OS users for bash (issue 2 of the corpus work) join this
-    check when they land; until then the fs gate is the only part checked.
+    Two parts: every agent's fs tools refuse the curator directory, and every
+    agent's shell runs as its own OS user (``run_as``). A one-agent container
+    never has ``run_as``, so it cannot run the curator.
     """
     open_agents = [n for n, c in configs.items() if curator_dir(root) not in c.refused_roots]
     if open_agents:
         raise RuntimeError(
             f"curator: the fs gate does not refuse the curator directory for {open_agents}"
+        )
+    shared_shell = [n for n, c in configs.items() if c.run_as is None]
+    if shared_shell:
+        raise RuntimeError(
+            f"curator: the shell of {shared_shell} does not run as its own OS user "
+            "(isolation is off: one agent, or not root), so it could read the curator's directory"
         )
 
 

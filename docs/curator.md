@@ -2,7 +2,7 @@
 
 The curator keeps the common corpus: short facts and preferences that every agent of one instance reads. It is plain code in the container process (`src/curator/`), with no model and no tools. The design is `docs/design/common-corpus.md`.
 
-It is off unless the container manifest says `curator: true`. It refuses to start unless every agent's fs tools refuse its directory (`require_isolation`). The per-agent OS users for bash (issue 2 of the corpus work) join that check when they land.
+It is off unless the container manifest says `curator: true`. It refuses to start unless every agent's fs tools refuse its directory and every agent's shell runs as its own OS user (`require_isolation`); a one-agent container cannot run it.
 
 ## What it holds
 
