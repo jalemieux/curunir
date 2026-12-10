@@ -1,6 +1,5 @@
 # src/agent/system_prompt.py
 import logging
-import re
 from pathlib import Path
 
 from src.config import AgentConfig
@@ -125,9 +124,12 @@ def corpus_mtime(config: AgentConfig) -> float | None:
 
 def build_corpus_block(config: AgentConfig) -> str:
     """The shared corpus as quoted data, or "" when it is missing or unreadable."""
+    f = corpus_file(config)
+    if f.is_symlink() or f.parent.is_symlink():   # a link could point at any file
+        return ""
     try:
-        with corpus_file(config).open(encoding="utf-8") as f:
-            text = f.read(MAX_FILE_BYTES + 1)   # never more than the curator's file cap
+        with f.open(encoding="utf-8") as fh:
+            text = fh.read(MAX_FILE_BYTES + 1)   # never more than the curator's file cap
         lines = text.splitlines()
         if len(text) > MAX_FILE_BYTES:
             lines = lines[:-1]   # the last line may be cut mid-way

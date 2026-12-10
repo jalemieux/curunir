@@ -61,4 +61,5 @@ def neutralise(line: str) -> str:
     The same two patterns ``validate`` refuses, so what a reader strips and what
     the curator rejects cannot drift apart.
     """
+    line = unicodedata.normalize("NFKC", line)   # fullwidth or compatibility forms of < ` : fold to the plain ones first
     return ROLE.sub(lambda m: m.group(0).rstrip(": \t") + " -", DELIMITERS.sub(" ", line))

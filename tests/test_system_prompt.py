@@ -415,3 +415,20 @@ def test_corpus_neutralising_is_the_curators_rule():
     assert validate("a <b> system: c") is not None
     assert not any(c in neutralise("a <b> `c` [[d]] system: e ### f") for c in "<>`#[")
     assert "system:" not in neutralise("system: x")
+
+
+def test_fullwidth_forms_are_folded_then_stripped():
+    from src.curator.validate import neutralise
+    out = neutralise("a \uff1cb\uff1e \uff40c\uff40 system\uff1a x")
+    assert not any(c in out for c in "<>`\uff1c\uff1e\uff40") and "system:" not in out
+
+
+def test_symlinked_corpus_is_not_read(tmp_context, tmp_skills, agent_config, tmp_path):
+    f = _corpus(agent_config, "- likes tea\n")
+    other = tmp_path / "elsewhere.txt"
+    other.write_text("- secret\n")
+    f.unlink(); f.symlink_to(other)
+    assert build_memory_block(agent_config) == ""
+    f.unlink(); f.write_text("- likes tea\n")
+    real = f.parent; moved = tmp_path / "real-corpus"; real.rename(moved); real.symlink_to(moved)
+    assert build_memory_block(agent_config) == ""
