@@ -35,6 +35,9 @@ const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const TEXT_EXTS = [".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".xml", ".toml", ".ini"];
 
+// One id per chat on the page, for the skills list.
+let chatCount = 0;
+
 // Fixed system commands shown under the skills picker's SETTINGS footer.
 const SKILLS_CONFIG = [
   { icon: "🪪", label: "Identity", command: "/identity" },
@@ -201,7 +204,6 @@ export function createChat(config) {
     <div class="cu-toolbar">
       <div class="cu-status"><span class="cu-dot offline"></span><span class="cu-status-text">offline</span></div>
       <div class="cu-toolbar-right">
-        ${feat.skills ? '<button class="cu-header-btn cu-skills-btn" title="Browse skills"><span class="glyph">✦</span>Skills</button>' : ""}
         ${feat.theme ? '<button class="cu-header-btn cu-theme" title="Toggle theme" aria-label="Toggle theme"></button>' : ""}
       </div>
     </div>
@@ -209,11 +211,14 @@ export function createChat(config) {
     <div class="cu-footer">
       ${feat.attachments ? '<input type="file" class="cu-file-input" multiple style="display:none" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,' + DOCX_MIME + ',.docx,text/plain,text/markdown,text/csv,application/json,.md,.txt,.csv,.json,.yaml,.yml,.log,.xml,.toml,.ini">' : ""}
       <div class="cu-staged"></div>
+      ${feat.skills ? '<div class="cu-skillchip" hidden></div>' : ""}
       <div class="cu-composer">
         <button class="cu-collapse" type="button" title="Collapse input" aria-label="Collapse input">⌄</button>
         <textarea class="cu-input" rows="1" placeholder="Message Curunir" aria-label="Message"></textarea>
         <div class="cu-composer-row">
-          ${feat.attachments ? '<button class="cu-attach" title="Attach files"><span class="glyph">+</span>Attach</button>' : ""}
+          ${feat.attachments ? (feat.skills
+            ? '<button class="cu-attach" type="button" title="Add to the message" aria-label="Add to the message" aria-haspopup="menu" aria-expanded="false"><span class="glyph">+</span></button>'
+            : '<button class="cu-attach" title="Attach files"><span class="glyph">+</span>Attach</button>') : ""}
           <span class="cu-hint">Enter to send · Shift+Enter for newline${feat.attachments ? " · drop or paste files to attach" : ""}</span>
           ${thinkingControl ? '<button type="button" class="cu-think-chip" aria-haspopup="dialog" aria-expanded="false" hidden></button>' : ""}
           ${voiceEntry ? '<a class="cu-voice" href="#" aria-label="Start a voice conversation" title="Voice"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></a>' : ""}
@@ -221,6 +226,8 @@ export function createChat(config) {
         </div>
         ${feat.attachments ? '<div class="cu-drop-hint">Drop files to attach</div>' : ""}
         ${thinkingControl ? '<div class="cu-think-panel" role="dialog" aria-label="Thinking" hidden></div>' : ""}
+        ${feat.skills ? '<div class="cu-slash" id="cu-slash-' + (++chatCount) + '" role="listbox" aria-label="Skills" hidden></div>' : ""}
+        ${feat.skills && feat.attachments ? '<div class="cu-addmenu" role="menu" hidden><button type="button" role="menuitem" data-act="attach">Attach a file</button><button type="button" role="menuitem" data-act="skill">Use a skill\u2026</button></div>' : ""}
       </div>
     </div>
     <div class="cu-offline-overlay" hidden>
@@ -256,14 +263,15 @@ export function createChat(config) {
   const fileInput = feat.attachments ? $(".cu-file-input") : null;
   const attachBtn = feat.attachments ? $(".cu-attach") : null;
   const dropHint = feat.attachments ? $(".cu-drop-hint") : null;
-  const skillsBtn = feat.skills ? $(".cu-skills-btn") : null;
+  const skillChip = feat.skills ? $(".cu-skillchip") : null;
+  const slashEl = feat.skills ? $(".cu-slash") : null;
+  const addMenu = feat.skills && feat.attachments ? $(".cu-addmenu") : null;
   const themeBtn = feat.theme ? $(".cu-theme") : null;
   const offlineOverlay = $(".cu-offline-overlay");
   const offlineTitle = $(".cu-offline-title");
   const offlineSub = $(".cu-offline-sub");
 
   // Global singletons (one per page is fine; created on first instance).
-  const skillsOverlay = feat.skills ? ensureSkillsOverlay() : null;
   ensurePrintDoc();
 
   // === Theme ===
@@ -417,7 +425,7 @@ export function createChat(config) {
       sendBtn.setAttribute("aria-label", "Send"); sendBtn.disabled = !agentOnline;
     }
     // Nothing to send: a quiet grey circle, never a hidden or missing button.
-    const nothing = sendBtn.dataset.mode === "send" && !inputEl.value.trim() && staged.length === 0;
+    const nothing = sendBtn.dataset.mode === "send" && !inputEl.value.trim() && staged.length === 0 && !skillPick;
     sendBtn.classList.toggle("empty", nothing);
     if (nothing) sendBtn.setAttribute("aria-disabled", "true"); else sendBtn.removeAttribute("aria-disabled");
   }
@@ -478,9 +486,7 @@ export function createChat(config) {
 
   function handleSkillsSnapshot(skills) {
     skillsCache = skills;
-    if (skillsOverlay && !skillsOverlay.overlay.hidden) {
-      renderSkillsList(skillsCache, skillsOverlay.search.value);
-    }
+    if (slashEl && !slashEl.hidden) renderSlash();
     if (feat.emptyState && messagesEl.querySelector(".empty-state")) renderEmptyState();
   }
 
@@ -859,60 +865,127 @@ export function createChat(config) {
     inputEl.dispatchEvent(new Event("input"));
   }
 
-  // === Skills picker ===
-  function renderSkillsList(skills, filter = "") {
-    const listEl = skillsOverlay.list;
-    if (!skills.length) {
-      listEl.innerHTML = '<div class="cu-skills-empty">No skills available yet.</div>'; return;
+  // === Skills: the plus menu, the "/" list and the chip ===
+  // A skill is chosen from one list. Choosing puts it in a chip above the box; Send then sends
+  // "/<skill> <text>", the same message as typing it. Typing "/" at the start of an empty box opens
+  // the list too; the commands under SETTINGS run at once, as before.
+  let skillPick = null;           // {name, display_name} chosen, not yet sent
+  let slashItems = [], slashIdx = 0;
+  const skillText = (text) => (skillPick ? "/" + skillPick.name + (text ? " " + text : "") : text);
+
+  function renderSkillChip() {
+    if (!skillChip) return;
+    skillChip.hidden = !skillPick;
+    skillChip.innerHTML = "";
+    if (skillPick) {
+      const label = document.createElement("span");
+      label.textContent = "Skill: " + skillPick.display_name;
+      const x = document.createElement("button");
+      x.type = "button"; x.setAttribute("aria-label", "Remove the skill " + skillPick.display_name); x.textContent = "\u00d7";
+      x.addEventListener("click", () => { skillPick = null; renderSkillChip(); setPlaceholder(); updateComposerMode(); inputEl.focus(); });
+      skillChip.append(label, x);
     }
-    const f = filter.trim().toLowerCase();
-    const shown = f
-      ? skills.filter((s) => s.display_name.toLowerCase().includes(f) || s.summary.toLowerCase().includes(f))
-      : skills;
-    if (!shown.length) { listEl.innerHTML = '<div class="cu-skills-empty">No matches.</div>'; return; }
-    listEl.innerHTML = "";
-    for (const s of shown) {
+    setPlaceholder();
+  }
+
+  // "/" followed by no space: the text typed so far filters the list.
+  function slashQuery() {
+    const m = /^\/(\S*)$/.exec(inputEl.value);
+    return m ? m[1].toLowerCase() : null;
+  }
+  function renderSlash() {
+    const q = slashQuery() ?? "";
+    slashItems = [];
+    slashEl.innerHTML = "";
+    if (skillsCache === null) {
+      slashEl.innerHTML = '<div class="cu-skills-empty">Loading\u2026</div>';
+      return;
+    }
+    for (const sk of skillsCache) {
+      if (!q || sk.name.toLowerCase().includes(q) || sk.display_name.toLowerCase().includes(q) || sk.summary.toLowerCase().includes(q)) slashItems.push({ skill: sk });
+    }
+    const cmds = SKILLS_CONFIG.filter((c) => !q || c.label.toLowerCase().includes(q) || c.command.toLowerCase().includes(q));
+    for (const c of cmds) slashItems.push({ cmd: c });
+    if (!slashItems.length) {
+      slashEl.innerHTML = '<div class="cu-skills-empty">' + (skillsCache.length ? "No matches." : "No skills available yet.") + "</div>";
+      return;
+    }
+    slashIdx = Math.min(slashIdx, slashItems.length - 1);
+    let cmdLabel = false;
+    slashItems.forEach((it, i) => {
+      if (it.cmd && !cmdLabel) {
+        cmdLabel = true;
+        const l = document.createElement("div"); l.className = "cu-skills-config-label"; l.textContent = "SETTINGS"; slashEl.appendChild(l);
+      }
       const row = document.createElement("div");
-      row.className = "skill-row";
-      row.innerHTML = '<div><div class="skill-name"></div><div class="skill-summary"></div></div>';
-      row.querySelector(".skill-name").textContent = s.display_name;
-      row.querySelector(".skill-summary").textContent = s.summary;
-      row.addEventListener("click", () => launchSkill("/" + s.name));
-      listEl.appendChild(row);
+      row.className = "skill-row" + (it.cmd ? " config" : "") + (i === slashIdx ? " sel" : "");
+      row.id = slashEl.id + "-" + i; row.setAttribute("role", "option"); row.setAttribute("aria-selected", i === slashIdx ? "true" : "false");
+      if (it.cmd) {
+        row.innerHTML = '<span class="skill-icon"></span><div class="skill-name"></div>';
+        row.querySelector(".skill-icon").textContent = it.cmd.icon;
+        row.querySelector(".skill-name").textContent = it.cmd.label;
+      } else {
+        row.innerHTML = '<div><div class="skill-name"></div><div class="skill-summary"></div></div>';
+        row.querySelector(".skill-name").textContent = it.skill.display_name;
+        row.querySelector(".skill-summary").textContent = it.skill.summary;
+      }
+      // pointerdown, not click: the box must keep the focus while a row is chosen.
+      row.addEventListener("pointerdown", (e) => { e.preventDefault(); pickSlash(it); });
+      slashEl.appendChild(row);
+    });
+    inputEl.setAttribute("aria-activedescendant", slashEl.id + "-" + slashIdx);
+    slashEl.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  }
+  function updateSlash() {
+    if (!slashEl) return;
+    const open = slashQuery() !== null;
+    if (open && slashEl.hidden) {
+      slashIdx = 0;
+      if (skillsCache === null) connection.send({ command: "skills_request", session_id: getSessionId() });
     }
+    slashEl.hidden = !open;
+    inputEl.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) { inputEl.setAttribute("aria-controls", slashEl.id); renderSlash(); } else inputEl.removeAttribute("aria-activedescendant");
+  }
+  function closeSlash() { if (slashEl) { slashEl.hidden = true; inputEl.setAttribute("aria-expanded", "false"); inputEl.removeAttribute("aria-activedescendant"); } }
+  function pickSlash(it) {
+    inputEl.value = "";
+    closeSlash();
+    autosizeInput();
+    if (it.cmd) { launchSkill(it.cmd.command); return; }
+    skillPick = { name: it.skill.name, display_name: it.skill.display_name };
+    renderSkillChip();
+    updateComposerMode();
+    inputEl.focus();
+  }
+  // Keys while the list is open; true when it took the key.
+  function slashKey(e) {
+    if (!slashEl || slashEl.hidden) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (slashItems.length) { slashIdx = (slashIdx + (e.key === "ArrowDown" ? 1 : slashItems.length - 1)) % slashItems.length; renderSlash(); }
+      return true;
+    }
+    if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+      if (!slashItems.length) return false;
+      e.preventDefault(); pickSlash(slashItems[slashIdx]); return true;
+    }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSlash(); return true; }
+    return false;
   }
 
-  function renderSkillsConfig() {
-    const cfgEl = skillsOverlay.config;
-    cfgEl.innerHTML = "";
-    for (const c of SKILLS_CONFIG) {
-      const row = document.createElement("div");
-      row.className = "skill-row config";
-      row.innerHTML = '<span class="skill-icon"></span><div class="skill-name"></div>';
-      row.querySelector(".skill-icon").textContent = c.icon;
-      row.querySelector(".skill-name").textContent = c.label;
-      row.addEventListener("click", () => launchSkill(c.command));
-      cfgEl.appendChild(row);
-    }
+  // The plus: attach a file, or use a skill (which types the "/" for you).
+  function closeAddMenu(refocus) {
+    if (!addMenu || addMenu.hidden) return;
+    addMenu.hidden = true; attachBtn.setAttribute("aria-expanded", "false");
+    if (refocus) attachBtn.focus();
   }
-
-  function openSkills() {
-    skillsOverlay.overlay.hidden = false;
-    skillsOverlay.search.value = "";
-    renderSkillsConfig();
-    if (skillsCache) {
-      renderSkillsList(skillsCache);
-    } else {
-      skillsOverlay.list.innerHTML = '<div class="cu-skills-empty">Loading…</div>';
-      connection.send({ command: "skills_request", session_id: getSessionId() });
-    }
-    skillsOverlay.search.focus();
+  function openAddMenu() {
+    addMenu.hidden = false; attachBtn.setAttribute("aria-expanded", "true");
+    addMenu.querySelector("button").focus();
   }
-
-  function closeSkills() { skillsOverlay.overlay.hidden = true; }
 
   function launchSkill(slashText) {
-    closeSkills();
     if (!agentOnline) return;
     const delivered = connection.send({
       command: "slash", text: slashText, session_id: getSessionId(),
@@ -927,7 +1000,7 @@ export function createChat(config) {
 
   // === Send / interrupt ===
   function send() {
-    const content = inputEl.value.trim();
+    const content = skillText(inputEl.value.trim());
     if (!content && staged.length === 0) return;
     if (!agentOnline) return;
     if (content.startsWith("/") && staged.length === 0) {
@@ -942,6 +1015,7 @@ export function createChat(config) {
       const el = appendMessage("user");
       setUserBody(el.querySelector(".body"), content);
       inputEl.value = "";
+      skillPick = null; renderSkillChip(); closeSlash();
       queueMicrotask(updateComposerMode);
       if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
       updateComposerMode();
@@ -973,6 +1047,7 @@ export function createChat(config) {
     el.querySelector(".body").textContent = content;
     renderAttachments(el, staged.map((a) => ({ filename: a.filename })));
     inputEl.value = "";
+    skillPick = null; renderSkillChip(); closeSlash();
     queueMicrotask(updateComposerMode);
     staged = [];
     renderStaged();
@@ -1080,28 +1155,26 @@ export function createChat(config) {
   // === Wiring ===
   sendBtn.onclick = () => { if (sendBtn.dataset.mode === "stop") interrupt(); else send(); };
   inputEl.addEventListener("keydown", (e) => {
+    if (slashKey(e)) return;
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
   });
   const narrow = window.matchMedia("(max-width: 30rem)");
-  const setPlaceholder = () => { inputEl.placeholder = narrow.matches ? "Message" : "Message Curunir"; };
+  // The placeholder is where a person learns skills exist without opening the menu.
+  const setPlaceholder = () => {
+    inputEl.placeholder = skillPick ? "Add what you want it to do"
+      : (feat.skills ? (narrow.matches ? "Message, or type / for skills" : "Message Curunir, or type / for skills")
+        : (narrow.matches ? "Message" : "Message Curunir"));
+  };
   setPlaceholder(); narrow.addEventListener("change", setPlaceholder);
-  inputEl.addEventListener("input", () => { autosizeInput(); updateComposerMode(); });
+  inputEl.addEventListener("input", () => { autosizeInput(); updateComposerMode(); updateSlash(); });
+  inputEl.addEventListener("blur", () => { setTimeout(closeSlash, 0); });
   collapseHandle.addEventListener("click", () => setCollapsed(!composerEl.classList.contains("collapsed")));
   inputEl.addEventListener("focus", () => { if (composerEl.classList.contains("collapsed")) setCollapsed(false); });
 
-  if (feat.skills) {
-    skillsBtn.addEventListener("click", openSkills);
-    skillsOverlay.close.addEventListener("click", closeSkills);
-    skillsOverlay.overlay.addEventListener("click", (e) => { if (e.target === skillsOverlay.overlay) closeSkills(); });
-    skillsOverlay.search.addEventListener("input", () => {
-      if (skillsCache) renderSkillsList(skillsCache, skillsOverlay.search.value);
-    });
-  }
-
-  // Esc: close skills if open, else interrupt an in-flight turn.
+  // Esc: close the plus menu if open (the "/" list handles its own Esc), else interrupt an in-flight turn.
   function onKeydown(e) {
     if (e.key !== "Escape") return;
-    if (skillsOverlay && !skillsOverlay.overlay.hidden) { e.preventDefault(); closeSkills(); return; }
+    if (addMenu && !addMenu.hidden) { e.preventDefault(); closeAddMenu(true); return; }
     if (inProgressMsg) { e.preventDefault(); interrupt(); }
   }
   document.addEventListener("keydown", onKeydown);
@@ -1109,7 +1182,24 @@ export function createChat(config) {
   // Attachments: picker + drag/drop + paste.
   const dndHandlers = [];
   if (feat.attachments) {
-    attachBtn.onclick = () => fileInput.click();
+    if (addMenu) {
+      attachBtn.onclick = () => (addMenu.hidden ? openAddMenu() : closeAddMenu(false));
+      addMenu.addEventListener("click", (e) => {
+        const act = e.target.closest("button")?.dataset.act;
+        if (!act) return;
+        closeAddMenu(false);
+        if (act === "attach") fileInput.click();
+        else { fillComposer("/"); }
+      });
+      addMenu.addEventListener("keydown", (e) => {
+        const items = [...addMenu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeAddMenu(true); }
+        else if (e.key === "Tab") closeAddMenu(false);
+      });
+      document.addEventListener("pointerdown", (e) => { if (!addMenu.hidden && !addMenu.contains(e.target) && !attachBtn.contains(e.target)) closeAddMenu(false); });
+    } else attachBtn.onclick = () => fileInput.click();
     fileInput.onchange = async () => {
       for (const f of fileInput.files) await stageFile(f);
       fileInput.value = "";
@@ -1159,31 +1249,6 @@ export function createChat(config) {
 }
 
 // === Global singletons shared across instances ===
-function ensureSkillsOverlay() {
-  let overlay = document.querySelector(".cu-skills-overlay");
-  if (!overlay) {
-    overlay = document.createElement("div");
-    overlay.className = "cu-skills-overlay";
-    overlay.hidden = true;
-    overlay.innerHTML =
-      '<div class="cu-skills-panel" role="dialog" aria-label="Skills" aria-modal="true">' +
-      '<div class="cu-skills-head"><span class="cu-skills-title">✦ Skills</span>' +
-      '<button class="cu-skills-close" aria-label="Close">✕</button></div>' +
-      '<input class="cu-skills-search" type="text" placeholder="Search skills…" autocomplete="off">' +
-      '<div class="cu-skills-list"></div>' +
-      '<div class="cu-skills-config-label">SETTINGS</div><div class="cu-skills-config"></div></div>';
-    document.body.appendChild(overlay);
-  }
-  return {
-    overlay,
-    panel: overlay.querySelector(".cu-skills-panel"),
-    search: overlay.querySelector(".cu-skills-search"),
-    list: overlay.querySelector(".cu-skills-list"),
-    close: overlay.querySelector(".cu-skills-close"),
-    config: overlay.querySelector(".cu-skills-config"),
-  };
-}
-
 function ensurePrintDoc() {
   if (!document.getElementById("cu-print-doc")) {
     const d = document.createElement("div");
