@@ -4,8 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { fmtBytes, fileBadge, previewKind, relativeTime } =
+const { fmtBytes, fileBadge, previewKind } =
   await import(path.resolve(here, "../../portal/static/chat/artifacts.js"));
+const { relativeTime } = await import(path.resolve(here, "../../portal/static/chat/time.js"));
 
 assert.equal(fmtBytes(0), "0 B");
 assert.equal(fmtBytes(1500), "1.5 KB");

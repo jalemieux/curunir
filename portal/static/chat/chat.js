@@ -15,6 +15,7 @@
 // docs/superpowers/specs/2026-06-12-local-ui-shared-chat-module-design.md
 
 import { slashQuery as parseSlash, filterSkills } from "./skills.js";
+import { initTheme } from "./theme.js";
 import { createWork, hasThinking, workPlainText } from "./work.js";
 import { chipText, levelName, renderThinkingOptions, unsupportedText } from "./thinking.js";
 import {
@@ -276,27 +277,7 @@ export function createChat(config) {
   ensurePrintDoc();
 
   // === Theme ===
-  const hljsLight = document.getElementById("cu-hljs-light");
-  const hljsDark = document.getElementById("cu-hljs-dark");
-  function applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
-    if (hljsLight) hljsLight.disabled = theme !== "light";
-    if (hljsDark) hljsDark.disabled = theme !== "dark";
-    if (themeBtn) {
-      themeBtn.textContent = theme === "light" ? "☾" : "☀";
-      themeBtn.title = theme === "light" ? "Switch to dark mode" : "Switch to light mode";
-    }
-  }
-  function toggleTheme() {
-    const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-    const next = current === "light" ? "dark" : "light";
-    localStorage.setItem("curunir-theme", next);
-    applyTheme(next);
-  }
-  if (feat.theme) {
-    applyTheme(localStorage.getItem("curunir-theme") || document.documentElement.getAttribute("data-theme") || "light");
-    themeBtn.addEventListener("click", toggleTheme);
-  }
+  if (feat.theme) initTheme(themeBtn);
 
   // === Thinking button ===
   // The setting lives in the store (thinking.js); the Settings page reads the same one.
