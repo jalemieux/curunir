@@ -1,10 +1,13 @@
+import contextlib
 import glob as glob_module
 import os
 import re
+import stat
 import subprocess
+import tempfile
 from pathlib import Path
 
-from src.config import AgentConfig
+from src.config import PRIVATE_NAMES, AgentConfig
 from src.isolation import run_as_kwargs
 
 
@@ -330,34 +333,131 @@ def _shared_state_refusal(path: Path, shown: str, config: AgentConfig) -> str | 
     return None
 
 
+def _write_roots(config: AgentConfig) -> list[Path]:
+    """Where ``write`` and ``edit`` may put a file when isolation is on."""
+    base = Path(config.repo_root)
+    ctx, shared = (Path(base, p).resolve() for p in (config.context_dir, config.shared_dir))
+    # When the agent's folder is the container root (the legacy agent), the root also
+    # holds the curator's folders, tokens and databases: allow only its private names.
+    own = [ctx] if ctx != shared else [ctx / n for n in PRIVATE_NAMES]
+    roots = [*own, shared / "workspace", shared / "uploads",
+             Path(base, config.attachment_dir).resolve(), Path(tempfile.gettempdir()).resolve()]
+    if config.is_default:
+        roots += [Path(base, f).resolve() for f in config.shared_state_files]
+    return roots
+
+
+def _may_write(target: Path, config: AgentConfig) -> bool:
+    return any(target == r or r in target.parents for r in _write_roots(config))
+
+
+def _outside(shown: str) -> str:
+    return (
+        f"Error: {shown} is outside the folders this agent may write to "
+        f"(its own folder, workspace, uploads, the temporary folder)."
+    )
+
+
+def _write_refusal(path: Path, shown: str, config: AgentConfig) -> str | None:
+    """With isolation on, refuse a write outside the agent's own folders.
+
+    Root runs these tools in the main process, so any absolute path would
+    otherwise be writable: ``src/``, ``run.py``, ``/etc/cron.d``. Isolation off
+    (one agent, or not root): no change. This is the early answer; the check
+    that cannot be raced is ``_open_for_write``.
+    """
+    if config.run_as is None or _may_write(path.resolve(), config):
+        return None
+    return _outside(shown)
+
+
+def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, make_parents: bool = False) -> int:
+    """Open ``path`` for writing without following any link, checking where it lands.
+
+    The agent's shell can swap a symlink into a group-writable folder at any
+    moment, so nothing is checked and then used by name. The path is resolved
+    once, then walked from ``/`` one folder at a time with ``O_NOFOLLOW`` (a link
+    swapped in later makes the open fail). Before a missing folder is made, and
+    before the file is opened, the real location of the folder held open
+    (``/proc/self/fd``) is checked against the allow list. The file is opened
+    inside that folder by name, must be a regular file, and is only then truncated.
+    """
+    if path.name in ("", ".", ".."):
+        raise ValueError(f"{shown} is not a file path")
+    deny = PermissionError(_outside(shown).removeprefix("Error: "))
+    cur = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        real = Path("/")
+        for part in path.parent.resolve().parts[1:]:
+            try:
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+            except FileNotFoundError:
+                if not make_parents:
+                    raise
+                if not _may_write(real / part, config):
+                    raise deny
+                os.mkdir(part, 0o777, dir_fd=cur)
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+            os.close(cur)
+            cur = nxt
+            real = real / part
+        held = Path(os.readlink(f"/proc/self/fd/{cur}"))
+        if not _may_write(held / path.name, config):
+            raise deny
+        # No O_TRUNC, and O_NONBLOCK so a pipe made by the shell cannot block this
+        # process: truncate only once the descriptor is known to be a regular file.
+        fd = os.open(path.name, (flags & ~os.O_TRUNC) | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o666, dir_fd=cur)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            raise PermissionError(f"{shown} is not a regular file")
+        if st.st_nlink > 1:   # a hard link may be another name for a file outside the list
+            os.close(fd)
+            raise PermissionError(f"{shown} has more than one hard link")
+        os.set_blocking(fd, True)
+        if flags & os.O_TRUNC:
+            os.ftruncate(fd, 0)
+        return fd
+    finally:
+        os.close(cur)
+
+
 def exec_edit(args: dict, config: AgentConfig) -> str:
     """Replace exact string in a file."""
     try:
         shown = args["file_path"]  # echo the path as the model gave it
         path = _resolve(shown, config)
-        refusal = _shared_state_refusal(path, shown, config)
+        refusal = _write_refusal(path, shown, config) or _shared_state_refusal(path, shown, config)
         if refusal:
             return refusal
         if not path.exists():
             return f"Error: File not found: {shown}"
 
-        content = path.read_text()
-        old = args["old_string"]
-        new = args["new_string"]
-        replace_all = args.get("replace_all", False)
+        with contextlib.ExitStack() as stack:
+            f = None
+            if config.run_as is not None:
+                f = stack.enter_context(os.fdopen(_open_for_write(path, shown, config, os.O_RDWR), "r+"))
+                content = f.read()
+            else:
+                content = path.read_text()
+            old = args["old_string"]
+            new = args["new_string"]
+            replace_all = args.get("replace_all", False)
 
-        count = content.count(old)
-        if count == 0:
-            return f"Error: old_string not found in {shown}"
-        if count > 1 and not replace_all:
-            return f"Error: old_string not unique in {shown} (found {count} occurrences). Use replace_all=true to replace all."
+            count = content.count(old)
+            if count == 0:
+                return f"Error: old_string not found in {shown}"
+            if count > 1 and not replace_all:
+                return f"Error: old_string not unique in {shown} (found {count} occurrences). Use replace_all=true to replace all."
 
-        if replace_all:
-            new_content = content.replace(old, new)
-        else:
-            new_content = content.replace(old, new, 1)
+            new_content = content.replace(old, new) if replace_all else content.replace(old, new, 1)
 
-        path.write_text(new_content)
+            if f:
+                f.seek(0)
+                f.truncate()
+                f.write(new_content)
+            else:
+                path.write_text(new_content)
         return f"Replaced {count if replace_all else 1} occurrence(s) in {shown}"
     except Exception as e:
         return f"Error: {e}"
@@ -367,11 +467,16 @@ def exec_write(args: dict, config: AgentConfig) -> str:
     """Write content to a file, creating parent dirs if needed."""
     try:
         path = _resolve(args["file_path"], config)
-        refusal = _shared_state_refusal(path, args["file_path"], config)
+        refusal = _write_refusal(path, args["file_path"], config) or _shared_state_refusal(path, args["file_path"], config)
         if refusal:
             return refusal
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(args["content"])
+        if config.run_as is not None:
+            fd = _open_for_write(path, args["file_path"], config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
+            with os.fdopen(fd, "w") as f:
+                f.write(args["content"])
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(args["content"])
         return f"Wrote {len(args['content'])} bytes to {args['file_path']}"
     except Exception as e:
         return f"Error: {e}"
