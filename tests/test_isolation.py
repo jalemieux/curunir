@@ -205,3 +205,12 @@ async def test_an_agents_shell_cannot_read_the_token_nor_open_the_websocket_with
         assert "CLOSED 1008" in out and "RECEIVED" not in out
     finally:
         server.cancel()
+
+
+def test_an_old_token_file_with_mode_0644_still_starts_and_becomes_0600(tmp_path):
+    from run import _ensure_ws_token
+    path = tmp_path / ".ws-token"
+    path.write_text("old-token\n")
+    path.chmod(0o644)
+    assert _ensure_ws_token(path) == "old-token"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
