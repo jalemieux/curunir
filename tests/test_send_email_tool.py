@@ -131,6 +131,21 @@ async def test_an_agent_without_the_skill_cannot_run_send_email(agent_config, mo
     assert "not available" in tool_msg["content"] and built == []
 
 
+@pytest.mark.parametrize("spelling", ["Send_Email", "SEND_EMAIL", " send_email ", "send_email\n"])
+async def test_a_different_spelling_of_the_name_does_not_skip_the_check(agent_config, monkeypatch, spelling):
+    from unittest.mock import AsyncMock, patch
+    from src.agent.agent import Agent
+    built = []
+    monkeypatch.setattr("src.tools.send_email.build_client_from_env", lambda: built.append(1) or FakeClient())
+    agent = Agent(agent_config)
+    args = {"to": ["a@x.com"], "subject": "S", "body": "t"}
+    with patch("src.agent.agent.call_llm", new_callable=AsyncMock,
+               side_effect=[_call(spelling, args), LLMResponse(text="ok", tool_calls=None)]):
+        await agent.handle("send it", "s1")
+    tool_msg = [m for m in agent.sessions["s1"] if m["role"] == "tool"][0]
+    assert built == [] and ("not available" in tool_msg["content"] or "Unknown tool" in tool_msg["content"])
+
+
 async def test_after_the_skill_is_loaded_the_tool_runs(agent_config, monkeypatch):
     from unittest.mock import AsyncMock, patch
     from src.agent.agent import Agent

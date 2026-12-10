@@ -54,6 +54,12 @@ _ASYNC_EXECUTORS_WITH_ATTACHMENTS = {"to_audio"}
 _ASYNC_EXECUTORS_WITH_AGENT = {"ask_agent", "handoff"}
 
 
+def tool_key(name: str) -> str:
+    """The one way a tool name is normalised: the dispatcher picks the executor by it,
+    and the agent loop checks that the tool was offered by it."""
+    return name.lower()
+
+
 async def execute_tool_call(
     name: str, args: dict, config: AgentConfig,
     attachments: list[dict] | None = None,
@@ -66,7 +72,7 @@ async def execute_tool_call(
     to reach ``agent.container``); it is optional so existing callers and
     tests need no change.
     """
-    key = name.lower()
+    key = tool_key(name)
 
     # Check native async executors first (e.g. delegate)
     async_executor = _get_native_async_executor(key)

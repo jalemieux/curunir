@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 from src.config import AgentConfig
 from src.llm import call_llm, classify_provider_error
 from src.skills import parse_frontmatter
-from src.tools.dispatcher import execute_tool_call
+from src.tools.dispatcher import execute_tool_call, tool_key
 from src.tools.schemas import _OPT_IN_TOOL_NAMES, ask_agent_schema, get_tool_schemas, handoff_schema
 from src.usage_store import UsageRecord, UsageStore
 
@@ -923,7 +923,7 @@ class Agent:
 
                         started_ns = time.time_ns()
                         try:
-                            if name in _OPT_IN_TOOL_NAMES and name not in {
+                            if tool_key(name) in _OPT_IN_TOOL_NAMES and tool_key(name) not in {
                                 s["function"]["name"] for s in self._get_tool_schemas(session_id)
                             }:
                                 # An opt-in tool is offered only after its skill is loaded;
