@@ -150,3 +150,18 @@ async def test_a_binary_document_is_read_from_the_bytes_already_read(tmp_path):
     with fake_llm() as llm:
         await execute_tool_call("document_ingest", {"path": str(doc)}, c)
     assert "1" in llm.call_args.args[1][1]["content"]
+
+
+async def test_a_hard_link_at_the_hash_card_path_is_not_read(tmp_path):
+    import os
+    secret = tmp_path / "secret.env"
+    secret.write_text("API_KEY=sk-very-secret\n")
+    c = cfg(tmp_path, refused_roots=[tmp_path / "other"])
+    doc = c.context_dir / "workspace" / "r.txt"
+    doc.write_text("line\n")
+    hp = _hash_card(c, doc)
+    hp.parent.mkdir(parents=True, exist_ok=True)
+    os.link(secret, hp)
+    with fake_llm("# Document card: r\n") as llm:
+        out = await execute_tool_call("document_ingest", {"path": str(doc)}, c)
+    assert "sk-very-secret" not in out and llm.called

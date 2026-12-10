@@ -384,7 +384,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
 
 
 def _open_walked(path: Path, shown: str, config: AgentConfig, flags: int, allowed, make_parents: bool = False,
-                 refusal: str | None = None) -> int:
+                 refusal: str | None = None, single_link: bool = False) -> int:
     """Open ``path`` for writing without following any link, checking where it lands.
 
     The agent's shell can swap a symlink into a group-writable folder at any
@@ -424,7 +424,7 @@ def _open_walked(path: Path, shown: str, config: AgentConfig, flags: int, allowe
         if not stat.S_ISREG(st.st_mode):
             os.close(fd)
             raise PermissionError(f"{shown} is not a regular file")
-        if st.st_nlink > 1 and flags & (os.O_WRONLY | os.O_RDWR):   # a hard link may be another name for a file outside the list
+        if st.st_nlink > 1 and (single_link or flags & (os.O_WRONLY | os.O_RDWR)):   # a hard link may be another name for a file outside the list
             os.close(fd)
             raise PermissionError(f"{shown} has more than one hard link")
         os.set_blocking(fd, True)
@@ -498,7 +498,8 @@ def read_bytes_checked(path: Path, config: AgentConfig, *, own_files: bool = Fal
         return _may_write(target, config) if own_files and config.run_as is not None else True
 
     fd = _open_walked(path, str(path), config, os.O_RDONLY, allowed,
-                      refusal=f"{path} is not a file this agent may read")
+                      refusal=f"{path} is not a file this agent may read",
+                      single_link=own_files)   # a card is the agent's own file: a second name for another file is a trick
     with os.fdopen(fd, "rb") as f:
         return f.read()
 
