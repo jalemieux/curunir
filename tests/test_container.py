@@ -185,11 +185,26 @@ def test_build_agent_config_refuses_the_siblings_private_data(personas, tmp_path
     finance = build_agent_config(m.agent("finance"), root, m)
     # the finance agent has its own dir; the default agent lives at the root
     # (also the shared area), so only its private children are refused
-    assert default.refused_roots == [root / "agents" / "finance"]
+    assert root / "agents" / "finance" in default.refused_roots
     assert root / "conversations" in finance.refused_roots
     assert root / "schedules.db-wal" in finance.refused_roots and root / ".home" in finance.refused_roots
     assert root not in finance.refused_roots and root / "agents" / "finance" not in finance.refused_roots
     assert build_agent_config(m.agent("finance"), root).refused_roots == []
+
+
+def test_isolation_adds_the_secret_refusals(personas, tmp_path):
+    from pathlib import Path as P
+    m = load_container(_write(tmp_path, TWO_AGENTS))
+    root = tmp_path / "context"
+    for entry in m.agents:   # the default agent's too
+        cfg = build_agent_config(entry, root, m)
+        assert root / ".ws-token" in cfg.refused_roots
+        assert root / "email_state.json" in cfg.refused_roots
+        assert P("/proc") in cfg.refused_roots and cfg.refuse_env_files is True
+    # one agent, no curator: isolation is off and nothing changes
+    one = build_agent_config(synthesize_container("default").default_agent, root,
+                             synthesize_container("default"))
+    assert one.refused_roots == [] and one.refuse_env_files is False
 
 
 def test_one_agent_refuses_nothing(personas):

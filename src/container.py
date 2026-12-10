@@ -415,6 +415,31 @@ def private_roots(entry: AgentEntry, root: Path) -> list[Path]:
     return [context]
 
 
+# Where a root process holds secrets, so the fs tools (which run in that
+# process) must not read them. Whole folders, not files, where a folder holds
+# many. This list is the boundary for reads until a helper process exists.
+SYSTEM_SECRET_ROOTS = (
+    Path("/proc"), Path("/run/secrets"), Path("/root"), Path("/etc/shadow"),
+    Path("/var/run/docker.sock"), Path("/run/docker.sock"),
+)
+
+
+def secret_roots(root: Path, environ: Mapping[str, str] | None = None) -> list[Path]:
+    """Credential files of the container and the system places that hold secrets.
+
+    ``<root>/.ws-token`` lets a client speak as the user; the email state
+    file is the mail channel's ledger. ``.env`` files are refused by name
+    (``AgentConfig.refuse_env_files``).
+    """
+    environ = os.environ if environ is None else environ
+    email_state = (environ.get("EMAIL_STATE_FILE") or "").strip()
+    return [
+        Path(root) / ".ws-token",
+        Path(email_state) if email_state else Path(root) / "email_state.json",
+        *SYSTEM_SECRET_ROOTS,
+    ]
+
+
 def build_agent_config(
     entry: AgentEntry, root: Path, manifest: ContainerManifest | None = None, **overrides,
 ) -> AgentConfig:
@@ -435,6 +460,9 @@ def build_agent_config(
             p for other in manifest.agents if other.name != entry.name
             for p in private_roots(other, root)
         ]
+        if manifest.multi_agent:   # isolation is on
+            kwargs["refused_roots"].extend(secret_roots(root))
+            kwargs["refuse_env_files"] = True
     kwargs.update(overrides)
     return AgentConfig.for_agent(
         entry.name, entry.context_dir(root), root,
