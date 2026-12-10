@@ -403,11 +403,13 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
         held = Path(os.readlink(f"/proc/self/fd/{cur}"))
         if not _may_write(held / path.name, config):
             raise deny
-        # No O_TRUNC here: truncate only after the descriptor is known to be a regular file.
-        fd = os.open(path.name, (flags & ~os.O_TRUNC) | os.O_NOFOLLOW | os.O_CLOEXEC, 0o666, dir_fd=cur)
+        # No O_TRUNC, and O_NONBLOCK so a pipe made by the shell cannot block this
+        # process: truncate only once the descriptor is known to be a regular file.
+        fd = os.open(path.name, (flags & ~os.O_TRUNC) | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o666, dir_fd=cur)
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             os.close(fd)
             raise PermissionError(f"{shown} is not a regular file")
+        os.set_blocking(fd, True)
         if flags & os.O_TRUNC:
             os.ftruncate(fd, 0)
         return fd

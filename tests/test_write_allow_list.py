@@ -132,20 +132,67 @@ def test_new_parent_folders_are_made_only_inside_the_roots(tmp_path, monkeypatch
     assert not (tmp_path / "made").exists()
 
 
-def test_a_pipe_is_not_opened_for_writing(tmp_path, monkeypatch):
+def test_a_pipe_is_refused_without_blocking(tmp_path):
     import os
-    from src.tools import fs_tools
     c = cfg(tmp_path)
     fifo = tmp_path / "root/workspace/fifo"
     os.mkfifo(fifo)
-    monkeypatch.setattr(fs_tools, "_write_refusal", lambda *a: None)
-    # O_NONBLOCK keeps a bad open from hanging the test; the tool itself must refuse.
-    monkeypatch.setattr(os, "O_CREAT", os.O_CREAT | os.O_NONBLOCK)
-    reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)   # so the write-open would succeed
+    assert "Error" in write(c, fifo)   # no reader: a blocking open would hang here
+    reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
     try:
         assert "not a regular file" in write(c, fifo)
+        assert "not a regular file" in exec_edit({"file_path": str(fifo), "old_string": "a", "new_string": "b"}, c)
     finally:
         os.close(reader)
+
+
+def _before_open(monkeypatch, name, action):
+    """Run ``action`` just before the tool's os.open of ``name`` (the window between steps)."""
+    import os
+    real = os.open
+
+    def hooked(path, *a, **kw):
+        if path == name and kw.get("dir_fd") is not None:
+            action()
+        return real(path, *a, **kw)
+
+    monkeypatch.setattr(os, "open", hooked)
+
+
+def test_window_a_folder_swapped_for_a_link_just_before_it_is_opened(tmp_path, monkeypatch):
+    c = cfg(tmp_path)
+    outside = tmp_path / "src"
+    outside.mkdir()
+    (tmp_path / "root/workspace/d").mkdir()
+
+    def swap():
+        (tmp_path / "root/workspace/d").rmdir()
+        (tmp_path / "root/workspace/d").symlink_to(outside)
+
+    _before_open(monkeypatch, "d", swap)
+    assert write(c, tmp_path / "root/workspace/d/f.txt").startswith("Error")
+    assert list(outside.iterdir()) == []
+
+
+def test_window_a_file_swapped_for_a_link_just_after_its_folder_is_opened(tmp_path, monkeypatch):
+    c = cfg(tmp_path)
+    outside = tmp_path / "src"
+    outside.mkdir()
+    victim = outside / "worker.py"
+    victim.write_text("keep")
+    f = tmp_path / "root/workspace/f.txt"
+    f.write_text("x")
+
+    def swap():
+        f.unlink()
+        f.symlink_to(victim)
+
+    _before_open(monkeypatch, "f.txt", swap)
+    assert write(c, f).startswith("Error")
+    _before_open(monkeypatch, "f.txt", lambda: None)
+    f.unlink(); f.write_text("x"); _before_open(monkeypatch, "f.txt", swap)
+    assert exec_edit({"file_path": str(f), "old_string": "x", "new_string": "y"}, c).startswith("Error")
+    assert victim.read_text() == "keep"
 
 
 def test_swapping_a_name_between_file_and_link_in_a_loop_never_escapes(tmp_path):
