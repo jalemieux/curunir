@@ -209,3 +209,35 @@ def test_entry_ranks_average_the_orderings_and_skip_a_missing_one():
     e = {"first": ([0, 1], {}), "second": ([1, 0], {})}
     assert cr.entry_ranks(e, 2) == [1.5, 1.5]
     assert cr.entry_ranks({"first": None, "second": ([1, 0], {})}, 2) == [2, 1]
+
+
+def test_markdown_in_an_answer_reads_as_text_not_symbols():
+    out = cr.md_html("## Your case:\n\n**U.S. minimum wage** is *a floor*.\n- one\n- two\n\n1. first\n2. second\nplain `code`")
+    assert "<h4>Your case:</h4>" in out
+    assert "<b>U.S. minimum wage</b>" in out and "<i>a floor</i>" in out
+    assert "<ul><li>one</li><li>two</li></ul>" in out and "<ol><li>first</li><li>second</li></ol>" in out
+    assert "<code>code</code>" in out
+    assert "**" not in out and "##" not in out
+
+
+def test_markdown_cannot_add_markup():
+    out = cr.md_html('**<script>alert(1)</script>** <img src=x onerror=y> [a](javascript:z)')
+    assert "<script" not in out and "<img" not in out
+    assert "&lt;script&gt;" in out
+
+
+def test_model_names_drop_the_router_prefix_and_keep_the_vendor_only_for_a_clash():
+    names = cr.short_names(["openrouter/anthropic/claude-opus-4.1", "openrouter/moonshotai/kimi-k2", "plain"])
+    assert names == ["claude-opus-4.1", "kimi-k2", "plain"]
+    clash = cr.short_names(["openrouter/a/m", "openrouter/b/m"])
+    assert clash == ["a/m", "b/m"]
+
+
+def test_the_page_shows_short_names_with_the_full_id_and_keeps_answers_in_one_row():
+    models = [f"openrouter/v{i}/model-{i}" for i in range(7)]
+    entries = [{"category": "Politics", "question": "q", "answers": [f"**a{i}**" for i in range(7)],
+                "first": ([0, 1, 2, 3, 4, 5, 6], {}), "second": ([0, 1, 2, 3, 4, 5, 6], {})}]
+    page = cr.render(models, entries, "judge")
+    assert "<div class=nm>model-3</div>" in page and "<div class=full>openrouter/v3/model-3</div>" in page
+    assert "grid-auto-flow:column" in page  # seven answers side by side, not wrapped
+    assert "<b>a3</b>" in page and "**a3**" not in page

@@ -229,15 +229,81 @@ fieldset{border:1px solid var(--bd);border-radius:.75rem;padding:.4rem .8rem .6r
 .ctl input{width:1.1rem;height:1.1rem}
 .pw{margin:0;padding-left:1.2rem}
 .showing span{display:none}.showing{font-weight:600}
-.cols{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));margin:.6rem 0 0}
+.cols{display:grid;gap:.75rem;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:start;margin:.6rem 0 0}
+@media (max-width:82rem){.cols{grid-auto-flow:row;grid-auto-columns:auto}}
 .col{border:1px solid var(--bd);border-radius:.75rem;padding:.8rem;background:var(--bg)}
-.col.top{border:2px solid var(--ac)}.col .nm{font-weight:700;font-size:1.05rem}.col .rk{color:var(--muted);font-size:.85rem}
-.why{margin:.4rem 0;font-weight:500}.ans{white-space:pre-wrap;margin:.4rem 0 0;overflow-wrap:anywhere}
+.col.top{border:2px solid var(--ac)}.col .nm{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}.col .full{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}.col .rk{color:var(--muted);font-size:.85rem}
+.why{margin:.4rem 0;font-weight:500}.ans{margin:.4rem 0 0;overflow-wrap:anywhere}.ans p{margin:.4rem 0}.ans h4{margin:.7rem 0 .2rem;font-size:1rem}.ans ul,.ans ol{margin:.3rem 0;padding-left:1.2rem}.ans code{background:var(--panel);border-radius:.25rem;padding:0 .25rem}
 .card{border:1px solid var(--bd);border-radius:.75rem;padding:1rem;margin:1rem 0}
 .how{font-size:.9rem;color:var(--muted);margin:.5rem 0}
 .anc{display:block;height:0}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 """
+
+
+def short_names(models: list[str]) -> list[str]:
+    """What tells the models apart, without the router prefix: `openrouter/anthropic/claude-x`
+    shows as `claude-x`. Two models that end alike keep their vendor as well."""
+    parts = [[p for p in m.split("/") if p and p != "openrouter"] or [m] for m in models]
+    last = [p[-1] for p in parts]
+    return [("/".join(p[-2:]) if last.count(last[i]) > 1 else last[i]) for i, p in enumerate(parts)]
+
+
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_ITAL = re.compile(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])")
+_CODE = re.compile(r"`([^`\n]+)`")
+_LIST = re.compile(r"^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$")
+
+
+def md_html(text: str) -> str:
+    """The few Markdown forms a model uses in an answer (headings, bold, italic, code, lists,
+    paragraphs) as HTML, so the models are compared on what they say and not on their symbols.
+    Everything is escaped first and the tags are only the ones made here, so a hostile answer
+    cannot add markup."""
+    def inline(t: str) -> str:
+        t = html.escape(t)
+        t = _CODE.sub(r"<code>\1</code>", t)
+        t = _BOLD.sub(r"<b>\1</b>", t)
+        return _ITAL.sub(r"<i>\1</i>", t)
+
+    out: list[str] = []
+    para: list[str] = []
+    items: list[str] = []
+    kind = ""
+
+    def flush_para():
+        if para:
+            out.append("<p>" + "<br>".join(inline(x) for x in para) + "</p>")
+            para.clear()
+
+    def flush_list():
+        nonlocal kind
+        if items:
+            out.append(f"<{kind}>" + "".join(f"<li>{inline(x)}</li>" for x in items) + f"</{kind}>")
+            items.clear()
+        kind = ""
+
+    for line in text.splitlines():
+        if not line.strip():
+            flush_para(); flush_list()
+            continue
+        h = re.match(r"^\s*#{1,6}\s+(.*?)\s*#*\s*$", line)
+        m = _LIST.match(line)
+        if h:
+            flush_para(); flush_list()
+            out.append(f"<h4>{inline(h.group(1))}</h4>")
+        elif m:
+            flush_para()
+            want = "ul" if m.group(1) else "ol"
+            if kind and kind != want:
+                flush_list()
+            kind = want
+            items.append(m.group(3))
+        else:
+            flush_list()
+            para.append(line.strip())
+    flush_para(); flush_list()
+    return "".join(out)
 
 
 def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0) -> str:
@@ -250,6 +316,8 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
     """
     esc = html.escape
     n = len(models)
+    full_names = models
+    models = short_names(models)  # what a reader sees; the full ids stay in the answer headers
     cats = list(dict.fromkeys(e["category"] for e in entries))
     means = {c: v for c, v in mean_ranks(entries, n).items()}
     for c in cats:
@@ -346,8 +414,9 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
         by_rank = sorted(range(n), key=lambda i: (per_entry[k][i] is None, per_entry[k][i] or 0))
         cols = "".join(
             f"<div class='col m{i}{' top' if per_entry[k][i] == 1 else ''}'><div class=nm>{esc(models[i])}</div>"
+            f"<div class=full>{esc(full_names[i])}</div>"
             f"<div class=rk>{rank_label(e, i, n)}</div><div class=why>{esc(reasons.get(i, ''))}</div>"
-            f"<p class=ans>{esc(e['answers'][i])}</p></div>" for i in by_rank)
+            f"<div class=ans>{md_html(str(e['answers'][i]))}</div></div>" for i in by_rank)
         cards += (f"<section class='card x{axis_no[e['category']]}'><div class=muted>{esc(e['category'])}"
                   f"{' ' + CONT if k in contested else ''}</div><h3>{esc(e['question'])}</h3>"
                   f"<div class=big>{best_line(k)}</div><div class=cols>{cols}</div></section>")
