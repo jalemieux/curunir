@@ -283,8 +283,9 @@ def test_rewrite_interrupted_reply():
 # ---- the worker
 
 
-async def _voice_turn(agent_config, chunks, tts, *, voice=True):
+async def _voice_turn(agent_config, chunks, tts, *, voice=True, think=0.0):
     async def fake_llm(*args, on_text_delta=None, **kwargs):
+        await asyncio.sleep(think)  # the model thinking before its first word
         for c in chunks:
             await on_text_delta(c)
         return LLMResponse(text="".join(chunks), tool_calls=None)
@@ -409,3 +410,33 @@ async def test_worker_rewrites_the_interrupted_reply_before_the_next_turn(agent_
     assistant = [m["content"] for m in agent.sessions["s1"] if m.get("role") == "assistant"]
     assert assistant[0] == f"First one here. {INTERRUPTED_MARKER}"
     assert assistant[1] == text
+
+
+async def test_voice_turn_says_working_before_the_reply_starts(agent_config):
+    """#26415: the page needs to know the agent has the words, while the model is still thinking."""
+    agent, frames = await _voice_turn(agent_config, ["Hi there."], FakeTTS(), think=0.05)
+    working = [f for f in frames if f.audio and f.audio.get("state") == "thinking"]
+    assert working and working[0].audio == {"type": "voice_state", "state": "thinking"}
+    assert working[0].session_id == "s1" and working[0].final is False
+    first_text = next(i for i, f in enumerate(frames) if f.delta)
+    assert frames.index(working[0]) < first_text
+
+
+async def test_text_turn_never_says_working(agent_config):
+    agent, frames = await _voice_turn(agent_config, ["Hi."], FakeTTS(), voice=False)
+    assert not any(f.audio for f in frames)
+
+
+async def test_working_repeats_until_the_reply_starts():
+    from src.worker import _voice_working
+
+    q: asyncio.Queue = asyncio.Queue()
+    replying = asyncio.Event()
+    msg = IncomingMessage(content="hi", channel="portal", session_id="s1", reply_address={}, voice=True)
+    task = asyncio.create_task(_voice_working(msg, "default", q, replying, interval=0.02))
+    await asyncio.sleep(0.11)
+    seen_while_waiting = q.qsize()
+    replying.set()
+    await asyncio.wait_for(task, timeout=1)  # it ends by itself once the reply starts
+    assert seen_while_waiting >= 3
+    assert q.qsize() == seen_while_waiting  # and sends nothing after
