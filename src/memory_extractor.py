@@ -148,7 +148,16 @@ async def _extract(
 
     data = _parse_json(response.text)
     if data is None:
-        raise ExtractionFailed("extraction reply is not valid JSON")
+        usage = response.usage
+        text = response.text.strip()
+        # The shape only, never the text: it is a summary of the owner's conversation.
+        raise ExtractionFailed(
+            "extraction reply is not valid JSON "
+            f"(model={config.model}, finish_reason={response.finish_reason}, "
+            f"completion_tokens={usage.completion_tokens if usage else '?'}, chars={len(text)}, "
+            f"starts_with_brace={text.startswith('{')}, ends_with_brace={text.endswith('}')}, "
+            f"code_fences={text.count('```') // 2})"
+        )
 
     # Write facts and track which entities they touched
     touched_files: list[str] = []

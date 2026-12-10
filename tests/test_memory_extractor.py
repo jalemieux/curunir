@@ -6,7 +6,9 @@ import pytest
 
 from src.llm import LLMResponse
 from src.memory_extractor import (
+    ExtractionFailed,
     _collect_existing_headings,
+    _extract,
     _parse_first_heading,
     _replace_section,
     extract_learnings,
@@ -464,3 +466,19 @@ async def test_an_empty_reply_is_reported_with_what_the_model_said(agent_config,
         await extract_learnings(agent_config, _history())
     assert "finish_reason=length" in caplog.text
     assert "reasoning_tokens=15990" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_invalid_json_error_says_the_shape_not_the_text(agent_config):
+    """#702: say why the reply was not JSON (cut off? prose around it?) without logging the text."""
+    mem_dir = agent_config.context_dir / "memory"
+    mem_dir.mkdir(parents=True)
+    (mem_dir / "README.md").write_text("# Memory\n")
+    secret = "my daughter's school is Fairview"
+    llm_response = LLMResponse(text='{"facts": [{"content": "' + secret, tool_calls=None, finish_reason="length")
+    with patch("src.memory_extractor.call_llm", new_callable=AsyncMock, return_value=llm_response):
+        with pytest.raises(ExtractionFailed) as err:
+            await _extract(agent_config, _history(user_count=2), archive_path=None)
+    msg = str(err.value)
+    assert "finish_reason=length" in msg and "ends_with_brace=False" in msg and "starts_with_brace=True" in msg
+    assert secret not in msg
