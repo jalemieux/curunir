@@ -1,6 +1,4 @@
 import re
-import time
-from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request, status
@@ -9,25 +7,15 @@ from fastapi.templating import Jinja2Templates
 
 from portal import auth, db
 from portal.config import settings
-from portal.net import client_ip
+from portal.net import RateLimit, client_ip
 
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
-# In-memory rate limit: per-IP deque of timestamps (seconds).
-_rate_buckets: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=64))
-
-
-def _rate_limited(ip: str) -> bool:
-    now = time.monotonic()
-    bucket = _rate_buckets[ip]
-    while bucket and now - bucket[0] > 60:
-        bucket.popleft()
-    if len(bucket) >= settings.rate_limit_per_min:
-        return True
-    bucket.append(now)
-    return False
+# Its own limit (see portal.net.RateLimit).
+_rate_limited = RateLimit()
+_rate_buckets = _rate_limited.buckets
 
 
 def _no_cache_headers() -> dict[str, str]:
