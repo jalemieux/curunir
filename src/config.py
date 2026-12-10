@@ -3,6 +3,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+@dataclass(frozen=True)
+class RunAs:
+    """The OS user an agent's shell commands run as (src/isolation.py)."""
+    uid: int
+    gid: int
+    groups: tuple[int, ...] = ()
+    home: str = ""
+
+
 # What belongs to one agent when its context dir is the container root (the
 # legacy agent keeps ``context: .``, and the root is also the shared area).
 # One list for the fs gate (src/container.py) and the per-agent users for bash.
@@ -71,6 +80,8 @@ class AgentConfig:
     # may touch a shared state file (``shared_state_files``). Used to name
     # it in the refusal a sibling gets.
     default_agent_name: str = "default"
+    # Set by src/isolation.py when a multi-agent container isolates its agents; None runs commands as the process.
+    run_as: RunAs | None = None
     # Roots this agent's fs tools refuse: the private data of its sibling
     # agents. Filled by the container; empty with one agent.
     refused_roots: list[Path] = field(default_factory=list)

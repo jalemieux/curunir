@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 from src.config import AgentConfig
+from src.isolation import run_as_kwargs
 
 DEFAULT_TIMEOUT = 30
 MAX_OUTPUT_CHARS = 30_000  # ~8k tokens — prevents a single curl from blowing the context
@@ -21,11 +22,14 @@ def _script_env(config: AgentConfig) -> dict[str, str]:
     root = Path(config.repo_root)
     context_dir = Path(config.context_dir)
     shared_dir = Path(config.shared_dir)
-    return {
+    env = {
         **os.environ,
         "CURUNIR_CONTEXT_DIR": str((root / context_dir).resolve()),
         "CURUNIR_SHARED_DIR": str((root / shared_dir).resolve()),
     }
+    if config.run_as is not None and config.run_as.home:
+        env["HOME"] = config.run_as.home  # the process's own home is not this user's to write
+    return env
 
 
 def exec_bash(args: dict, config: AgentConfig) -> str:
@@ -40,6 +44,7 @@ def exec_bash(args: dict, config: AgentConfig) -> str:
             timeout=timeout,
             cwd=config.repo_root,
             env=_script_env(config),
+            **run_as_kwargs(config),
         )
         output = result.stdout
         if result.stderr:
