@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from src.config import AgentConfig
-from src.tools.fs_tools import _open_for_write
+from src.tools.fs_tools import write_bytes_checked
 
 DEFAULT_DEVICE = "/dev/video0"
 DEFAULT_WARMUP = 10     # frames captured before the one we keep
@@ -73,17 +73,6 @@ def resolve_vision_model(config: AgentConfig) -> str:
     raise RuntimeError("no vision-capable model configured: set VISION_MODEL in .env")
 
 
-def _save(data: bytes, path: Path, config: AgentConfig) -> None:
-    """Write the frame where the agent can attach it, without following a link."""
-    if config.run_as is not None:
-        fd = _open_for_write(path, str(path), config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-
-
 def _fail(msg: str) -> str:
     return json.dumps({"error": msg, "hint": "Check the camera device, the compose override, and VISION_MODEL; "
                        "report the error to the user rather than retrying blindly."})
@@ -105,20 +94,22 @@ async def exec_webcam(
         with tempfile.TemporaryDirectory(prefix="webcam-") as scratch:
             data = await asyncio.to_thread(
                 capture, device, Path(scratch), warmup=warmup, resolution=resolution, runner=runner)
-        stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H%M%S")
-        out = Path(config.repo_root, config.shared_dir) / "workspace" / "generated" / f"webcam-{stamp}.jpg"
-        await asyncio.to_thread(_save, data, out, config)
+            stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H%M%S")
+            out = Path(config.repo_root, config.shared_dir) / "workspace" / "generated" / f"webcam-{stamp}.jpg"
+            await asyncio.to_thread(write_bytes_checked, out, data, config)
+            result = {"path": str(out), "device": device}
+            if describe:
+                if describer is None:
+                    from src.llm import describe_image  # noqa: PLC0415 — deferred so tests stay fast
+                    describer = describe_image
+                # The private scratch copy is described, never the saved name: the
+                # agent's shell can swap that name for a link between write and read.
+                try:
+                    description = await describer(model, str(Path(scratch) / "frame.jpg"), "image/jpeg",
+                                                  args.get("prompt", ""), api_base=config.api_base)
+                except Exception as exc:  # provider errors surface as JSON, not a traceback
+                    return _fail(f"vision model {model} failed: {exc}. The photo was saved at {out}.")
+                result.update(model=model, description=description)
     except (RuntimeError, OSError) as exc:
         return _fail(str(exc))
-    result = {"path": str(out), "device": device}
-    if describe:
-        if describer is None:
-            from src.llm import describe_image  # noqa: PLC0415 — deferred so tests stay fast
-            describer = describe_image
-        try:
-            description = await describer(model, str(out), "image/jpeg", args.get("prompt", ""),
-                                          api_base=config.api_base)
-        except Exception as exc:  # provider errors surface as JSON, not a traceback
-            return _fail(f"vision model {model} failed: {exc}. The photo was saved at {out}.")
-        result.update(model=model, description=description)
     return json.dumps(result)

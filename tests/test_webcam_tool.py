@@ -49,7 +49,9 @@ async def test_capture_save_and_describe(tmp_path, cfg):
     path = tmp_path / "shared" / "workspace" / "generated" / "webcam-2026-12-10_141502.jpg"
     assert out == {"path": str(path), "device": "http://cam/snap", "model": "gemini/flash", "description": "an empty chair"}
     assert path.read_bytes() == b"\xff\xd8jpeg"
-    assert d.calls[0][:4] == ("gemini/flash", str(path), "image/jpeg", "anyone there?")
+    called = Path(d.calls[0][1])
+    assert (d.calls[0][0], d.calls[0][2]) == ("gemini/flash", "image/jpeg") and d.calls[0][3] == "anyone there?"
+    assert tmp_path / "shared" not in called.parents and called != path   # the private copy, not the saved name
 
 
 async def test_describe_false_skips_the_model(tmp_path, cfg):
@@ -156,3 +158,21 @@ async def test_dispatcher_routes_webcam(cfg, monkeypatch):
         return "routed"
     monkeypatch.setattr(wt, "exec_webcam", fake)
     assert await execute_tool_call("webcam", {}, cfg) == "routed"
+
+
+def test_write_bytes_checked_does_not_follow_a_link_with_isolation_on(tmp_path, cfg, monkeypatch):
+    from src.tools.fs_tools import write_bytes_checked
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "tmp"))
+    (tmp_path / "tmp").mkdir()
+    cfg.run_as = RunAs(uid=12345, gid=12345)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep")
+    gen = tmp_path / "shared" / "workspace" / "generated"
+    gen.mkdir(parents=True)
+    (gen / "a.jpg").symlink_to(victim)
+    with pytest.raises(OSError):
+        write_bytes_checked(gen / "a.jpg", b"x", cfg)
+    assert victim.read_text() == "keep"
+    cfg.run_as = None
+    write_bytes_checked(gen / "sub" / "b.jpg", b"y", cfg)
+    assert (gen / "sub" / "b.jpg").read_bytes() == b"y"

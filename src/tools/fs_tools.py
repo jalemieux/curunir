@@ -429,6 +429,19 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
         os.close(cur)
 
 
+def write_bytes_checked(path: Path, data: bytes, config: AgentConfig, shown: str | None = None) -> None:
+    """Write ``data`` to ``path``, creating parent folders. With isolation on the
+    write goes through the checked open (the allow list, no link followed); a
+    caller that writes as root into a folder the agent can write uses this."""
+    if config.run_as is not None:
+        fd = _open_for_write(path, shown or str(path), config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
 def exec_edit(args: dict, config: AgentConfig) -> str:
     """Replace exact string in a file."""
     try:
