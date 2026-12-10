@@ -60,6 +60,11 @@ def exec_glob(args: dict, config: AgentConfig) -> str:
         return f"Error: {e}"
 
 
+def _RG_ENV() -> dict[str, str]:
+    """What ripgrep runs with: no keys or tokens, only what it needs to start."""
+    return {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+
+
 def _find_rg() -> str | None:
     """Find the ripgrep binary path."""
     import shutil
@@ -91,20 +96,22 @@ def exec_grep(args: dict, config: AgentConfig) -> str:
         try:
             cmd = [rg_path, "--no-heading"]
             if glob_filter:
-                cmd.extend(["--glob", glob_filter])
+                cmd.append(f"--glob={glob_filter}")   # one word: a value that starts with "-" stays a value
             if output_mode == "files_with_matches":
                 cmd.append("--files-with-matches")
             elif output_mode == "count":
                 cmd.append("--count")
             if context_lines:
                 cmd.extend(["-C", str(context_lines)])
-            cmd.extend([pattern, path])
+            # -e and -- keep the model's pattern and path from being read as options
+            # (--pre=<program> would run a program per file).
+            cmd.extend(["-e", pattern, "--", path])
             # cwd pins relative ``path`` at the repo root while keeping rg's
             # output paths relative (an absolute path arg would make them
             # absolute), so the model sees the same shape as before.
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=30,
-                cwd=config.repo_root, **run_as_kwargs(config),
+                cwd=config.repo_root, env=_RG_ENV(), **run_as_kwargs(config),
             )
             return result.stdout if result.stdout else ""
         except Exception as e:
