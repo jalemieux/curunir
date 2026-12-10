@@ -271,3 +271,9 @@ def test_the_command_writes_the_report(tmp_path, monkeypatch, capsys):
     cr.main()
     page = out.read_text()
     assert "<b>a</b>" in page and "model-b" in page and "1 prompts compared" in capsys.readouterr().out
+
+
+def test_the_judges_reason_is_labelled_and_an_empty_one_leaves_no_box():
+    page = cr.render(["m0", "m1"], _entries(2), "j")
+    assert "<div class=why><span class=lb>Judge: </span>why0</div>" in page
+    assert page.count("class=why") == 1  # only model 0 has a reason on the first prompt
