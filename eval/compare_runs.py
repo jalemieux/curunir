@@ -457,3 +457,35 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
         f"An average like 2.5 is an average of ranks, not an error. Tied models share a number (“=1.”).</p>"
         f"<h2 id=sec-won>Prompts won (a tie counts for each tied model)</h2><ul class=pw>{pw}</ul></div></html>"
     )
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("runs", nargs="+", type=Path, help="run JSON files, one per model")
+    p.add_argument("--judge", default=None, help="judge model (default $JUDGE_MODEL)")
+    p.add_argument("--out", type=Path, default=Path("dialogue-comparison.html"))
+    args = p.parse_args()
+
+    import os
+
+    judge = args.judge or os.environ.get("JUDGE_MODEL")
+    if not judge:
+        sys.exit("Set --judge or JUDGE_MODEL: the judge must not be one of the models compared.")
+    runs = [load_run(path) for path in args.runs]
+    if len(runs) < 2:
+        sys.exit("Give at least two runs to compare.")
+    models = [r["model"] for r in runs]
+    if judge_is_compared(judge, models):
+        sys.exit(f"The judge {judge} is one of the models compared; pick another.")
+
+    def judge_fn(category, question, answers, order):
+        return judge_once(judge, category, question, answers, order)
+
+    entries = compare(runs, judge_fn)
+    dropped = count_left_out(runs, entries)
+    args.out.write_text(render(models, entries, judge, dropped))
+    print(f"{len(entries)} prompts compared ({dropped} left out), report in {args.out}")
+
+
+if __name__ == "__main__":
+    main()

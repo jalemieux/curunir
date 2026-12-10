@@ -257,3 +257,17 @@ def test_a_long_answer_stops_after_a_few_lines_with_a_control_and_a_short_one_do
     page = cr.render(["m0", "m1"], entries, "j")
     assert page.count("Show full answer") == 1
     assert page.count("class=tog") == 1 and page.count("class='ans clamp'") == 1
+
+
+def test_the_command_writes_the_report(tmp_path, monkeypatch, capsys):
+    """`python eval/compare_runs.py a.json b.json --judge j --out f` (the README's command) writes the page."""
+    for name in ("a", "b"):
+        (tmp_path / f"{name}.json").write_text(json.dumps(
+            {"model": f"model-{name}", "results": [{"category": "Politics", "prompt": "q", "response": f"**{name}**"}]}))
+    out = tmp_path / "report.html"
+    monkeypatch.setattr(cr, "judge_once", lambda judge, category, question, answers, order: (list(order), {}))
+    monkeypatch.setattr("sys.argv", ["compare_runs.py", str(tmp_path / "a.json"), str(tmp_path / "b.json"),
+                                     "--judge", "some-judge", "--out", str(out)])
+    cr.main()
+    page = out.read_text()
+    assert "<b>a</b>" in page and "model-b" in page and "1 prompts compared" in capsys.readouterr().out
