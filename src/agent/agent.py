@@ -11,7 +11,7 @@ import litellm
 from src import artifacts
 from src.agent import conversation_store
 from src.agent.scratch import is_scratch
-from src.agent.system_prompt import build_memory_block, build_static_prompt
+from src.agent.system_prompt import build_memory_block, build_static_prompt, corpus_mtime
 
 logger = logging.getLogger(__name__)
 from src.config import AgentConfig
@@ -350,8 +350,10 @@ class Agent:
         # line). Built on the first turn of a session and reused for the rest
         # of that session so auto-cache providers keep hitting the prefix cache
         # across the tool loop. External edits during a session are picked up
-        # next session.
+        # next session, except the common corpus file: its modification time is
+        # checked each turn and the prompt is rebuilt when it changed.
         self._session_prompts: dict[str, str] = {}
+        self._corpus_stamps: dict[str, float | None] = {}
         # First-turn fallback timestamp for brand-new sessions that have not
         # been persisted yet (conversation_store.save runs after the turn).
         # Captured once per session so the started-at line stays stable.
@@ -405,12 +407,16 @@ class Agent:
         prompt stays byte-stable across turns within a session — required for
         auto-cache providers (OpenAI, DeepSeek, xAI, GLM via OpenRouter) to keep
         hitting the prefix cache during the tool loop. External file edits
-        during a session are picked up on the next session start. The live
+        during a session are picked up on the next session start, except the common
+        corpus file, which is checked by modification time each turn. The live
         per-turn "Current date/time" signal is *not* here — it rides outside
         the cached prefix as a trailing note in handle().
         """
         cached = self._session_prompts.get(session_id)
-        if cached is not None:
+        stamp = corpus_mtime(self.config)
+        # The corpus file is the one input read on every turn; the prompt is rebuilt
+        # only when it changed, so the prefix stays byte-stable otherwise.
+        if cached is not None and self._corpus_stamps.get(session_id) == stamp:
             return cached
 
         block = build_memory_block(self.config)
@@ -421,6 +427,7 @@ class Agent:
         parts.append(started_line)
         prompt = "\n\n".join(parts)
         self._session_prompts[session_id] = prompt
+        self._corpus_stamps[session_id] = stamp
         return prompt
 
     def forget_session(self, session_id: str) -> list[dict] | None:
@@ -432,6 +439,7 @@ class Agent:
         built prompt instead of the cleared conversation's.
         """
         self._session_prompts.pop(session_id, None)
+        self._corpus_stamps.pop(session_id, None)
         self._session_started_at_cache.pop(session_id, None)
         return self.sessions.pop(session_id, None)
 

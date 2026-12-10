@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src import sqlite_util
-from src.curator.validate import validate
+from src.curator.validate import MAX_FILE_BYTES, validate
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,6 @@ PENDING, MERGED, REJECTED = "pending", "merged", "rejected"
 RETENTION_SECONDS = 24 * 3600     # pending and rejected text is purged after this
 MAX_PENDING_PER_AGENT = 10
 MAX_ENTRIES = 100
-MAX_FILE_BYTES = 8 * 1024
 PUBLISHED_NAME = "common-corpus.txt"
 
 _SCHEMA = """

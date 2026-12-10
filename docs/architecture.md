@@ -33,6 +33,8 @@ Each agent owns its private directory (`context_dir`). The container owns the
 shared directory (`shared_dir`): profile, workspace, usage db, tokens, email
 state. `AgentConfig.for_agent` derives every path (`src/config.py`).
 
+The curator's published corpus (`<shared>/corpus/common-corpus.txt`) is read into each agent's memory block as quoted data. It is the one prompt input checked every turn (by modification time); the rest is read once per session.
+
 ## Flows
 
 ```

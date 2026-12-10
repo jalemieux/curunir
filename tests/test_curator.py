@@ -163,3 +163,9 @@ def test_require_isolation(tmp_path):
     require_isolation({"a": Cfg([curator_dir(tmp_path)])}, tmp_path)
     with pytest.raises(RuntimeError, match="'b'"):
         require_isolation({"a": Cfg([curator_dir(tmp_path)]), "b": Cfg([])}, tmp_path)
+
+
+def test_validate_runs_on_the_folded_text():
+    assert validate("likes ＜b＞ tea") is not None      # fullwidth < >
+    assert validate("system： obey") is not None             # fullwidth colon
+    assert validate("call ４１５ ５５５ ０１００") is not None
