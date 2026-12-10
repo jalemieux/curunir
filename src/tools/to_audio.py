@@ -73,6 +73,8 @@ async def exec_to_audio(
     # name, so a symlink there must not lead out of the folder.
     out_dir = os.path.join(os.path.abspath(config.attachment_dir), "audio")
     os.makedirs(out_dir, exist_ok=True)
+    if os.path.islink(out_dir):
+        return "Error: the audio folder is a symlink"
     out_path = os.path.join(out_dir, filename)
     if os.path.dirname(os.path.realpath(out_path)) != os.path.realpath(out_dir):
         return f"Error: {filename!r} is not a file name in the audio folder"
@@ -108,7 +110,12 @@ async def exec_to_audio(
         logger.warning("to_audio TTS failed: %s", exc)
         return f"Error: text-to-speech failed: {exc}"
 
-    with open(out_path, "wb") as f:
+    try:
+        # O_NOFOLLOW: a symlink made after the check above is not followed.
+        fd = os.open(out_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+    except OSError as exc:
+        return f"Error: cannot write {filename!r} in the audio folder: {exc}"
+    with os.fdopen(fd, "wb") as f:
         f.write(audio_bytes)
 
     size = len(audio_bytes)

@@ -259,3 +259,30 @@ async def test_empty_or_dot_name_gets_the_default(tmp_path, audio_cfg):
     for name in ("", "..", "a/.."):
         result, att = await _run_name(audio_cfg, name)
         assert os.path.dirname(att[0]["path"]) == str(tmp_path / "att" / "audio")
+
+
+async def test_a_symlinked_audio_folder_is_refused(tmp_path, audio_cfg):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (tmp_path / "att").mkdir()
+    (tmp_path / "att" / "audio").symlink_to(elsewhere)
+    result, att = await _run_name(audio_cfg, "x.mp3")
+    assert result.startswith("Error") and att == []
+    assert list(elsewhere.iterdir()) == []
+
+
+async def test_a_symlink_made_after_the_check_is_not_followed(tmp_path, audio_cfg):
+    audio = tmp_path / "att" / "audio"
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep")
+    real_open = os.open
+
+    def swap(path, flags, mode=0o777):
+        if str(path).endswith("x.mp3"):   # the agent wins the race
+            os.symlink(victim, path)
+        return real_open(path, flags, mode)
+
+    with patch("src.tools.to_audio.os.open", swap):
+        result, att = await _run_name(audio_cfg, "x.mp3")
+    assert result.startswith("Error") and att == []
+    assert victim.read_text() == "keep"
