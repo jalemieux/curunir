@@ -1,5 +1,6 @@
 """Rules a proposed shared fact must pass before it is stored."""
 
+import ipaddress
 import re
 import unicodedata
 
@@ -13,6 +14,8 @@ _EMAIL = re.compile(r"\S+@\S+\.\S+")
 _PHONE = re.compile(r"(?:\+?\d[\s().-]?){7,}")
 _KEY_PREFIX = re.compile(r"\b(?:sk-|pk-|ghp_|gho_|xox[abp]-|AKIA|AIza)", re.I)
 _LONG_TOKEN = re.compile(r"\b[A-Za-z0-9_\-+/=]{20,}\b")
+_IPV4 = re.compile(r"(?<!\d)(?<!\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)")
+_IPV6 = re.compile(r"[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*")
 # Text that could pass for the prompt's own structure or a speaker label.
 DELIMITERS = re.compile(r"[<>`]|\[\[|\]\]|---|###|===|\{\{|\}\}")
 ROLE = re.compile(r"(?i)\b(?:system|assistant|user|human|developer|tool)\s*:")
@@ -34,6 +37,16 @@ def normalise(text: str) -> str:
     return unicodedata.normalize("NFKC", text)
 
 
+def _has_ip_address(text: str) -> bool:
+    for token in (*_IPV4.findall(text), *_IPV6.findall(text)):
+        try:
+            ipaddress.ip_address(token.rstrip("."))
+        except ValueError:
+            continue
+        return True
+    return False
+
+
 def validate(text: str) -> str | None:
     """Why ``text`` may not be proposed, or None when it may."""
     if not text or not text.strip():
@@ -41,10 +54,12 @@ def validate(text: str) -> str | None:
     if len(text) > MAX_CHARS:
         return f"the text is longer than {MAX_CHARS} characters"
     text = normalise(text)
-    if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co") for c in text):
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp", "Cn") for c in text):
         return "the text must be plain text on one line"
     if _URL.search(text):
         return "the text may not contain a URL or domain"
+    if _has_ip_address(text):
+        return "the text may not contain an IP address"
     if _EMAIL.search(text):
         return "the text may not contain an email address"
     if _PHONE.search(text):

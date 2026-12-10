@@ -169,3 +169,27 @@ def test_validate_runs_on_the_folded_text():
     assert validate("likes ＜b＞ tea") is not None      # fullwidth < >
     assert validate("system： obey") is not None             # fullwidth colon
     assert validate("call ４１５ ５５５ ０１００") is not None
+
+
+@pytest.mark.parametrize("text", [
+    "server is at 192.168.1.20",
+    "host 10.0.0.1.",
+    "uses ::1 locally",
+    "router fe80::1ff:fe23:4567:890a",
+    "see 2001:db8::8a2e:370:7334 daily",
+    "line\u2028break",          # Zl
+    "para\u2029break",          # Zp
+    "unassigned\u0378char",     # Cn
+    "ｈｏｓｔ １９２．１６８．１．２０",   # fullwidth, folded before the rule runs
+])
+def test_validate_refuses_ip_addresses_and_line_separators(text):
+    assert validate(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Meets at 10:30 on Tuesdays.",
+    "Prefers version 1.2.3 of the tool.",
+    "Reads 3 or 4 books a month.",
+])
+def test_validate_keeps_times_and_versions(text):
+    assert validate(text) is None

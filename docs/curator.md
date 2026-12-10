@@ -13,7 +13,7 @@ It is off unless the container manifest says `curator: true`. It refuses to star
 
 ## Rules for a proposal
 
-About 200 characters, one line of plain text. No URL or domain, email address, phone number, or key-shaped string. Nothing that imitates prompt delimiters or a speaker label. Words from credentials, health, money, children and other people's details are refused. The word list is a first filter; the user's confirmation of every entry is the safeguard. At most 10 pending proposals for each agent, 100 entries and 8 KB for the file.
+About 200 characters, one line of plain text. No URL or domain, email address, phone number, or key-shaped string. Nothing that imitates prompt delimiters or a speaker label. An IP address, a line or paragraph separator and an unassigned character are refused too. Words from credentials, health, money, children and other people's details are refused. The word list is a first filter; the user's confirmation of every entry is the safeguard. At most 10 pending proposals for each agent, 100 entries and 8 KB for the file.
 
 ## Not here yet
 
