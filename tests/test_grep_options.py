@@ -77,3 +77,14 @@ def test_a_pre_program_would_see_no_keys(cfg, tmp_path, monkeypatch):
     out = subprocess.run(["rg", f"--pre={script}", "-e", "OPENAI", "--", "."], cwd=tmp_path,
                          capture_output=True, text=True, env=fs_tools._rg_env()).stdout
     assert "sk-secret" not in out
+
+
+@needs_rg
+def test_context_must_be_a_number(cfg, tmp_path):
+    marker = tmp_path / "ran"
+    script = tmp_path / "pre.sh"
+    script.write_text(f"#!/bin/sh\ntouch {marker}\ncat\n")
+    script.chmod(0o755)
+    out = exec_grep({"pattern": "needle", "path": ".", "context": f"--pre={script}"}, cfg)
+    assert out.startswith("Error") and not marker.exists()
+    assert "needle" in exec_grep({"pattern": "needle", "path": ".", "context": 1}, cfg)

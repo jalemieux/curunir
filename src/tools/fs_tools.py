@@ -102,7 +102,7 @@ def exec_grep(args: dict, config: AgentConfig) -> str:
             elif output_mode == "count":
                 cmd.append("--count")
             if context_lines:
-                cmd.extend(["-C", str(context_lines)])
+                cmd.append(f"--context={int(context_lines)}")   # an int, never model text as an option
             # -e and -- keep the model's pattern and path from being read as options
             # (--pre=<program> would run a program per file).
             cmd.extend(["-e", pattern, "--", path])
