@@ -29,12 +29,18 @@ _SENSITIVE = re.compile(
 )
 
 
+def normalise(text: str) -> str:
+    """Compatibility forms folded to plain ones (fullwidth ``＜`` becomes ``<``); every rule runs on this."""
+    return unicodedata.normalize("NFKC", text)
+
+
 def validate(text: str) -> str | None:
     """Why ``text`` may not be proposed, or None when it may."""
     if not text or not text.strip():
         return "the text is empty"
     if len(text) > MAX_CHARS:
         return f"the text is longer than {MAX_CHARS} characters"
+    text = normalise(text)
     if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co") for c in text):
         return "the text must be plain text on one line"
     if _URL.search(text):
@@ -61,5 +67,5 @@ def neutralise(line: str) -> str:
     The same two patterns ``validate`` refuses, so what a reader strips and what
     the curator rejects cannot drift apart.
     """
-    line = unicodedata.normalize("NFKC", line)   # fullwidth or compatibility forms of < ` : fold to the plain ones first
+    line = normalise(line)
     return ROLE.sub(lambda m: m.group(0).rstrip(": \t") + " -", DELIMITERS.sub(" ", line))
