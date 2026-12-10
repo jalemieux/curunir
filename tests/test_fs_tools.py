@@ -340,3 +340,53 @@ class TestSiblingGate:
         cfg.refused_roots = []
         assert "secret plan" in exec_read({"file_path": self.secret(tmp_path)}, cfg)
         assert "secret plan" in exec_grep({"pattern": "secret", "path": str(tmp_path)}, cfg)
+
+
+class TestSecretRefusals:
+    """The fixed refusals for a root process's secrets (src.container.secret_roots)."""
+
+    @pytest.fixture
+    def cfg(self, tmp_path, agent_config):
+        from src.container import secret_roots
+        agent_config.refused_roots = secret_roots(tmp_path, {})
+        agent_config.refuse_env_files = True
+        (tmp_path / ".ws-token").write_text("tok-secret")
+        (tmp_path / "email_state.json").write_text("tok-secret")
+        (tmp_path / "plain.txt").write_text("tok-secret")
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "portal.env").write_text("tok-secret")
+        (tmp_path / ".env").write_text("tok-secret")
+        (tmp_path / ".env.local").write_text("tok-secret")
+        return agent_config
+
+    @pytest.mark.parametrize("rel", [".ws-token", "email_state.json", ".env", ".env.local", "sub/portal.env"])
+    def test_files_under_the_shared_area_are_refused(self, tmp_path, cfg, rel):
+        f = str(tmp_path / rel)
+        assert "private data" in exec_read({"file_path": f}, cfg)
+        assert "private data" in exec_grep({"pattern": "tok", "path": f}, cfg)
+        assert "private data" in exec_glob({"pattern": "*", "path": f}, cfg)
+
+    @pytest.mark.parametrize("path", [
+        "/proc", "/proc/self/environ", "/proc/1/environ", "/run/secrets", "/run/secrets/x",
+        "/root", "/root/.ssh/id_rsa", "/etc/shadow", "/var/run/docker.sock", "/run/docker.sock",
+    ])
+    def test_system_places_are_refused(self, cfg, path):
+        assert "private data" in exec_read({"file_path": path}, cfg)
+        assert "private data" in exec_grep({"pattern": "x", "path": path}, cfg)
+        assert "private data" in exec_glob({"pattern": "*", "path": path}, cfg)
+        assert "private data" in exec_write({"file_path": path, "content": "x"}, cfg)
+
+    def test_a_search_over_the_parent_finds_none_of_them(self, tmp_path, cfg):
+        out = exec_grep({"pattern": "tok-secret", "path": str(tmp_path)}, cfg)
+        assert "plain.txt" in out
+        for name in (".ws-token", "email_state.json", ".env", "portal.env"):
+            assert name not in out
+        assert ".ws-token" not in exec_glob({"pattern": "**/*", "path": str(tmp_path)}, cfg)
+
+    def test_a_symlink_to_the_token_is_refused(self, tmp_path, cfg):
+        (tmp_path / "link.txt").symlink_to(tmp_path / ".ws-token")
+        assert "private data" in exec_read({"file_path": str(tmp_path / "link.txt")}, cfg)
+
+    def test_nothing_is_refused_without_isolation(self, tmp_path, agent_config):
+        (tmp_path / ".env").write_text("tok-secret")
+        assert "tok-secret" in exec_read({"file_path": str(tmp_path / ".env")}, agent_config)
