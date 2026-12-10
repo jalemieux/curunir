@@ -15,12 +15,12 @@ LLM_API_KEY = "LLM_API_KEY"   # a persona key meaning "the provider key of MODEL
 # comes from the persona's ``keys`` (``AgentConfig.env_keys``), by name.
 _ENV_ALLOWLIST = frozenset({
     "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "TERM", "TMPDIR",
-    "VIRTUAL_ENV", "PYTHONPATH", "PYTHONIOENCODING", "PYTHONUTF8",
+    "VIRTUAL_ENV", "PYTHONIOENCODING", "PYTHONUTF8",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
     # settings some skills read; none holds a credential
     "MODEL", "VISION_MODEL", "API_BASE", "OPENROUTER_PROVIDER",
-    "WEBCAM_DEVICE", "WEBCAM_RESOLUTION", "SEC_USER_AGENT", "INTROSPECT_REPO", "CURUNIR_CONTAINER",
+    "SEC_USER_AGENT", "INTROSPECT_REPO", "CURUNIR_CONTAINER",
 })
 
 

@@ -90,6 +90,13 @@ class TestScriptEnv:
         assert "s3cret" not in out
         assert "PATH=" in out
 
+    def test_variables_that_change_what_a_shell_runs_are_not_passed(self, agent_config, monkeypatch):
+        names = ["LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "PYTHONPATH", "PYTHONSTARTUP", "GH_TOKEN",
+                 "WEBCAM_DEVICE"]
+        for name in names:
+            monkeypatch.setenv(name, "s3cret")
+        assert "s3cret" not in exec_bash({"command": "env"}, agent_config)
+
     def test_a_declared_key_is_passed_by_name(self, agent_config, monkeypatch):
         monkeypatch.setenv("BRAVE_API_KEY", "brave-value")
         monkeypatch.setenv("XAI_API_KEY", "xai-value")
@@ -108,6 +115,6 @@ class TestScriptEnv:
     def test_the_personas_keys_reach_the_config(self, tmp_path):
         from src.container import build_agent_config, synthesize_container
         cfg = build_agent_config(synthesize_container("default").default_agent, tmp_path)
-        for name in ("BRAVE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "FRED_API_KEY", "GH_TOKEN"):
+        for name in ("BRAVE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "FRED_API_KEY"):
             assert name in cfg.env_keys
-        assert "CURUNIR_PORTAL_TOKEN" not in cfg.env_keys
+        assert "CURUNIR_PORTAL_TOKEN" not in cfg.env_keys and "GH_TOKEN" not in cfg.env_keys
