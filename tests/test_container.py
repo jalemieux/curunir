@@ -395,3 +395,19 @@ def test_curator_flag_and_its_directory_is_refused(personas, tmp_path):
     assert load_container(_write(tmp_path, TWO_AGENTS)).curator is False
     with pytest.raises(ValueError, match="curator"):
         load_container(_write(tmp_path, TWO_AGENTS + "\ncurator: yes please\n"))
+
+
+def test_the_legacy_agents_cards_and_settings_are_private(personas, tmp_path):
+    """Document cards and the runtime settings sit at the container root for the legacy agent."""
+    from src.tools.fs_tools import _write_roots, exec_read
+    m = load_container(_write(tmp_path, TWO_AGENTS))
+    root = tmp_path / "context"
+    (root / "cards").mkdir(parents=True)
+    (root / "cards" / "x.card.md").write_text("summary of the owner's document")
+    finance = build_agent_config(m.agent("finance"), root, m)
+    default = build_agent_config(m.default_agent, root, m)
+    for name in ("cards", "settings.json"):
+        assert root / name in finance.refused_roots
+    assert "private data" in exec_read({"file_path": str(root / "cards" / "x.card.md")}, finance)
+    # the legacy agent keeps writing its cards with isolation on (the write allow list)
+    assert root / "cards" in _write_roots(default)
