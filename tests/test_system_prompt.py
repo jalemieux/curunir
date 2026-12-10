@@ -391,3 +391,13 @@ def test_handoff_carries_only_what_the_sender_wrote(tmp_context, tmp_skills, age
     from src.channels.peer import wrap_sibling_handoff
     _corpus(agent_config, "- likes tea\n")
     assert "likes tea" not in wrap_sibling_handoff("a", "please look", "some context")
+
+
+def test_corpus_longer_than_the_prompt_cap_is_cut_whole_entries(tmp_context, tmp_skills, agent_config):
+    from src.agent.system_prompt import MAX_CORPUS_PROMPT_BYTES
+    _corpus(agent_config, "".join(f"- entry {i} " + "x" * 190 + "\n" for i in range(100)))
+    block = build_memory_block(agent_config)
+    body = block.split("<<<common-corpus>>>\n")[1].split("\n<<<end")[0]
+    assert len(body.encode()) <= MAX_CORPUS_PROMPT_BYTES
+    assert body.startswith("- entry 0 ") and all(l.endswith("x") for l in body.splitlines())
+    assert "entry 99" not in body

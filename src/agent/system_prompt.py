@@ -111,6 +111,9 @@ CORPUS_OPEN, CORPUS_CLOSE = "<<<common-corpus>>>", "<<<end-common-corpus>>>"
 _MARKERS = ("<<<", ">>>", "[[", "]]", "---", "###", "===", "{{", "}}", "<", ">", "`")
 
 
+MAX_CORPUS_PROMPT_BYTES = 8 * 1024   # the curator's own file cap; a larger file is cut here
+
+
 def corpus_file(config: AgentConfig) -> Path:
     """The curator's published file, the one place agents read the corpus from."""
     return Path(config.shared_dir) / "corpus" / "common-corpus.txt"
@@ -138,6 +141,14 @@ def build_corpus_block(config: AgentConfig) -> str:
         return ""
     entries = [_neutral(l).strip() for l in lines if l.startswith("- ")]
     entries = [e for e in entries if e.strip("- ")]
+    kept, used = [], 0
+    for e in entries:   # whole entries only; what does not fit is left out, oldest first kept
+        used += len(e.encode()) + 1
+        if used > MAX_CORPUS_PROMPT_BYTES:
+            logger.warning("common corpus cut at %d entries (prompt cap %d bytes)", len(kept), MAX_CORPUS_PROMPT_BYTES)
+            break
+        kept.append(e)
+    entries = kept
     if not entries:
         return ""
     return "\n".join([
