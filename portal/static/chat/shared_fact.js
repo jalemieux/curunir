@@ -19,6 +19,12 @@ export function parseSharedFact(msg) {
 
 export function cardKey(fact) { return `${fact.agent}#${fact.proposalId}`; }
 
+// Is a card with this key in the list? The wrapper carries it as data-key, so a cleared list holds none.
+export function hasCard(container, key) {
+  for (const n of container.querySelectorAll("[data-key]")) if (n.dataset.key === key) return true;
+  return false;
+}
+
 // The user's commands. The text is the frame's text, byte for byte.
 export function confirmCommand(fact, sessionId) {
   return { command: "confirm_shared_fact", session_id: sessionId, agent: fact.agent, proposal_id: fact.proposalId, text: fact.text };

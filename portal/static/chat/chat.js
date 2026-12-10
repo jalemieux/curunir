@@ -16,7 +16,7 @@
 
 import { slashQuery as parseSlash, filterSkills } from "./skills.js";
 import { initTheme } from "./theme.js";
-import { buildSharedFactCard, cardKey, parseSharedFact } from "./shared_fact.js";
+import { buildSharedFactCard, cardKey, hasCard, parseSharedFact } from "./shared_fact.js";
 import { createWork, hasThinking, workPlainText } from "./work.js";
 import { chipText, levelName, renderThinkingOptions, unsupportedText } from "./thinking.js";
 import {
@@ -459,14 +459,14 @@ export function createChat(config) {
   }
 
   // A fact an assistant proposes to share with every assistant (#752): a card in the stream.
-  // One card for each proposal; a repeated frame (a resend after a reconnect) is not drawn twice.
-  const sharedFactCards = new Set();
+  // One card for each proposal while it is in the list; a repeated frame is not drawn twice, and
+  // a frame after the list was cleared (a reload of the history, a session switch) draws again.
   function renderSharedFact(msg) {
     const fact = parseSharedFact(msg);
-    if (!fact || sharedFactCards.has(cardKey(fact))) return;
-    sharedFactCards.add(cardKey(fact));
+    if (!fact || hasCard(messagesEl, cardKey(fact))) return;
     const wrap = document.createElement("div");
     wrap.className = "msg cu-fact-msg";
+    wrap.dataset.key = cardKey(fact);
     wrap.appendChild(buildSharedFactCard(fact, fact.sessionId || getSessionId(), (f) => connection.send(f)));
     messagesEl.appendChild(wrap);
     scrollToBottom();
