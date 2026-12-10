@@ -162,7 +162,7 @@ def test_the_page_opens_on_the_first_axis_and_filters_need_no_script():
     assert "<script" not in page
     assert "body:not(:has(.anc:target)) .card:not(.x0){display:none}" in page
     assert "id=m1 checked" in page and ".m1{display:none}" in page
-    assert "Tick fewer models to shorten the page." in page
+    assert "<details class=mods><summary>Models (3)</summary>" in page  # the model list folds away
 
 
 def test_more_than_four_models_show_the_top_three_and_the_rest_behind_a_control():
@@ -233,11 +233,27 @@ def test_model_names_drop_the_router_prefix_and_keep_the_vendor_only_for_a_clash
     assert clash == ["a/m", "b/m"]
 
 
-def test_the_page_shows_short_names_with_the_full_id_and_keeps_answers_in_one_row():
+def test_the_page_shows_short_names_with_the_full_id_and_gives_each_model_a_row():
     models = [f"openrouter/v{i}/model-{i}" for i in range(7)]
     entries = [{"category": "Politics", "question": "q", "answers": [f"**a{i}**" for i in range(7)],
                 "first": ([0, 1, 2, 3, 4, 5, 6], {}), "second": ([0, 1, 2, 3, 4, 5, 6], {})}]
     page = cr.render(models, entries, "judge")
     assert "<div class=nm>model-3</div>" in page and "<div class=full>openrouter/v3/model-3</div>" in page
-    assert "grid-auto-flow:column" in page  # seven answers side by side, not wrapped
+    assert page.count("<div class='row m") == 7 and "grid-auto-flow" not in page  # one row per model
     assert "<b>a3</b>" in page and "**a3**" not in page
+
+
+def test_the_filters_and_the_answers_come_before_the_summaries():
+    models = ["m0", "m1", "m2"]
+    page = cr.render(models, _entries(), "j")
+    assert page.index("Show prompts from") < page.index("<section class='card") < page.index("Who is best, axis by axis")
+    assert page.index("<section class='card") < page.index("Prompts won (a tie")
+    assert "href='#sec-best'" in page and "id=sec-best" in page
+
+
+def test_a_long_answer_stops_after_a_few_lines_with_a_control_and_a_short_one_does_not():
+    entries = [{"category": "Politics", "question": "q", "answers": ["short", "long " * 300],
+                "first": ([0, 1], {}), "second": ([0, 1], {})}]
+    page = cr.render(["m0", "m1"], entries, "j")
+    assert page.count("Show full answer") == 1
+    assert page.count("class=tog") == 1 and page.count("class='ans clamp'") == 1
