@@ -1,3 +1,4 @@
+import contextlib
 import glob as glob_module
 import os
 import re
@@ -428,38 +429,31 @@ def exec_edit(args: dict, config: AgentConfig) -> str:
         if not path.exists():
             return f"Error: File not found: {shown}"
 
-        if config.run_as is not None:
-            fd = _open_for_write(path, shown, config, os.O_RDWR)
-            f = os.fdopen(fd, "r+")
-            content = f.read()
-        else:
+        with contextlib.ExitStack() as stack:
             f = None
-            content = path.read_text()
-        old = args["old_string"]
-        new = args["new_string"]
-        replace_all = args.get("replace_all", False)
+            if config.run_as is not None:
+                f = stack.enter_context(os.fdopen(_open_for_write(path, shown, config, os.O_RDWR), "r+"))
+                content = f.read()
+            else:
+                content = path.read_text()
+            old = args["old_string"]
+            new = args["new_string"]
+            replace_all = args.get("replace_all", False)
 
-        count = content.count(old)
-        if count == 0 or (count > 1 and not replace_all):
+            count = content.count(old)
+            if count == 0:
+                return f"Error: old_string not found in {shown}"
+            if count > 1 and not replace_all:
+                return f"Error: old_string not unique in {shown} (found {count} occurrences). Use replace_all=true to replace all."
+
+            new_content = content.replace(old, new) if replace_all else content.replace(old, new, 1)
+
             if f:
-                f.close()
-        if count == 0:
-            return f"Error: old_string not found in {shown}"
-        if count > 1 and not replace_all:
-            return f"Error: old_string not unique in {shown} (found {count} occurrences). Use replace_all=true to replace all."
-
-        if replace_all:
-            new_content = content.replace(old, new)
-        else:
-            new_content = content.replace(old, new, 1)
-
-        if f:
-            with f:
                 f.seek(0)
                 f.truncate()
                 f.write(new_content)
-        else:
-            path.write_text(new_content)
+            else:
+                path.write_text(new_content)
         return f"Replaced {count if replace_all else 1} occurrence(s) in {shown}"
     except Exception as e:
         return f"Error: {e}"

@@ -228,3 +228,18 @@ def test_swapping_a_name_between_file_and_link_in_a_loop_never_escapes(tmp_path)
         stop.set()
         t.join()
     assert victim.read_text() == "keep"
+
+
+def test_a_pipe_nobody_reads_does_not_hang_the_tool(tmp_path):
+    import os
+    import threading
+    c = cfg(tmp_path)
+    fifo = tmp_path / "root/workspace/fifo2"
+    os.mkfifo(fifo)
+    out = []
+    t = threading.Thread(target=lambda: out.append((write(c, fifo),
+                         exec_edit({"file_path": str(fifo), "old_string": "a", "new_string": "b"}, c))), daemon=True)
+    t.start()
+    t.join(5)
+    assert not t.is_alive(), "write or edit blocked on a pipe with no reader"
+    assert all(o.startswith("Error") for o in out[0])
