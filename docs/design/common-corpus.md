@@ -18,7 +18,7 @@ Message ids in brackets. Recorded in the knowledge base, `decisions.md`.
 2. The fs tools get a gate: an agent may not read, grep, glob or list another agent's private data. [26917, 26934]
 3. Bash is confined by a separate OS user for each agent. [26934]
 4. The curator merges changes to the corpus, and keeps them in a repository so the owner can follow them. [26934]
-5. Open: when a user retires an entry, is its text scrubbed from the history (advised) or kept for audit?
+5. A retired entry is not scrubbed from the repository history; the history stays as an audit trail. [26968, thread 26944] This conflicts with the security engineer's point that "forget that" must really forget. Mitigations that stay: pending and rejected text is never in the repository and is purged from the table after a short retention; nothing sensitive is accepted by default; the user confirms every entry.
 
 ## Shape
 
@@ -59,7 +59,7 @@ agents: read it at the start of each turn, into the data part of the prompt
 
 ### Retiring
 
-A retire is a second kind of proposal for an entry id, confirmed the same way, and it removes the entry in a new commit. Whether the old text is also scrubbed from the history is the open decision 5.
+A retire is a second kind of proposal for an entry id, confirmed the same way, and it removes the entry in a new commit and republishes. The old text stays in the history (decision 5); there is no scrub.
 
 ## Compatibility and rollout
 
