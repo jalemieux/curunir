@@ -76,7 +76,38 @@ class TestScriptEnv:
         expected = str((cfg.repo_root / "context").resolve())
         assert out.strip() == f"{expected}|{expected}"
 
-    def test_process_env_is_inherited(self, agent_config, monkeypatch):
+    def test_process_env_is_not_inherited(self, agent_config, monkeypatch):
         monkeypatch.setenv("CURUNIR_TEST_MARKER", "present")
-        out = exec_bash({"command": "echo $CURUNIR_TEST_MARKER"}, agent_config)
-        assert out.strip() == "present"
+        out = exec_bash({"command": "echo [$CURUNIR_TEST_MARKER]"}, agent_config)
+        assert out.strip() == "[]"
+
+    def test_the_shell_sees_none_of_the_secrets_of_a_plain_persona(self, agent_config, monkeypatch):
+        secrets = ["CURUNIR_PORTAL_TOKEN", "CURUNIR_WS_TOKEN", "PEER_TOKEN_FINANCE", "ANTHROPIC_API_KEY",
+                   "OPENROUTER_API_KEY", "FASTMAIL_PASSWORD", "FASTMAIL_USER", "BRAVE_API_KEY", "OPENAI_API_KEY"]
+        for name in secrets:
+            monkeypatch.setenv(name, "s3cret")
+        out = exec_bash({"command": "env"}, agent_config)
+        assert "s3cret" not in out
+        assert "PATH=" in out
+
+    def test_a_declared_key_is_passed_by_name(self, agent_config, monkeypatch):
+        monkeypatch.setenv("BRAVE_API_KEY", "brave-value")
+        monkeypatch.setenv("XAI_API_KEY", "xai-value")
+        agent_config.env_keys = ["BRAVE_API_KEY"]
+        out = exec_bash({"command": "echo $BRAVE_API_KEY $XAI_API_KEY"}, agent_config)
+        assert out.strip() == "brave-value"
+
+    def test_llm_api_key_passes_the_provider_key_of_the_model(self, agent_config, monkeypatch):
+        monkeypatch.setenv("OPENROUTER_API_KEY", "or-value")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "an-value")
+        monkeypatch.setenv("MODEL", "openrouter/some-model")
+        agent_config.env_keys = ["LLM_API_KEY"]
+        out = exec_bash({"command": "echo $OPENROUTER_API_KEY $ANTHROPIC_API_KEY $MODEL"}, agent_config)
+        assert out.split() == ["or-value", "openrouter/some-model"]
+
+    def test_the_personas_keys_reach_the_config(self, tmp_path):
+        from src.container import build_agent_config, synthesize_container
+        cfg = build_agent_config(synthesize_container("default").default_agent, tmp_path)
+        for name in ("BRAVE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "FRED_API_KEY", "GH_TOKEN"):
+            assert name in cfg.env_keys
+        assert "CURUNIR_PORTAL_TOKEN" not in cfg.env_keys

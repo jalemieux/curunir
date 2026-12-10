@@ -9,8 +9,37 @@ DEFAULT_TIMEOUT = 30
 MAX_OUTPUT_CHARS = 30_000  # ~8k tokens — prevents a single curl from blowing the context
 
 
+LLM_API_KEY = "LLM_API_KEY"   # a persona key meaning "the provider key of MODEL / VISION_MODEL"
+
+# What every shell gets: not secrets, and the same for every agent. Anything else
+# comes from the persona's ``keys`` (``AgentConfig.env_keys``), by name.
+_ENV_ALLOWLIST = frozenset({
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "TERM", "TMPDIR",
+    "VIRTUAL_ENV", "PYTHONPATH", "PYTHONIOENCODING", "PYTHONUTF8",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+    # settings some skills read; none holds a credential
+    "MODEL", "VISION_MODEL", "API_BASE", "OPENROUTER_PROVIDER",
+    "WEBCAM_DEVICE", "WEBCAM_RESOLUTION", "SEC_USER_AGENT", "INTROSPECT_REPO", "CURUNIR_CONTAINER",
+})
+
+
+def _provider_key(model: str | None) -> str | None:
+    """The key LiteLLM reads for ``model``: its provider prefix, upper case, plus _API_KEY."""
+    if not model:
+        return None
+    prefix = model.split("/", 1)[0] if "/" in model else "ANTHROPIC"
+    return prefix.upper().replace("-", "_") + "_API_KEY"
+
+
 def _script_env(config: AgentConfig) -> dict[str, str]:
-    """Process env plus the agent's directories for skill scripts.
+    """The environment of a shell command: an allowlist, not the process env.
+
+    The model chooses the command, so anything in the environment can be sent
+    out by it. The shell gets the fixed ``_ENV_ALLOWLIST``, the agent's
+    ``env_keys`` (its persona's ``keys``, by name), and the agent's
+    directories. A persona that lists ``LLM_API_KEY`` runs skills that call the
+    LLM from a script, so it also gets the provider key for ``MODEL`` and ``VISION_MODEL``.
 
     ``CURUNIR_CONTEXT_DIR`` / ``CURUNIR_SHARED_DIR`` are the absolute
     counterparts of ``AgentConfig.path_vars``, so a script run from any cwd
@@ -22,11 +51,13 @@ def _script_env(config: AgentConfig) -> dict[str, str]:
     root = Path(config.repo_root)
     context_dir = Path(config.context_dir)
     shared_dir = Path(config.shared_dir)
-    env = {
-        **os.environ,
-        "CURUNIR_CONTEXT_DIR": str((root / context_dir).resolve()),
-        "CURUNIR_SHARED_DIR": str((root / shared_dir).resolve()),
-    }
+    names = set(_ENV_ALLOWLIST) | set(config.env_keys)
+    if LLM_API_KEY in config.env_keys:
+        names |= {k for k in (_provider_key(os.environ.get("MODEL") or config.model),
+                              _provider_key(os.environ.get("VISION_MODEL") or config.vision_model)) if k}
+    env = {k: v for k, v in os.environ.items() if k in names or k.startswith("LC_")}
+    env["CURUNIR_CONTEXT_DIR"] = str((root / context_dir).resolve())
+    env["CURUNIR_SHARED_DIR"] = str((root / shared_dir).resolve())
     if config.run_as is not None and config.run_as.home:
         env["HOME"] = config.run_as.home  # the process's own home is not this user's to write
     return env
