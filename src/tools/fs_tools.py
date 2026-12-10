@@ -60,7 +60,7 @@ def exec_glob(args: dict, config: AgentConfig) -> str:
         return f"Error: {e}"
 
 
-def _RG_ENV() -> dict[str, str]:
+def _rg_env() -> dict[str, str]:
     """What ripgrep runs with: no keys or tokens, only what it needs to start."""
     return {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
 
@@ -111,7 +111,7 @@ def exec_grep(args: dict, config: AgentConfig) -> str:
             # absolute), so the model sees the same shape as before.
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=30,
-                cwd=config.repo_root, env=_RG_ENV(), **run_as_kwargs(config),
+                cwd=config.repo_root, env=_rg_env(), **run_as_kwargs(config),
             )
             return result.stdout if result.stdout else ""
         except Exception as e:

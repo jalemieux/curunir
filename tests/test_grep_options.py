@@ -75,5 +75,5 @@ def test_a_pre_program_would_see_no_keys(cfg, tmp_path, monkeypatch):
     script.write_text("#!/bin/sh\nenv\n")
     script.chmod(0o755)
     out = subprocess.run(["rg", f"--pre={script}", "-e", "OPENAI", "--", "."], cwd=tmp_path,
-                         capture_output=True, text=True, env=fs_tools._RG_ENV()).stdout
+                         capture_output=True, text=True, env=fs_tools._rg_env()).stdout
     assert "sk-secret" not in out
