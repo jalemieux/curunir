@@ -50,6 +50,10 @@ def _ensure_ws_token(path: Path) -> str:
     try:
         existing = path.read_text().strip()
         if existing:
+            try:
+                os.chmod(str(path), 0o600)   # a token from an older deployment too
+            except OSError:
+                pass
             return existing
     except FileNotFoundError:
         pass

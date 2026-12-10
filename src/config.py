@@ -85,6 +85,8 @@ class AgentConfig:
     # Roots this agent's fs tools refuse: the private data of its sibling
     # agents. Filled by the container; empty with one agent.
     refused_roots: list[Path] = field(default_factory=list)
+    # Also refuse every ``.env``, ``*.env`` and ``.env.*`` file (the container's own keys).
+    refuse_env_files: bool = False
 
     def __post_init__(self) -> None:
         if self.shared_dir is None:

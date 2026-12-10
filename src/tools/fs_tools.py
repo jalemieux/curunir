@@ -10,9 +10,11 @@ from src.isolation import run_as_kwargs
 
 def _under_refused_root(path: Path, config: AgentConfig) -> Path | None:
     """The refused root that holds ``path`` once ``..`` and symlinks are resolved."""
-    if not config.refused_roots:
+    if not config.refused_roots and not config.refuse_env_files:
         return None
     target = path.resolve()
+    if config.refuse_env_files and (target.name.endswith(".env") or ".env." in target.name):
+        return target
     for root in config.refused_roots:
         root = Path(config.repo_root, root).resolve()
         if target == root or root in target.parents:
@@ -80,7 +82,7 @@ def exec_grep(args: dict, config: AgentConfig) -> str:
     # ripgrep cannot skip a subtree by an absolute path, so a search that
     # could reach a refused root uses the Python walk, which prunes it.
     resolved_search = search_root.resolve()
-    may_reach_refused = any(
+    may_reach_refused = config.refuse_env_files or any(
         resolved_search in Path(config.repo_root, r).resolve().parents
         for r in config.refused_roots
     )
