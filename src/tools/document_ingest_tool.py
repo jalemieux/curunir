@@ -4,8 +4,8 @@ process, so the agent's shell never needs the provider key."""
 from functools import partial
 
 from src.config import AgentConfig
-from src.document_ingest import DocumentIngestError, ingest_document
-from src.tools.fs_tools import _resolve, write_text_checked
+from src.document_ingest import DocumentIngestError, card_path, ingest_document
+from src.tools.fs_tools import _resolve, _write_refusal, write_text_checked
 
 
 async def exec_document_ingest(args: dict, config: AgentConfig, agent=None, on_tool_call=None) -> str:
@@ -15,6 +15,10 @@ async def exec_document_ingest(args: dict, config: AgentConfig, agent=None, on_t
         return "Error: 'path' is required"
     try:
         path = _resolve(shown, config)   # the fs gate: a sibling's private data is refused
+        # Before the model call is paid for: with isolation on, the card must be writable here.
+        refusal = _write_refusal(card_path(path), shown, config)
+        if refusal:
+            return refusal
         return await ingest_document(
             path, config,
             usage_store=getattr(agent, "usage_store", None),

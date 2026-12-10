@@ -75,9 +75,10 @@ async def test_with_isolation_on_the_card_is_not_written_outside_the_allow_list(
     doc = tmp_path / "src" / "module.py"      # a path the agent may read but not write beside
     doc.parent.mkdir()
     doc.write_text("x = 1\n")
-    with fake_llm():
+    with fake_llm() as llm:
         out = await execute_tool_call("document_ingest", {"path": str(doc)}, c)
     assert "outside the folders" in out
+    assert not llm.called   # refused before the model call is paid for
     assert not (doc.parent / "module.py.card.md").exists()
 
 
