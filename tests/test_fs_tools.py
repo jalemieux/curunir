@@ -356,9 +356,10 @@ class TestSecretRefusals:
         (tmp_path / "sub").mkdir()
         (tmp_path / "sub" / "portal.env").write_text("tok-secret")
         (tmp_path / ".env").write_text("tok-secret")
+        (tmp_path / ".env.local").write_text("tok-secret")
         return agent_config
 
-    @pytest.mark.parametrize("rel", [".ws-token", "email_state.json", ".env", "sub/portal.env"])
+    @pytest.mark.parametrize("rel", [".ws-token", "email_state.json", ".env", ".env.local", "sub/portal.env"])
     def test_files_under_the_shared_area_are_refused(self, tmp_path, cfg, rel):
         f = str(tmp_path / rel)
         assert "private data" in exec_read({"file_path": f}, cfg)

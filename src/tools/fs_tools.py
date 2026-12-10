@@ -12,7 +12,7 @@ def _under_refused_root(path: Path, config: AgentConfig) -> Path | None:
     if not config.refused_roots and not config.refuse_env_files:
         return None
     target = path.resolve()
-    if config.refuse_env_files and target.name.endswith(".env"):
+    if config.refuse_env_files and (target.name.endswith(".env") or ".env." in target.name):
         return target
     for root in config.refused_roots:
         root = Path(config.repo_root, root).resolve()
