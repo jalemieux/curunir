@@ -220,8 +220,8 @@ h1{font-size:1.5rem;margin:.5rem 0}h2{font-size:1.15rem;margin:2rem 0 .5rem}h3{f
 .pos,.avg{color:var(--muted);font-weight:400}.avg{margin-left:.2rem}
 .more{margin-top:.4rem}.more:not([open]) .mc,.more[open] .mo{display:none}
 .more summary{cursor:pointer;min-height:2.5rem;display:inline-flex;align-items:center;color:var(--ac)}
-.ctl{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;margin:1rem 0}
-.seg{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.seg .lg{font-size:.85rem;color:var(--muted);width:100%}
+.ctl{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end;margin:1rem 0}.mods[open]{flex-basis:100%}
+.seg{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.seg .lg{font-size:.85rem;color:var(--muted);width:0;min-width:100%;white-space:nowrap}
 .seg a{border:1px solid var(--bd);border-radius:.5rem;padding:.5rem .8rem;color:var(--fg);text-decoration:none;min-height:2.5rem;display:inline-flex;align-items:center}
 .seg a:focus-visible,.more summary:focus-visible,.ctl input:focus-visible,a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 fieldset{border:1px solid var(--bd);border-radius:.75rem;padding:.4rem .8rem .6rem;margin:0}legend{font-size:.85rem;color:var(--muted);padding:0 .3rem}
@@ -231,17 +231,18 @@ fieldset{border:1px solid var(--bd);border-radius:.75rem;padding:.4rem .8rem .6r
 .showing span{display:none}.showing{font-weight:600}
 .rows{margin:.6rem 0 0}
 .row{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:1rem;border-top:1px solid var(--bd);padding:.75rem 0}.row:first-child{border-top:0}
-.row.top{border-left:3px solid var(--ac);padding-left:.75rem}
+.row{border-left:3px solid transparent;padding-left:.75rem}.row.top{border-left-color:var(--ac)}
 .row .nm{font-weight:700;overflow-wrap:anywhere}.row .full{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}.row .rk{color:var(--muted);font-size:.85rem}
 .clamp{max-height:8.5rem;overflow:hidden;position:relative}.clamp::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2.2rem;background:linear-gradient(transparent,var(--bg))}
 .cl:checked~.clamp{max-height:none}.cl:checked~.clamp::after{display:none}
 .tog{display:inline-block;margin-top:.25rem;color:var(--ac);cursor:pointer;font-size:.9rem}.tog .fewer,.cl:checked~.tog .full-ans{display:none}.cl:checked~.tog .fewer{display:inline}
 .cl{position:absolute;opacity:0;pointer-events:none}.cl:focus-visible~.tog{outline:2px solid var(--ac);outline-offset:2px}
 .bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.5rem 0}
-.mods summary{cursor:pointer;color:var(--ac);min-height:2.5rem;display:inline-flex;align-items:center}
-.links a{margin-right:1rem}
+.mods summary{cursor:pointer;color:var(--ac);border:1px solid var(--bd);border-radius:.5rem;padding:.5rem .8rem;min-height:2.5rem;display:inline-flex;align-items:center}
+.mods summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.links a{margin-right:1rem;color:var(--ac)}
 @media (max-width:40rem){.row{grid-template-columns:1fr;gap:.3rem}}
-.why{margin:.4rem 0;font-weight:500}.ans{margin:.4rem 0 0;overflow-wrap:anywhere}.ans p{margin:.4rem 0}.ans h4{margin:.7rem 0 .2rem;font-size:1rem}.ans ul,.ans ol{margin:.3rem 0;padding-left:1.2rem}.ans code{background:var(--panel);border-radius:.25rem;padding:0 .25rem}
+.why{margin:.4rem 0;font-weight:500}.why .lb{color:var(--muted);font-weight:400;font-size:.85rem}.ans{margin:.4rem 0 0;overflow-wrap:anywhere}.ans p{margin:.4rem 0}.ans h4{margin:.7rem 0 .2rem;font-size:1rem}.ans ul,.ans ol{margin:.3rem 0;padding-left:1.2rem}.ans code{background:var(--panel);border-radius:.25rem;padding:0 .25rem}
 .card{border:1px solid var(--bd);border-radius:.75rem;padding:1rem;margin:1rem 0}
 .how{font-size:.9rem;color:var(--muted);margin:.5rem 0}
 .anc{display:block;height:0}
@@ -427,9 +428,10 @@ def render(models: list[str], entries: list[dict], judge: str, dropped: int = 0)
                     f"<div class='ans clamp'>{md_html(ans)}</div>"
                     f"<label class=tog for=f{k}_{i}><span class=full-ans>Show full answer</span><span class=fewer>Show less</span></label>"
                     if long else f"<div class=ans>{md_html(ans)}</div>")
+            why = f"<div class=why><span class=lb>Judge: </span>{esc(reasons[i])}</div>" if reasons.get(i) else ""
             return (f"<div class='row m{i}{' top' if per_entry[k][i] == 1 else ''}'><div><div class=nm>{esc(models[i])}</div>"
                     f"<div class=full>{esc(full_names[i])}</div><div class=rk>{rank_label(e, i, n)}</div></div>"
-                    f"<div><div class=why>{esc(reasons.get(i, ''))}</div>{body}</div></div>")
+                    f"<div>{why}{body}</div></div>")
 
         rows = "".join(row(k, i) for i in by_rank)
         cards += (f"<section class='card x{axis_no[e['category']]}'><div class=muted>{esc(e['category'])}"
