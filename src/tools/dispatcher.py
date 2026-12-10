@@ -41,6 +41,9 @@ def _get_native_async_executor(name: str):
     if name == "handoff":
         from src.tools.handoff import exec_handoff
         return exec_handoff
+    if name == "webcam":
+        from src.tools.webcam_tool import exec_webcam
+        return exec_webcam
     return None
 
 

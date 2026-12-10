@@ -38,17 +38,6 @@ def test_crm_default_db_follows_context_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("CURUNIR_CONTEXT_DIR", str(tmp_path / "agents" / "mkt"))
     expected = str(tmp_path / "agents" / "mkt" / "memory" / "crm.db")
     assert mod.build_parser().parse_args(["pipeline"]).db == expected
-
-
-def test_webcam_out_dir_follows_shared_dir(monkeypatch, tmp_path):
-    monkeypatch.delenv("CURUNIR_SHARED_DIR", raising=False)
-    legacy = _load("webcam_cli_env_legacy", "skills/webcam/snapshot.py")
-    assert legacy.DEFAULT_OUT_DIR == ROOT / "context" / "workspace" / "generated"
-    monkeypatch.setenv("CURUNIR_SHARED_DIR", str(tmp_path))
-    scoped = _load("webcam_cli_env_scoped", "skills/webcam/snapshot.py")
-    assert scoped.DEFAULT_OUT_DIR == tmp_path / "workspace" / "generated"
-
-
 def test_ingest_config_and_usage_db_follow_exported_dirs(monkeypatch, tmp_path):
     mod = _load("ingest_cli_env", "skills/document-ingest/ingest.py")
     ctx = tmp_path / "agents" / "fin"

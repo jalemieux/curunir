@@ -47,7 +47,7 @@ def _script_env(config: AgentConfig) -> dict[str, str]:
     ``CURUNIR_CONTEXT_DIR`` / ``CURUNIR_SHARED_DIR`` are the absolute
     counterparts of ``AgentConfig.path_vars``, so a script run from any cwd
     (``skills/balance-sheet/portfolio.py``, ``skills/crm/crm.py``,
-    ``skills/webcam/snapshot.py``, ``skills/document-ingest/ingest.py``)
+    ``skills/document-ingest/ingest.py``)
     defaults its store paths to this agent rather than to a literal
     ``context/``.
     """

@@ -128,6 +128,6 @@ class TestScriptEnv:
     def test_the_personas_keys_reach_the_config(self, tmp_path):
         from src.container import build_agent_config, synthesize_container
         cfg = build_agent_config(synthesize_container("default").default_agent, tmp_path)
-        for name in ("BRAVE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "FRED_API_KEY", "WEBCAM_DEVICE", "WEBCAM_RESOLUTION"):
+        for name in ("BRAVE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "FRED_API_KEY"):
             assert name in cfg.env_keys
         assert "CURUNIR_PORTAL_TOKEN" not in cfg.env_keys and "GH_TOKEN" not in cfg.env_keys
