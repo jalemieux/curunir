@@ -8,9 +8,9 @@
 <title>Curunir Voice</title>
 <link rel="icon" href="/icon.svg">
 <style>
-  :root { --bg:#ffffff; --fg:#1a1a1f; --tool:#5f6672; --accent:#4f46e5; --user:#16a34a; --bubble:#f4f4f8; --stop:#dc2626;
+  :root { --bg:#ffffff; --fg:#1a1a1f; --tool:#5f6672; --accent:#4f46e5; --user:#16a34a; --bubble:#f4f4f8; --stop:#dc2626; --on-accent:#ffffff;
     --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f0f12; --fg:#ececf1; --tool:#9ca3af; --bubble:#1c1c22; --accent:#8b8ff8; --stop:#f87171; } }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f0f12; --fg:#ececf1; --tool:#9ca3af; --bubble:#1c1c22; --accent:#8b8ff8; --stop:#f87171; --on-accent:#0f0f12; } }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, system-ui, sans-serif; }
   #screen { height: 100%; max-width: 30rem; margin: 0 auto; display: flex; flex-direction: column; padding: calc(12px + var(--safe-top)) 20px calc(20px + var(--safe-bottom)); }
@@ -45,11 +45,11 @@
   .reply { margin-top: 10px; max-width: 320px; text-align: center; font-size: 18px; line-height: 1.35; overflow-y: auto; min-height: 0; }
   .timing { margin-top: 8px; font-size: 12px; color: var(--tool); text-align: center; line-height: 1.5; }
   .bottom { display: flex; flex-direction: column; gap: 6px; }
-  .main { height: 64px; border-radius: 32px; border: 0; background: var(--accent); color: #fff; font: inherit; font-size: 18px; font-weight: 600; width: 100%;
+  .main { height: 64px; border-radius: 32px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 18px; font-weight: 600; width: 100%;
     display: flex; align-items: center; justify-content: center; gap: 10px; touch-action: manipulation; }
   .main.go { background: var(--user); }
   .main.stop { background: var(--fg); color: var(--bg); }
-  .main.retry { background: var(--stop); color: #fff; }
+  .main.retry { background: var(--stop); color: var(--on-accent); }
   .main:disabled { background: var(--bubble); color: var(--tool); }
   .second { height: 44px; border: 0; background: transparent; color: var(--tool); font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer; }
   [hidden] { display: none !important; }
@@ -191,7 +191,7 @@ function paint() {
       if (!agentKnown) { state = "Connecting\u2026"; btn = { label: "Start voice", icon: MIC, disabled: true }; break; }
       state = agentOnline ? "Ready" : "The agent is offline";
       sub = agentOnline ? "Tap the microphone to talk." : "Voice needs the agent. Try again in a moment.";
-      btn = { label: "Start voice", icon: MIC, act: startVoice };
+      btn = { label: "Start voice", icon: MIC, act: startVoice, disabled: !agentOnline };   // nothing to start while the agent is away
       break;
     case "loading":
       orb = "thinking"; state = "Getting ready"; sub = "Loading speech models. The first time can take up to a minute.";
