@@ -1,6 +1,7 @@
 ---
 name: document-ingest
-description: "Use when a large document (report, filing, contract, statement) needs a document card — a compact navigation map (type, entities, key figures with line refs, section map) so questions can be answered via targeted reads instead of loading the whole text. Run `python skills/document-ingest/ingest.py <path>` via bash; it performs one tool-less LLM pass over the full document, writes `<path>.card.md` next to it, and prints the card. Re-running is free: an existing card is reused. Trigger: a read was gated as too large, an attachment manifest lists a big document, or the user asks to 'ingest'/'index'/'card' a document. Do NOT use for small files — read those directly."
+tools: document_ingest
+description: "Use when a large document (report, filing, contract, statement) needs a document card — a compact navigation map (type, entities, key figures with line refs, section map) so questions can be answered via targeted reads instead of loading the whole text. Call the `document_ingest` tool with the path; it performs one tool-less LLM pass over the full document (in the main process), writes `<path>.card.md` next to it, and returns the card. Re-running is free: an existing card is reused. Trigger: a read was gated as too large, an attachment manifest lists a big document, or the user asks to 'ingest'/'index'/'card' a document. Do NOT use for small files — read those directly."
 ---
 
 # Document card: <filename>

@@ -93,6 +93,11 @@ single gist. Respond with ONLY the merged card markdown.
 """
 
 
+def _write_plain(p: Path, text: str) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+
+
 def card_path(path: Path) -> Path:
     """Sibling card file for a document: <name>.card.md next to it."""
     return path.with_name(path.name + CARD_SUFFIX)
@@ -177,8 +182,13 @@ async def ingest_document(
     path: str | Path,
     config: AgentConfig,
     usage_store: UsageStore | None = None,
+    write=None,
 ) -> str:
     """Produce (or reuse) the document card for `path` and return its text.
+
+    ``write(path, text)`` stores a card; the default is ``Path.write_text``. The
+    ``document_ingest`` tool passes a checked writer, because it runs as root on a
+    path the model chose.
 
     Writes the card to `<path>.card.md`. An existing non-empty card
     short-circuits without an LLM call, so ingestion is idempotent per file.
@@ -186,6 +196,7 @@ async def ingest_document(
     cost is visible in the usage dashboard, separate from conversations.
     """
     path = Path(path)
+    write = write or _write_plain
     if not path.is_file():
         raise DocumentIngestError(f"Document not found: {path}")
 
@@ -205,7 +216,7 @@ async def ingest_document(
         # Identical bytes were carded before under another path — copy the
         # card next to this document (the read gate looks for the sibling)
         # and skip the LLM entirely.
-        cpath.write_text(stored)
+        write(cpath, stored)
         log.info("ingest: hash-dedup hit for %s (%s)", path.name, digest[:16])
         return stored
 
@@ -268,10 +279,9 @@ async def ingest_document(
         joined = "\n\n---\n\n".join(partials)
         card = await _call(f"{_MERGE_PROMPT}\nDocument: {path.name}\n\n{joined}")
 
-    cpath.write_text(card)
+    write(cpath, card)
     try:
-        hpath.parent.mkdir(parents=True, exist_ok=True)
-        hpath.write_text(card)
+        write(hpath, card)
     except OSError as exc:  # the sibling card still works; dedup just misses
         log.warning("ingest: could not write hash-store card %s: %s", hpath, exc)
     log.info("ingest: wrote card %s (%d chars) as %s", cpath, len(card), session_id)

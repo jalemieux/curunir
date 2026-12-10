@@ -251,7 +251,7 @@ def _gated_preview(path: Path, lines: list[str], size: int) -> str:
         f"[read gated: {path.name} is {len(lines)} lines / {size} bytes — "
         f"showing lines 1-{len(shown)}. Use offset/limit for a specific "
         f"range, grep to locate content, or create a document card for "
-        f"navigation: python skills/document-ingest/ingest.py {path} "
+        f"navigation: the document_ingest tool with path {path} "
         f"(document-ingest skill).]"
     )
 
@@ -470,6 +470,19 @@ def exec_edit(args: dict, config: AgentConfig) -> str:
         return f"Error: {e}"
 
 
+def write_text_checked(path: Path, text: str, config: AgentConfig, shown: str | None = None) -> None:
+    """Write ``text`` to ``path``, creating parent folders. With isolation on the
+    write goes through the checked open (the allow list, no link followed); a
+    caller that writes a model-chosen path as root uses this, not ``write_text``."""
+    if config.run_as is not None:
+        fd = _open_for_write(path, shown or str(path), config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
 def exec_write(args: dict, config: AgentConfig) -> str:
     """Write content to a file, creating parent dirs if needed."""
     try:
@@ -477,13 +490,7 @@ def exec_write(args: dict, config: AgentConfig) -> str:
         refusal = _write_refusal(path, args["file_path"], config) or _shared_state_refusal(path, args["file_path"], config)
         if refusal:
             return refusal
-        if config.run_as is not None:
-            fd = _open_for_write(path, args["file_path"], config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
-            with os.fdopen(fd, "w") as f:
-                f.write(args["content"])
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(args["content"])
+        write_text_checked(path, args["content"], config, args["file_path"])
         return f"Wrote {len(args['content'])} bytes to {args['file_path']}"
     except Exception as e:
         return f"Error: {e}"
