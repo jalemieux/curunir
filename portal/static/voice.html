@@ -8,64 +8,72 @@
 <title>Curunir Voice</title>
 <link rel="icon" href="/icon.svg">
 <style>
-  :root { --bg:#ffffff; --fg:#1a1a1f; --tool:#6b7280; --accent:#4f46e5; --user:#16a34a; --bubble:#f4f4f8; --stop:#dc2626;
+  :root { --bg:#ffffff; --fg:#1a1a1f; --tool:#5f6672; --accent:#4f46e5; --user:#16a34a; --bubble:#f4f4f8; --stop:#dc2626;
     --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f0f12; --fg:#ececf1; --tool:#9ca3af; --bubble:#1c1c22; } }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f0f12; --fg:#ececf1; --tool:#9ca3af; --bubble:#1c1c22; --accent:#8b8ff8; --stop:#f87171; } }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, system-ui, sans-serif; }
-  #screen { height: 100%; display: flex; flex-direction: column; padding: calc(12px + var(--safe-top)) 20px calc(24px + var(--safe-bottom)); }
+  #screen { height: 100%; max-width: 30rem; margin: 0 auto; display: flex; flex-direction: column; padding: calc(12px + var(--safe-top)) 20px calc(20px + var(--safe-bottom)); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
   .title { font-weight: 600; font-size: 18px; }
-  .pill { font-size: 12px; color: var(--tool); background: var(--bubble); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
-  .status { font-size: 12px; color: var(--tool); }
-  .status.offline { color: var(--stop); }
-  /* Fixed geometry: the orb is the one indicator, so it stays put. Rows have fixed
-     heights; the captions grow and clip inside theirs instead of pushing the orb around. */
-  .body { flex: 1; display: grid; grid-template-rows: minmax(0, 1fr) 150px 44px minmax(0, 2fr) 3em; align-items: center; justify-items: center; min-height: 0; }
-  .orb-slot { grid-row: 2; }
-  .label { grid-row: 3; align-self: start; padding-top: 14px; }
-  .caption { grid-row: 4; align-self: start; max-height: 100%; }
-  .timing { grid-row: 5; align-self: start; }
-  .orb { width: 150px; height: 150px; border-radius: 50%; border: none; padding: 0; transition: background .3s, box-shadow .3s, transform .3s;
-    background: radial-gradient(circle at 35% 35%, #8b85f5, var(--accent) 65%); box-shadow: 0 0 0 16px rgba(79,70,229,.08); }
-  .orb.idle { background: radial-gradient(circle at 35% 35%, #c7c4fb, #8b85f5 65%); box-shadow: 0 0 0 16px rgba(79,70,229,.05); }
-  .orb.loading, .orb.off { background: radial-gradient(circle at 35% 35%, #e5e7eb, #9ca3af 65%); box-shadow: none; }
-  .orb.listening { background: radial-gradient(circle at 35% 35%, #4ade80, var(--user) 65%); box-shadow: 0 0 0 16px rgba(22,163,74,.14), 0 0 0 34px rgba(22,163,74,.06); animation: pulse 1.2s ease-in-out infinite; }
-  .orb.transcribing, .orb.thinking { opacity: .75; animation: pulse 1.6s ease-in-out infinite; }
-  .orb.speaking { box-shadow: 0 0 0 16px rgba(79,70,229,.14), 0 0 0 36px rgba(79,70,229,.07); animation: rings 1.4s ease-in-out infinite; }
+  .chip { border: 0; background: var(--bubble); color: var(--fg); border-radius: 999px; min-height: 44px; padding: 0 14px; font: inherit; font-size: 15px; font-weight: 600;
+    text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+  .body { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding-top: 14px; overflow: hidden; }
+  /* The orb is an indicator: no hover, no focus, no tap. */
+  .orb { width: 132px; height: 132px; border-radius: 50%; flex-shrink: 0; pointer-events: none; position: relative; transition: background .3s, box-shadow .3s;
+    background: radial-gradient(circle at 35% 35%, #8b85f5, var(--accent) 65%); box-shadow: 0 0 0 14px rgba(79,70,229,.08); }
+  .orb.off { background: radial-gradient(circle at 35% 35%, #e5e7eb, #9ca3af 65%); box-shadow: none; }
+  .orb.listening { background: radial-gradient(circle at 35% 35%, #4ade80, var(--user) 65%); box-shadow: 0 0 0 14px rgba(22,163,74,.14), 0 0 0 30px rgba(22,163,74,.06); animation: pulse 1.2s ease-in-out infinite; }
+  .orb.thinking { opacity: .8; animation: pulse 1.6s ease-in-out infinite; }
+  .orb.speaking { box-shadow: 0 0 0 14px rgba(79,70,229,.14), 0 0 0 32px rgba(79,70,229,.07); animation: rings 1.4s ease-in-out infinite; }
+  .orb.lost { background: radial-gradient(circle at 35% 35%, #fca5a5, var(--stop) 65%); box-shadow: 0 0 0 14px rgba(220,38,38,.12); }
+  .orb svg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fff; display: none; }
+  .orb.lost svg { display: block; }
   @keyframes pulse { 50% { transform: scale(1.06); } }
-  @keyframes rings { 50% { box-shadow: 0 0 0 22px rgba(79,70,229,.12), 0 0 0 48px rgba(79,70,229,.05); } }
-  .label { font-size: 15px; color: var(--tool); text-align: center; }
-  .caption { max-width: 330px; text-align: center; font-size: 19px; line-height: 1.35; overflow: hidden; }
-  .you { display: block; color: var(--tool); font-size: 15px; margin-bottom: 10px; }
-  .timing { font-size: 12px; color: var(--tool); text-align: center; line-height: 1.5; min-height: 2.8em; }
-  .bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; } /* same height with or without buttons: the orb above never moves */
-  .round { width: 56px; height: 56px; border-radius: 50%; border: none; background: var(--bubble); color: var(--fg); font-size: 18px; font-weight: 600; flex-shrink: 0; text-decoration: none; display: flex; align-items: center; justify-content: center; }
-  .end { background: var(--stop); color: #fff; }
-  .talk { flex: 1; height: 56px; border-radius: 28px; border: none; background: var(--accent); color: #fff; font-size: 17px; font-weight: 600; touch-action: none; user-select: none; -webkit-user-select: none; }
-  .talk.active { background: var(--user); }
+  @keyframes rings { 50% { box-shadow: 0 0 0 20px rgba(79,70,229,.12), 0 0 0 44px rgba(79,70,229,.05); } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none !important; } }
+  .state { margin-top: 18px; font-size: 20px; font-weight: 600; text-align: center; }
+  .sub { margin-top: 4px; font-size: 15px; color: var(--tool); text-align: center; max-width: 300px; min-height: 1.4em; }
+  .steps { display: flex; gap: 6px; margin-top: 14px; font-size: 13px; color: var(--tool); }
+  .steps span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--bubble); white-space: nowrap; }
+  .steps .ok { color: var(--user); font-weight: 600; }
+  .steps .now { color: var(--accent); font-weight: 600; outline: 1px solid var(--accent); }
+  .steps .bad { color: var(--stop); font-weight: 600; outline: 1px solid var(--stop); }
+  .you { margin-top: 14px; max-width: 320px; text-align: center; font-size: 15px; color: var(--tool); }
+  .you b { color: var(--fg); font-weight: 500; }
+  .reply { margin-top: 10px; max-width: 320px; text-align: center; font-size: 18px; line-height: 1.35; overflow-y: auto; min-height: 0; }
+  .timing { margin-top: 8px; font-size: 12px; color: var(--tool); text-align: center; line-height: 1.5; }
+  .bottom { display: flex; flex-direction: column; gap: 6px; }
+  .main { height: 64px; border-radius: 32px; border: 0; background: var(--accent); color: #fff; font: inherit; font-size: 18px; font-weight: 600; width: 100%;
+    display: flex; align-items: center; justify-content: center; gap: 10px; touch-action: manipulation; }
+  .main.go { background: var(--user); }
+  .main.stop { background: var(--fg); color: var(--bg); }
+  .main.retry { background: var(--stop); color: #fff; }
+  .main:disabled { background: var(--bubble); color: var(--tool); }
+  .second { height: 44px; border: 0; background: transparent; color: var(--tool); font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer; }
   [hidden] { display: none !important; }
-  .spacer { flex: 1; }
 </style>
 </head>
 <body>
 <div id="screen">
   <div class="top">
-    <a id="to-chat" class="round" href="/" aria-label="Back to the chat">Aa</a>
+    <a id="to-chat" class="chip" href="/" aria-label="Back to the chat">&larr; Chat</a>
     <span class="title">Voice</span>
-    <span id="mode" class="pill"></span>
+    <button id="end" class="chip" type="button" hidden>End</button>
   </div>
   <div class="body">
-    <div class="orb-slot"><button id="orb" class="orb idle" aria-label="Start voice"></button></div>
-    <div id="label" class="label">tap the orb to start</div>
-    <div class="caption"><span id="you" class="you"></span><span id="reply"></span></div>
+    <div id="orb" class="orb off" role="img" aria-label="Voice indicator"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg></div>
+    <div id="state" class="state" role="status" aria-live="polite"></div>
+    <div id="sub" class="sub"></div>
+    <div id="steps" class="steps" hidden></div>
+    <div id="you" class="you" aria-live="polite" hidden></div>
+    <div id="reply" class="reply"></div>
     <div id="timing" class="timing"></div>
   </div>
   <div class="bottom">
-    <span id="status" class="status">connecting</span>
-    <button id="ptt" class="talk" hidden>Hold to talk</button>
-    <span id="spacer" class="spacer"></span>
-    <button id="end" class="round end" aria-label="End voice" hidden>✕</button>
+    <button id="main" class="main" type="button"></button>
+    <button id="second" class="second" type="button" hidden></button>
   </div>
 </div>
 <script src="/voice/screen.js"></script>
@@ -76,13 +84,13 @@
 // audio goes up as `audio` frames (PCM16 16 kHz), the reply comes back as `audio_chunk`
 // frames (PCM16 24 kHz) next to the text frames, which feed the captions here.
 const $ = (id) => document.getElementById(id);
-const el = { orb: $("orb"), label: $("label"), mode: $("mode"), you: $("you"), reply: $("reply"), timing: $("timing"),
-             status: $("status"), ptt: $("ptt"), spacer: $("spacer"), end: $("end") };
-const { orbState, modePill, foldCaption, timingLine, playbackDone } = window.VoiceScreen || {
-  orbState: () => ({ cls: "off", label: "voice unavailable, reload the page" }), modePill: () => "",
-  foldCaption: (c) => c || { text: "", segment: null }, timingLine: () => [], playbackDone: () => true,
+const el = { orb: $("orb"), state: $("state"), sub: $("sub"), steps: $("steps"), you: $("you"), reply: $("reply"), timing: $("timing"),
+             main: $("main"), second: $("second"), end: $("end") };
+const { modePill, foldCaption, timingLine, playbackDone, waitStage } = window.VoiceScreen || {
+  modePill: () => "", foldCaption: (c) => c || { text: "", segment: null }, timingLine: () => [], playbackDone: () => true, waitStage: () => "working",
 };
 const VOICE_READY_TIMEOUT_MS = 10000; // an agent without the voice release never answers voice_on
+const TRANSCRIPT_TIMEOUT_MS = 20000;  // after "Done, send": no transcript means the words did not arrive
 
 // One conversation per visit; a reload within the tab continues it.
 // A visit from the chat carries that chat's id (`?session=`): the spoken exchange continues the
@@ -97,23 +105,32 @@ sessionStorage.setItem("voice-session", sessionId);
 // stored under this key. Keep the two spellings the same.
 if (validId(fromChat)) localStorage.setItem("curunir-session-id", sessionId);
 
-let ws = null, backoff = 1000, agentOnline = false;
+let ws = null, backoff = 1000, agentOnline = false, agentKnown = false;
 const voice = {
   on: false, ready: false, readyTimer: null, serverVad: false, ptt: false, provider: null,
   ctx: null, micNode: null, playerNode: null, stream: null, talking: false, state: "idle",
   lastPlayedSeq: 0, turn: null, interruptedTurn: null, t0: null, caption: null,
-  firstAudioMs: null, stages: null, lastDataSeq: 0, audioClosed: false, hint: null,
+  firstAudioMs: null, stages: null, lastDataSeq: 0, audioClosed: false,
+  heard: "",            // the words the agent reported hearing, kept for "Ask again"
+  pendingResend: null,  // heard words to send as soon as voice is on again
+  autoTalk: false,      // start listening as soon as the agent says ready (the first tap did "Start voice")
+  sendTimer: null,
+  wait: null,           // {start, beatSeen, lastBeat} while a reply is awaited
 };
 
 // === socket ===
 function connect() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   ws = new WebSocket(`${proto}//${location.host}/ws/browser`);
-  ws.onopen = () => { backoff = 1000; };
+  ws.onopen = () => { backoff = 1000; if (view.k === "lost") paint(); };
   ws.onmessage = (e) => onServerMessage(JSON.parse(e.data));
   ws.onclose = () => {
     setStatus("offline");
-    if (voice.on) { voiceTeardown(); setVoiceState("off"); }
+    if (voice.on) {
+      const inFlight = voice.heard && (view.k === "thinking" || view.k === "speaking");
+      voiceTeardown();
+      show(inFlight ? { k: "lost", why: "noreply", connection: true } : { k: "lost", why: "connection" });
+    }
     setTimeout(connect, backoff + Math.random() * 500);
     backoff = Math.min(backoff * 2, 30000);
   };
@@ -121,8 +138,8 @@ function connect() {
 }
 function setStatus(state) {
   agentOnline = state === "online";
-  el.status.textContent = state === "online" ? "agent online" : state === "offline" ? "agent offline" : state;
-  el.status.className = `status ${agentOnline ? "" : "offline"}`;
+  agentKnown = true;
+  if (view.k === "idle") show({ k: "idle" });   // the idle screen says when the agent is away
 }
 function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ...obj, session_id: sessionId })); }
 
@@ -136,17 +153,151 @@ function onServerMessage(msg) {
   voiceText(msg);
 }
 
-// === state painting ===
-function setVoiceState(state, detail) {
-  voice.state = state;
-  let { cls, label } = state === "idle" ? { cls: "idle", label: "tap the orb to start" }
-                                        : orbState(state, { ptt: voice.ptt, talking: voice.talking, detail });
-  if (state === "ready" && voice.hint) { label = voice.hint; voice.hint = null; }
-  el.orb.className = `orb ${cls}`;
-  el.orb.setAttribute("aria-label", state === "idle" ? "Start voice" : state === "speaking" ? "Interrupt" : "Voice");
-  el.label.textContent = label;
+// === the screen: one view at a time ===
+// The orb only shows; the one button does the next thing. Views: idle, loading, ready, listening,
+// sending, thinking, speaking, lost (why: connection, noreply, notheard, nothing, nomic,
+// unavailable, no_voice).
+let view = { k: "idle" };
+let tickTimer = null;
+const readyView = () => ({ k: "ready" });
+const MIC = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const SQUARE = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>';
+
+function show(v) {
+  view = v;
+  clearInterval(tickTimer); tickTimer = null;
+  if (v.k === "thinking") tickTimer = setInterval(paint, 500);
+  paint();
+}
+
+function stepsFor(a, b, c) {
+  const mark = { ok: "\u2713 ", now: "\u2026 ", bad: "! ", "": "" };
+  el.steps.hidden = false;
+  el.steps.innerHTML = "";
+  for (const [label, st] of [["Spoke", a], ["Received", b], ["Reply", c]]) {
+    const span = document.createElement("span");
+    if (st) span.className = st;
+    span.textContent = mark[st] + label;
+    el.steps.appendChild(span);
+  }
+}
+
+function paint() {
+  const v = view;
+  let orb = "off", state = "", sub = "", btn = null, second = null, showYou = false, showReply = false;
+  el.steps.hidden = true;
+  switch (v.k) {
+    case "idle":
+      if (!agentKnown) { state = "Connecting\u2026"; btn = { label: "Start voice", icon: MIC, disabled: true }; break; }
+      state = agentOnline ? "Ready" : "The agent is offline";
+      sub = agentOnline ? "Tap the microphone to talk." : "Voice needs the agent. Try again in a moment.";
+      btn = { label: "Start voice", icon: MIC, act: startVoice };
+      break;
+    case "loading":
+      orb = "thinking"; state = "Getting ready"; sub = "Loading speech models. The first time can take up to a minute.";
+      btn = { label: "Starting\u2026", disabled: true };
+      break;
+    case "ready":
+      orb = ""; state = "Ready"; sub = "Tap Talk, then speak.";
+      btn = { label: "Talk", icon: MIC, act: startTalk };
+      break;
+    case "listening":
+      orb = "listening"; state = "Listening"; sub = "Talk. Tap when you are done.";
+      stepsFor("now", "", "");
+      btn = { label: "Done, send", icon: SQUARE, cls: "go", act: stopTalk };
+      break;
+    case "sending":
+      orb = "thinking"; state = "Sending"; sub = "Your words are on their way to the agent.";
+      stepsFor("ok", "now", "");
+      btn = { label: "Sending\u2026", disabled: true };
+      break;
+    case "thinking": {
+      const w = voice.wait || { start: Date.now(), beatSeen: false, lastBeat: Date.now() };
+      const now = Date.now(), elapsed = now - w.start;
+      const stage = waitStage({ elapsedMs: elapsed, beatSeen: w.beatSeen, sinceBeatMs: now - w.lastBeat });
+      const secs = Math.floor(elapsed / 1000);
+      const clock = secs >= 90 ? Math.floor(secs / 60) + " min" : secs + " s";
+      showYou = true; showReply = true;
+      if (stage === "stalled") {
+        orb = "lost"; state = "No reply yet"; sub = "The agent has stopped sending signs of work. It may still be working on it.";
+        stepsFor("ok", "ok", "bad");
+        btn = { label: "Keep waiting", act: keepWaiting };
+        second = { label: "Ask again (may repeat the request)", act: askAgain };
+      } else if (stage === "long") {
+        orb = "thinking"; state = "This is taking unusually long"; sub = clock + " so far. The agent is still working, but you may want to stop it.";
+        stepsFor("ok", "ok", "now");
+        btn = { label: "Stop", icon: SQUARE, cls: "stop", act: stopThinking };
+        second = { label: "Keep waiting", act: keepWaiting };
+      } else {
+        orb = "thinking";
+        state = secs < 10 ? "Got it" : "Still thinking";
+        sub = secs < 10 ? "The agent has your message. " + clock : clock + " so far. Your message is safe." + (stage === "slow" ? " Some answers take a minute or more." : "");
+        stepsFor("ok", "ok", "now");
+        btn = { label: "Stop", icon: SQUARE, cls: "stop", act: stopThinking };
+      }
+      break;
+    }
+    case "speaking":
+      orb = "speaking"; state = "Speaking"; sub = "Tap the button to interrupt.";
+      stepsFor("ok", "ok", "ok"); showYou = true; showReply = true;
+      btn = { label: "Interrupt", icon: SQUARE, cls: "stop", act: interruptSpeech };
+      break;
+    case "lost": {
+      orb = "lost";
+      const open = ws && ws.readyState === WebSocket.OPEN;
+      if (v.why === "connection") {
+        state = "I did not get that"; sub = "The connection dropped before your message reached the agent. Nothing was sent.";
+        stepsFor("ok", "bad", "");
+        btn = open ? { label: "Say it again", icon: MIC, cls: "retry", act: startVoice } : { label: "Reconnecting\u2026", disabled: true };
+        second = { label: "End voice", act: endScreen };
+      } else if (v.why === "noreply") {
+        state = "I lost the connection"; sub = "The agent had your words. Ask again once the connection is back; it may repeat the request.";
+        stepsFor("ok", "ok", "bad"); showYou = true;
+        btn = open ? { label: "Ask again", cls: "retry", act: askAgain } : { label: "Reconnecting\u2026", disabled: true };
+        second = { label: "End voice", act: endScreen };
+      } else if (v.why === "notheard") {
+        state = "I did not get that"; sub = "Your words did not reach the agent. Nothing was sent.";
+        stepsFor("ok", "bad", "");
+        btn = { label: "Say it again", icon: MIC, cls: "retry", act: startTalk };
+        second = { label: "End voice", act: voiceOff };
+      } else if (v.why === "nothing") {
+        state = "I heard nothing"; sub = "Move closer to the microphone and try again.";
+        stepsFor("bad", "", "");
+        btn = { label: "Try again", icon: MIC, act: startTalk };
+        second = { label: "End voice", act: voiceOff };
+      } else if (v.why === "nomic") {
+        state = "No microphone"; sub = (v.detail ? v.detail + ". " : "") + "Allow the microphone in the site settings, or type instead.";
+        btn = { label: "Type instead", act: toChat };
+        second = { label: "Try the microphone again", act: startVoice };
+      } else if (v.why === "unavailable") {
+        state = "Voice is not ready on this agent"; sub = "Its speech models did not load (see the agent log).";
+        btn = { label: "Type instead", act: toChat };
+      } else {
+        state = "This agent has no voice yet"; sub = "It needs the voice release.";
+        btn = { label: "Type instead", act: toChat };
+      }
+      break;
+    }
+  }
+  el.orb.className = "orb " + orb;
+  el.orb.setAttribute("aria-label", "Voice indicator: " + state);
+  el.state.textContent = state;
+  el.sub.textContent = sub;
+  el.you.hidden = !showYou || !voice.heard;
+  if (!el.you.hidden) { el.you.textContent = ""; el.you.append("You said"); el.you.appendChild(document.createElement("br")); const b = document.createElement("b"); b.textContent = "\u201c" + voice.heard + "\u201d"; el.you.appendChild(b); }
+  el.reply.hidden = !showReply;
+  el.main.className = "main" + (btn && btn.cls ? " " + btn.cls : "");
+  el.main.disabled = !!(btn && btn.disabled);
+  el.main.innerHTML = "";
+  if (btn && btn.icon) el.main.insertAdjacentHTML("beforeend", btn.icon);
+  el.main.append(btn ? btn.label : "");
+  el.main.onclick = btn && btn.act ? () => btn.act() : null;
+  el.second.hidden = !second;
+  if (second) { el.second.textContent = second.label; el.second.onclick = () => second.act(); }
   el.end.hidden = !voice.on;
 }
+el.end.addEventListener("click", () => voiceOff());
+
 function renderTiming() {
   el.timing.innerHTML = "";
   for (const line of timingLine(voice.firstAudioMs, voice.stages)) {
@@ -156,18 +307,34 @@ function renderTiming() {
   }
 }
 
-// === voice on / off ===
-el.orb.addEventListener("click", () => {
-  if (!voice.on) { voiceOn(); return; }
-  if (voice.state === "speaking") { voiceInterrupt(); setVoiceState("ready"); }
-});
-el.end.addEventListener("click", voiceOff);
+// === actions ===
+function toChat() { location.href = "/"; }
+function endScreen() { voiceOff(); }
+function startVoice() { voice.autoTalk = true; voiceOn(); }
+function keepWaiting() { voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now() }; show({ k: "thinking" }); }
+function stopThinking() { voiceInterrupt(); show(readyView()); }
+function interruptSpeech() { voiceInterrupt(); show(readyView()); }
+// Resend what the agent heard as a text turn spoken back. It can repeat a request the agent is
+// still working on; the screen says so before offering it.
+function askAgain() {
+  if (!voice.heard) return;
+  if (!voice.on) { voice.pendingResend = voice.heard; voice.autoTalk = false; voiceOn(); return; }
+  resendHeard();
+}
+function resendHeard() {
+  send({ content: voice.heard, voice: true });
+  voice.caption = null; el.reply.textContent = "";
+  voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now() };
+  show({ k: "thinking" });
+}
 
 async function voiceOn() {
-  if (!agentOnline || !ws || ws.readyState !== WebSocket.OPEN) { el.label.textContent = "the agent is offline"; return; }
-  el.mode.textContent = ""; el.you.textContent = ""; el.reply.textContent = ""; el.timing.textContent = "";
+  if (!agentOnline || !ws || ws.readyState !== WebSocket.OPEN) { voice.autoTalk = false; show({ k: "idle" }); return; }
+  if (voice.on) return;
+  el.reply.textContent = ""; el.timing.textContent = "";
   voice.on = true; voice.ready = false;
-  setVoiceState("loading");
+  if (!voice.pendingResend) voice.heard = "";
+  show({ k: "loading" });
   try {
     // Safari only starts audio inside the tap. The microphone first: an iPhone switches its
     // hardware rate when the mic opens, so the one shared AudioContext is created after the
@@ -185,8 +352,8 @@ async function voiceOn() {
       const m = e.data;
       if (m.type === "played") {
         voice.lastPlayedSeq = Math.max(voice.lastPlayedSeq, m.seq);
-        if (voice.state === "speaking" && playbackDone({ closed: voice.audioClosed, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) {
-          setVoiceState("ready");
+        if (view.k === "speaking" && playbackDone({ closed: voice.audioClosed, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) {
+          show(readyView());
         }
       }
       if (m.type === "playback_start" && voice.t0 !== null) {
@@ -210,26 +377,26 @@ async function voiceOn() {
     };
   } catch (err) {
     voiceTeardown();
-    setVoiceState("error", err.message);
+    show({ k: "lost", why: "nomic", detail: err && err.name === "NotAllowedError" ? "" : (err && err.message) || "" });
     return;
   }
   send({ type: "voice_on", ptt: true }); // first version: it listens only while the button is held
   clearTimeout(voice.readyTimer);
   voice.readyTimer = setTimeout(() => {
-    if (voice.on && !voice.ready && voice.state === "loading") { voiceTeardown(); setVoiceState("no_voice"); } // nothing answered at all
+    if (voice.on && !voice.ready && view.k === "loading") { voiceTeardown(); show({ k: "lost", why: "no_voice" }); } // nothing answered at all
   }, VOICE_READY_TIMEOUT_MS);
 }
 
 function voiceOff() {
   send({ type: "voice_off" });
   voiceTeardown();
-  setVoiceState("idle");
+  voice.heard = ""; voice.pendingResend = null; voice.autoTalk = false;
+  show({ k: "idle" });
 }
 
 function voiceTeardown() {
   voice.on = false; voice.ready = false; voice.talking = false;
-  clearTimeout(voice.readyTimer);
-  el.ptt.hidden = true; el.spacer.hidden = false;
+  clearTimeout(voice.readyTimer); clearTimeout(voice.sendTimer);
   voice.stream?.getTracks().forEach((t) => t.stop());
   voice.ctx?.close();
   voice.ctx = voice.micNode = voice.playerNode = voice.stream = null;
@@ -256,24 +423,36 @@ function voiceState(msg) {
     voice.serverVad = msg.server_vad;
     voice.ptt = !msg.server_vad;
     voice.provider = msg.provider || voice.provider;
-    el.ptt.hidden = !voice.ptt; el.spacer.hidden = voice.ptt;
-    el.mode.textContent = modePill(voice.provider, voice.serverVad);
+    if (voice.pendingResend) { voice.heard = voice.pendingResend; voice.pendingResend = null; resendHeard(); return; }
+    if (voice.autoTalk) { voice.autoTalk = false; show(readyView()); startTalk(); return; }
   }
-  if (msg.state === "unavailable" || msg.state === "off") { voiceTeardown(); setVoiceState(msg.state); return; }
-  if (msg.state === "listening" && voice.serverVad) voiceInterrupt(); // the agent heard you start
-  setVoiceState(msg.state);
+  if (msg.state === "unavailable") { voiceTeardown(); show({ k: "lost", why: "unavailable" }); return; }
+  if (msg.state === "off") { voiceTeardown(); show({ k: "idle" }); return; }
+  if (msg.state === "listening" && voice.serverVad) { voiceInterrupt(); show({ k: "listening" }); return; }
+  if (msg.state === "thinking") {
+    // The agent repeats this about every 4 s while it works: the beat the screen counts on.
+    if (view.k === "thinking" && voice.wait) { voice.wait.beatSeen = true; voice.wait.lastBeat = Date.now(); paint(); }
+    return;
+  }
+  if (msg.state === "transcribing") return;   // the screen already says it is sending
+  if (msg.state === "ready") {
+    if (view.k === "speaking" && !playbackDone({ closed: voice.audioClosed, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) return;
+    if (view.k === "sending" || view.k === "listening" || view.k === "lost") return;
+    show(readyView());
+  }
 }
 
 function voiceTranscript(msg) {
+  clearTimeout(voice.sendTimer);
   voice.interruptedTurn = null;
   voice.lastPlayedSeq = 0;
   voice.firstAudioMs = null; voice.stages = null; renderTiming();
   if (voice.serverVad) voice.t0 = performance.now() - (msg.stt_ms || 0) - (msg.vad_silence_ms || 0); // server durations only
-  if (!msg.text) { voice.hint = "heard nothing, try again"; return; }
-  el.you.textContent = `“${msg.text}”`;
-  el.reply.textContent = "";
-  voice.caption = null;
-  setVoiceState("thinking");
+  if (!msg.text) { show({ k: "lost", why: "nothing" }); return; }
+  voice.heard = msg.text;
+  voice.caption = null; el.reply.textContent = "";
+  voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now() };
+  show({ k: "thinking" });
 }
 
 function voiceText(msg) {
@@ -289,7 +468,7 @@ function voiceAudio(msg) {
     voice.turn = msg.turn_id;
     voice.lastPlayedSeq = 0; voice.lastDataSeq = 0; voice.audioClosed = false;
     voice.playerNode.port.postMessage({ type: "mark", turn: msg.turn_id });
-    setVoiceState("speaking");
+    show({ k: "speaking" });
   }
   if (msg.data) {
     voice.lastDataSeq = Math.max(voice.lastDataSeq, msg.seq);
@@ -302,33 +481,29 @@ function voiceAudio(msg) {
     voice.audioClosed = true;
     if (msg.stopped) voiceClearPlayback();
     if (msg.stages) { voice.stages = msg.stages; renderTiming(); }
-    if (msg.stopped || playbackDone({ closed: true, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) setVoiceState("ready");
+    if (msg.stopped || playbackDone({ closed: true, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) show(readyView());
   }
 }
 function voiceClearPlayback() { voice.playerNode?.port.postMessage({ type: "clear" }); }
 
-// === hold to talk (when the agent has no turn detector) ===
-function pttDown(e) {
-  e.preventDefault();
+// === tap to talk, tap to send ===
+// The first tap (Start voice) opens the microphone and starts listening; "Done, send" ends the
+// utterance; after a reply, "Talk" starts the next one.
+function startTalk() {
   if (!voice.on || !voice.ready || voice.talking) return;
   voice.talking = true;
-  el.ptt.classList.add("active");
   voiceInterrupt();
-  setVoiceState("ready");
+  show({ k: "listening" });
 }
-function pttUp(e) {
-  e.preventDefault();
+function stopTalk() {
   if (!voice.on || !voice.talking) return;
   voice.talking = false;
-  el.ptt.classList.remove("active");
   voice.t0 = performance.now();
   send({ type: "audio_end" });
-  setVoiceState("transcribing");
+  show({ k: "sending" });
+  clearTimeout(voice.sendTimer);
+  voice.sendTimer = setTimeout(() => { if (view.k === "sending") show({ k: "lost", why: "notheard" }); }, TRANSCRIPT_TIMEOUT_MS);
 }
-el.ptt.addEventListener("pointerdown", pttDown);
-el.ptt.addEventListener("pointerup", pttUp);
-el.ptt.addEventListener("pointercancel", pttUp);
-el.ptt.addEventListener("pointerleave", (e) => { if (voice.talking) pttUp(e); });
 
 function b64(buf) {
   const bytes = new Uint8Array(buf);
@@ -342,6 +517,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && voice.ctx && voice.ctx.state === "suspended") voice.ctx.resume();
 });
 
+show({ k: "idle" });
 connect();
 </script>
 </body>

@@ -68,7 +68,22 @@
     return closed && (lastDataSeq === 0 || playedSeq >= lastDataSeq);
   }
 
-  const api = { orbState, modePill, foldCaption, timingLine, playbackDone };
+  // How long a reply has been awaited, and what the screen should say about it. `elapsedMs` counts
+  // from the transcript (or from the last "Keep waiting"); `sinceBeatMs` from the agent's last
+  // "thinking" signal, which only exists when `beatSeen`.
+  //   working  neutral, counter running
+  //   slow     30 s or more: still neutral, says the message is safe
+  //   long     3 minutes with the signal still arriving: neutral, offers Stop or Keep waiting
+  //   stalled  the signal stopped for 15 s, or 3 minutes with no signal at all: red
+  const SLOW_MS = 30000, LONG_MS = 180000, BEAT_LOST_MS = 15000;
+  function waitStage({ elapsedMs = 0, beatSeen = false, sinceBeatMs = 0 } = {}) {
+    if (beatSeen && sinceBeatMs > BEAT_LOST_MS) return "stalled";
+    if (elapsedMs >= LONG_MS) return beatSeen ? "long" : "stalled";
+    if (elapsedMs >= SLOW_MS) return "slow";
+    return "working";
+  }
+
+  const api = { orbState, modePill, foldCaption, timingLine, playbackDone, waitStage };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.VoiceScreen = api;
 })(typeof window !== "undefined" ? window : globalThis);

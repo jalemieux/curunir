@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { orbState, modePill, foldCaption, timingLine, playbackDone } = require("../../portal/static/voice/screen.js");
+const { orbState, modePill, foldCaption, timingLine, playbackDone, waitStage } = require("../../portal/static/voice/screen.js");
 
 // orb and label per state and mode
 assert.deepEqual(orbState("ready"), { cls: "ready", label: "listening for you" });
@@ -46,3 +46,14 @@ assert.equal(playbackDone({ closed: true, lastDataSeq: 7, playedSeq: 2 }), false
 assert.equal(playbackDone({ closed: true, lastDataSeq: 7, playedSeq: 7 }), true);
 assert.equal(playbackDone({ closed: true, lastDataSeq: 0, playedSeq: 0 }), true);  // a reply with no audio at all
 console.log("voice screen tests ok");
+// How long a reply has been awaited (the beat is the agent's "thinking" signal)
+assert.equal(waitStage({ elapsedMs: 5000 }), "working");
+assert.equal(waitStage({ elapsedMs: 29999 }), "working");
+assert.equal(waitStage({ elapsedMs: 30000 }), "slow");
+assert.equal(waitStage({ elapsedMs: 120000, beatSeen: true, sinceBeatMs: 3000 }), "slow");   // still neutral: the agent is working
+assert.equal(waitStage({ elapsedMs: 180000, beatSeen: true, sinceBeatMs: 3000 }), "long");   // a prompt, not an error
+assert.equal(waitStage({ elapsedMs: 20000, beatSeen: true, sinceBeatMs: 15001 }), "stalled"); // the signal stopped
+assert.equal(waitStage({ elapsedMs: 20000, beatSeen: true, sinceBeatMs: 15000 }), "working");
+assert.equal(waitStage({ elapsedMs: 100000, beatSeen: false }), "slow");                      // no signal ever: not red early
+assert.equal(waitStage({ elapsedMs: 180000, beatSeen: false }), "stalled");                  // no signal and 3 minutes
+assert.equal(waitStage(), "working");
