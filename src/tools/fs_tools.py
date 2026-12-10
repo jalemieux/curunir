@@ -379,6 +379,12 @@ def _write_refusal(path: Path, shown: str, config: AgentConfig) -> str | None:
 
 
 def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, make_parents: bool = False) -> int:
+    """Open ``path`` for writing inside the allow list; see ``_open_walked``."""
+    return _open_walked(path, shown, config, flags, lambda t: _may_write(t, config), make_parents)
+
+
+def _open_walked(path: Path, shown: str, config: AgentConfig, flags: int, allowed, make_parents: bool = False,
+                 refusal: str | None = None) -> int:
     """Open ``path`` for writing without following any link, checking where it lands.
 
     The agent's shell can swap a symlink into a group-writable folder at any
@@ -391,7 +397,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
     """
     if path.name in ("", ".", ".."):
         raise ValueError(f"{shown} is not a file path")
-    deny = PermissionError(_outside(shown).removeprefix("Error: "))
+    deny = PermissionError((refusal or _outside(shown)).removeprefix("Error: "))
     cur = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         real = Path("/")
@@ -401,7 +407,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
             except FileNotFoundError:
                 if not make_parents:
                     raise
-                if not _may_write(real / part, config):
+                if not allowed(real / part):
                     raise deny
                 os.mkdir(part, 0o777, dir_fd=cur)
                 nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
@@ -409,7 +415,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
             cur = nxt
             real = real / part
         held = Path(os.readlink(f"/proc/self/fd/{cur}"))
-        if not _may_write(held / path.name, config):
+        if not allowed(held / path.name):
             raise deny
         # No O_TRUNC, and O_NONBLOCK so a pipe made by the shell cannot block this
         # process: truncate only once the descriptor is known to be a regular file.
@@ -418,7 +424,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
         if not stat.S_ISREG(st.st_mode):
             os.close(fd)
             raise PermissionError(f"{shown} is not a regular file")
-        if st.st_nlink > 1:   # a hard link may be another name for a file outside the list
+        if st.st_nlink > 1 and flags & (os.O_WRONLY | os.O_RDWR):   # a hard link may be another name for a file outside the list
             os.close(fd)
             raise PermissionError(f"{shown} has more than one hard link")
         os.set_blocking(fd, True)
@@ -468,6 +474,33 @@ def exec_edit(args: dict, config: AgentConfig) -> str:
         return f"Replaced {count if replace_all else 1} occurrence(s) in {shown}"
     except Exception as e:
         return f"Error: {e}"
+
+
+def _gate_active(config: AgentConfig) -> bool:
+    return bool(config.run_as is not None or config.refused_roots or config.refuse_env_files)
+
+
+def read_bytes_checked(path: Path, config: AgentConfig, *, own_files: bool = False) -> bytes:
+    """Read ``path`` as the fs tools would, but on an open file, so a link planted
+    in the agent's folder cannot lead the root process to a refused file.
+
+    With no gate in force (one agent, no refused roots) it is a plain read. Otherwise
+    the path is walked without following links, the real location is checked, and
+    the file must be a regular file. ``own_files`` (cards) also requires the
+    location to be one the agent may write.
+    """
+    if not _gate_active(config):
+        return path.read_bytes()
+
+    def allowed(target: Path) -> bool:
+        if _under_refused_root(target, config):
+            return False
+        return _may_write(target, config) if own_files and config.run_as is not None else True
+
+    fd = _open_walked(path, str(path), config, os.O_RDONLY, allowed,
+                      refusal=f"{path} is not a file this agent may read")
+    with os.fdopen(fd, "rb") as f:
+        return f.read()
 
 
 def write_text_checked(path: Path, text: str, config: AgentConfig, shown: str | None = None) -> None:

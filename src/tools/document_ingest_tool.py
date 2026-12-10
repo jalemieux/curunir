@@ -5,7 +5,7 @@ from functools import partial
 
 from src.config import AgentConfig
 from src.document_ingest import DocumentIngestError, card_path, ingest_document
-from src.tools.fs_tools import _resolve, _write_refusal, write_text_checked
+from src.tools.fs_tools import _resolve, _write_refusal, read_bytes_checked, write_text_checked
 
 
 async def exec_document_ingest(args: dict, config: AgentConfig, agent=None, on_tool_call=None) -> str:
@@ -23,6 +23,8 @@ async def exec_document_ingest(args: dict, config: AgentConfig, agent=None, on_t
             path, config,
             usage_store=getattr(agent, "usage_store", None),
             write=partial(_write, config=config),
+            read=partial(_read, config=config),
+            read_card=partial(_read_card, config=config),
         )
     except DocumentIngestError as exc:
         return f"Error: {exc}"
@@ -32,3 +34,11 @@ async def exec_document_ingest(args: dict, config: AgentConfig, agent=None, on_t
 
 def _write(path, text, config):
     write_text_checked(path, text, config)
+
+
+def _read(path, config):
+    return read_bytes_checked(path, config)
+
+
+def _read_card(path, config):
+    return read_bytes_checked(path, config, own_files=True)

@@ -88,3 +88,65 @@ async def test_the_shell_needs_no_provider_key():
         for line in p.read_text().splitlines():
             if "LLM_API_KEY" in line:
                 assert "document-ingest" not in line
+
+
+def _hash_card(c, doc):
+    import hashlib
+    from src.document_ingest import hash_card_path
+    return hash_card_path(c, hashlib.sha256(doc.read_bytes()).hexdigest())
+
+
+async def test_a_link_planted_at_the_hash_card_path_is_not_followed(tmp_path):
+    secret = tmp_path / "secret.env"
+    secret.write_text("API_KEY=sk-very-secret\n")
+    c = cfg(tmp_path, refused_roots=[tmp_path / "other"], refuse_env_files=True)
+    doc = c.context_dir / "workspace" / "r.txt"
+    doc.write_text("line\n")
+    hp = _hash_card(c, doc)
+    hp.parent.mkdir(parents=True, exist_ok=True)
+    hp.symlink_to(secret)
+    with fake_llm("# Document card: r\n") as llm:
+        out = await execute_tool_call("document_ingest", {"path": str(doc)}, c)
+    assert "sk-very-secret" not in out and out.startswith("# Document card")
+    assert llm.called                                   # no content from the link: the model ran normally
+    assert "sk-very-secret" not in (doc.parent / "r.txt.card.md").read_text()
+
+
+async def test_a_link_planted_at_the_sibling_card_is_not_followed(tmp_path):
+    secret = tmp_path / "secret.env"
+    secret.write_text("API_KEY=sk-very-secret\n")
+    c = cfg(tmp_path, refused_roots=[tmp_path / "other"], refuse_env_files=True)
+    doc = c.context_dir / "workspace" / "r.txt"
+    doc.write_text("line\n")
+    (doc.parent / "r.txt.card.md").symlink_to(secret)
+    with fake_llm("# Document card: r\n"):
+        out = await execute_tool_call("document_ingest", {"path": str(doc)}, c)
+    assert "sk-very-secret" not in out
+
+
+async def test_a_card_link_to_another_agents_data_is_not_followed_with_isolation_on(tmp_path, monkeypatch):
+    import tempfile
+    (tmp_path / "systmp").mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "systmp"))
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "card.md").write_text("# another agent's private note\n")
+    c = cfg(tmp_path, run_as=RunAs(uid=20001, gid=19999, groups=(19999,)), refused_roots=[other],
+            attachment_dir=str(tmp_path / "att"))
+    doc = c.context_dir / "workspace" / "r.txt"
+    doc.write_text("line\n")
+    hp = _hash_card(c, doc)
+    hp.parent.mkdir(parents=True, exist_ok=True)
+    hp.symlink_to(other / "card.md")
+    with fake_llm("# Document card: r\n"):
+        out = await execute_tool_call("document_ingest", {"path": str(doc)}, c)
+    assert "private note" not in out
+
+
+async def test_a_binary_document_is_read_from_the_bytes_already_read(tmp_path):
+    c = cfg(tmp_path)
+    doc = c.context_dir / "workspace" / "t.csv"
+    doc.write_text("a,b\n1,2\n")
+    with fake_llm() as llm:
+        await execute_tool_call("document_ingest", {"path": str(doc)}, c)
+    assert "1" in llm.call_args.args[1][1]["content"]
