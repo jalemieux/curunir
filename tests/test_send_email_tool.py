@@ -187,3 +187,20 @@ async def test_a_symlink_in_the_workspace_pointing_out_is_not_followed(tmp_path,
     link.symlink_to(secret)
     out, fake = await send({"to": ["a@x.com"], "subject": "S", "body": "t", "attach": [str(link)]}, isolated)
     assert "error" in out and fake.sent is None
+
+
+async def test_no_opt_in_tool_runs_unless_it_was_offered(agent_config):
+    """The guard is generic: every opt-in tool, named without its skill, is refused and not run."""
+    from unittest.mock import AsyncMock, patch
+    from src.agent.agent import Agent
+    from src.tools.schemas import _OPT_IN_TOOL_NAMES
+    assert "send_email" in _OPT_IN_TOOL_NAMES
+    for name in list(_OPT_IN_TOOL_NAMES):
+        agent = Agent(agent_config)
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock,
+                   side_effect=[_call(name, {}), LLMResponse(text="ok", tool_calls=None)]), \
+             patch("src.agent.agent.execute_tool_call", new_callable=AsyncMock) as run:
+            await agent.handle("go", "s1")
+        tool_msg = [m for m in agent.sessions["s1"] if m["role"] == "tool"][0]
+        assert "not available" in tool_msg["content"], name
+        run.assert_not_called()
