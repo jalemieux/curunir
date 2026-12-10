@@ -327,6 +327,7 @@
   font-family: inherit; font-size: 1rem; line-height: 1.5; min-height: 2.5rem;
   max-height: 30dvh; padding: 0.5rem 0.25rem; box-sizing: border-box;
 }
+.cu-input::placeholder { color: var(--hint); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cu-attach {
   grid-column: 1; grid-row: 1;
   width: 2.5rem; height: 2.5rem; border-radius: 50%; cursor: pointer; padding: 0;

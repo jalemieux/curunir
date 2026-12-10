@@ -1156,7 +1156,7 @@ export function createChat(config) {
   // The placeholder is where a person learns skills exist without opening the menu.
   const setPlaceholder = () => {
     inputEl.placeholder = skillPick ? "Add what you want it to do"
-      : (feat.skills ? (narrow.matches ? "Message, or type / for skills" : "Message Curunir, or type / for skills")
+      : (feat.skills ? (narrow.matches ? "Type / for skills" : "Message Curunir, or type / for skills")
         : (narrow.matches ? "Message" : "Message Curunir"));
   };
   setPlaceholder(); narrow.addEventListener("change", setPlaceholder);
