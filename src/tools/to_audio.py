@@ -7,7 +7,7 @@ from datetime import date
 from openai import AsyncOpenAI
 
 from src.config import AgentConfig
-from src.llm import call_llm
+from src.llm import ONE_SHOT_REASONING, call_llm
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,7 @@ async def exec_to_audio(
             tools=[],
             api_base=config.api_base,
             openrouter_provider=config.openrouter_provider,
+            **ONE_SHOT_REASONING,
         )
         script = (rewrite.text or "").strip()
         if not script:

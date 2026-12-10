@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import AgentConfig
-from .llm import call_llm
+from .llm import ONE_SHOT_REASONING, call_llm
 from .skills import load_skill
 from .tools.fs_tools import _BINARY_READERS, _IMAGE_EXTENSIONS
 from .usage_store import UsageRecord, UsageStore
@@ -227,6 +227,7 @@ async def ingest_document(
             tools=[],
             api_base=config.api_base,
             openrouter_provider=config.openrouter_provider,
+            **ONE_SHOT_REASONING,
         )
         if usage_store is not None:
             record = UsageRecord(
