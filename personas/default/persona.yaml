@@ -8,3 +8,21 @@ handles: General requests that no specialist agent covers. Everyday questions, r
 
 # No `skills:` field — omitted means "every skill on disk." Named personas
 # (personas/<other>/persona.yaml) declare an absolute allowlist to curate.
+
+# Key NAMES only. They are also the only variables, besides a fixed allowlist
+# (src/tools/bash_tool.py), that the agent's shell can read: a key a skill
+# needs must be listed here. Missing ones get a soft startup warning. The
+# operator supplies the values via the container environment / .env.
+keys:
+  - BRAVE_API_KEY   # web-search, reddit-research, digest
+  - XAI_API_KEY     # xai-search, reddit-research
+  - GEMINI_API_KEY  # gemini-search, gemini-image
+  - FRED_API_KEY    # fred
+  - WEBCAM_DEVICE   # webcam (a setting, not a secret)
+  - WEBCAM_RESOLUTION
+  - FASTMAIL_USER   # email-send (the shell can read these until it moves into a tool)
+  - FASTMAIL_PASSWORD
+  - FASTMAIL_INBOX
+  - EMAIL_RESTRICT_OUTBOUND
+  - EMAIL_ALLOWED_SENDERS
+  - LLM_API_KEY     # document-ingest, webcam: the provider key of MODEL (the shell can read it until it moves into a tool)

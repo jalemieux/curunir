@@ -461,7 +461,7 @@ def build_agent_config(
     agent's fs tools refuse the private data of every other agent in it.
     """
     persona = load_persona(entry.persona)
-    kwargs: dict = {"persona": entry.persona}
+    kwargs: dict = {"persona": entry.persona, "env_keys": list(persona.keys)}
     if persona.skills:
         kwargs["skill_allowlist"] = persona.skills
     if manifest is not None:

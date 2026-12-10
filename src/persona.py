@@ -94,7 +94,7 @@ def warn_missing_keys(persona: Persona, environ: Mapping[str, str]) -> list[str]
 
     Returns the list of missing key names (for testing). Never raises.
     """
-    missing = [k for k in persona.keys if not environ.get(k)]
+    missing = [k for k in persona.keys if k != "LLM_API_KEY" and not environ.get(k)]
     for k in missing:
         logger.warning(
             "persona '%s' expects %s but it is unset in the environment",
