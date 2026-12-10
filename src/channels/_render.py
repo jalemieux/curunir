@@ -2,7 +2,7 @@
 
 One renderer, one stylesheet, one place to change styling. Used by both the
 inbound reply path (`src.channels.email.EmailChannel.send`) and the proactive
-send CLI (`skills/email-send/email_send.py`), so a markdown body renders to the
+`send_email` tool (`src/tools/send_email.py`), so a markdown body renders to the
 same pretty HTML whether the agent is replying or sending fresh.
 
 `render_html` returns "" when the `markdown` library is unavailable for any

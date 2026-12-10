@@ -1,0 +1,108 @@
+"""The send_email tool (src/tools/send_email.py): mail goes out from the main process."""
+import json
+
+import pytest
+
+from src.channels.fastmail import FastmailError
+from src.tools.dispatcher import execute_tool_call
+from src.tools.schemas import ALL_TOOL_SCHEMAS, get_tool_schemas
+from src.tools.send_email import exec_send_email
+
+
+class FakeClient:
+    def __init__(self):
+        self.sent = None
+        self.closed = False
+
+    async def send_email(self, **kwargs):
+        self.sent = kwargs
+        return {"id": "msg_123"}
+
+    async def aclose(self):
+        self.closed = True
+
+
+async def send(args, config, fake=None):
+    fake = fake or FakeClient()
+    out = json.loads(await exec_send_email(args, config, client_factory=lambda: fake))
+    return out, fake
+
+
+async def test_send_flattens_recipients_and_reports_the_id(agent_config):
+    out, fake = await send(
+        {"to": ["a@x.com,b@x.com", "c@x.com"], "subject": "Hi", "body": "hello"}, agent_config)
+    assert out == {"sent": True, "id": "msg_123"}
+    assert fake.sent["to"] == ["a@x.com", "b@x.com", "c@x.com"]
+    assert fake.sent["subject"] == "Hi" and fake.sent["text_body"] == "hello"
+    assert fake.closed is True
+
+
+async def test_body_file_and_explicit_html_file(tmp_path, agent_config):
+    (tmp_path / "b.txt").write_text("from file")
+    (tmp_path / "b.html").write_text("<h1>hi</h1>")
+    out, fake = await send({"to": ["a@x.com"], "subject": "S", "body_file": str(tmp_path / "b.txt"),
+                            "html_file": str(tmp_path / "b.html")}, agent_config)
+    assert out["sent"] is True
+    assert fake.sent["text_body"] == "from file" and fake.sent["html_body"] == "<h1>hi</h1>"
+
+
+async def test_the_markdown_body_is_rendered_to_html(agent_config):
+    out, fake = await send({"to": ["a@x.com"], "subject": "S", "body": "# T\n\nSome **bold** text."}, agent_config)
+    assert "<strong>bold</strong>" in fake.sent["html_body"]
+
+
+async def test_an_empty_render_is_a_text_only_send(agent_config, monkeypatch):
+    monkeypatch.setattr("src.tools.send_email.render_html", lambda _t: "")
+    out, fake = await send({"to": ["a@x.com"], "subject": "S", "body": "**hi**"}, agent_config)
+    assert out["sent"] is True and fake.sent["html_body"] is None
+
+
+@pytest.mark.parametrize("args", [
+    {"subject": "S", "body": "t"},                                         # no recipient
+    {"to": ["a@x.com"], "body": "t"},                                      # no subject
+    {"to": ["a@x.com"], "subject": "S"},                                   # no body
+    {"to": ["a@x.com"], "subject": "S", "body": "t", "body_file": "/x"},   # both
+])
+async def test_bad_arguments_are_an_error(agent_config, args):
+    out, fake = await send(args, agent_config)
+    assert "error" in out and fake.sent is None
+
+
+async def test_a_client_error_is_a_model_visible_error(agent_config):
+    def boom():
+        raise FastmailError("recipient not allowed")
+    out = json.loads(await exec_send_email(
+        {"to": ["x@x.com"], "subject": "S", "body": "t"}, agent_config, client_factory=boom))
+    assert "recipient not allowed" in out["error"] and "hint" in out
+
+
+async def test_a_file_the_fs_gate_refuses_is_not_attached_or_read(tmp_path, agent_config):
+    secret = tmp_path / "other" / "c.md"
+    secret.parent.mkdir()
+    secret.write_text("private")
+    agent_config.refused_roots = [secret.parent]
+    out, fake = await send({"to": ["a@x.com"], "subject": "S", "body": "t", "attach": [str(secret)]}, agent_config)
+    assert "private data" in out["error"] and fake.sent is None
+    out, fake = await send({"to": ["a@x.com"], "subject": "S", "body_file": str(secret)}, agent_config)
+    assert "private data" in out["error"] and fake.sent is None
+
+
+def test_the_tool_is_opt_in_and_the_skill_loads_it():
+    assert "send_email" in ALL_TOOL_SCHEMAS
+    assert all(s["function"]["name"] != "send_email" for s in get_tool_schemas())
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / "skills" / "email-send" / "SKILL.md").read_text()
+    assert "\ntools: send_email\n" in text
+
+
+async def test_dispatcher_routes_send_email(agent_config, monkeypatch):
+    fake = FakeClient()
+    monkeypatch.setattr("src.tools.send_email.build_client_from_env", lambda: fake)
+    out = await execute_tool_call("send_email", {"to": ["a@x.com"], "subject": "S", "body": "t"}, agent_config)
+    assert json.loads(out)["sent"] is True and fake.sent["to"] == ["a@x.com"]
+
+
+def test_no_persona_gives_the_shell_the_fastmail_variables():
+    from src.persona import load_persona
+    for name in ("default", "finance", "scout", "marketing", "companion"):
+        assert not [k for k in load_persona(name).keys if k.startswith("FASTMAIL") or k.startswith("EMAIL_")], name

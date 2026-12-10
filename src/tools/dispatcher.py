@@ -35,6 +35,9 @@ def _get_native_async_executor(name: str):
     if name == "to_audio":
         from src.tools.to_audio import exec_to_audio
         return exec_to_audio
+    if name == "send_email":
+        from src.tools.send_email import exec_send_email
+        return exec_send_email
     if name == "ask_agent":
         from src.tools.ask_agent import exec_ask_agent
         return exec_ask_agent
