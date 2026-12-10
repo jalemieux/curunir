@@ -61,6 +61,9 @@ class AgentConfig:
     # may touch a shared state file (``shared_state_files``). Used to name
     # it in the refusal a sibling gets.
     default_agent_name: str = "default"
+    # Roots this agent's fs tools refuse: the private data of its sibling
+    # agents. Filled by the container; empty with one agent.
+    refused_roots: list[Path] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.shared_dir is None:

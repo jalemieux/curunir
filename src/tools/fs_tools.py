@@ -1,9 +1,22 @@
 import glob as glob_module
+import os
 import re
 import subprocess
 from pathlib import Path
 
 from src.config import AgentConfig
+
+
+def _under_refused_root(path: Path, config: AgentConfig) -> Path | None:
+    """The refused root that holds ``path`` once ``..`` and symlinks are resolved."""
+    if not config.refused_roots:
+        return None
+    target = path.resolve()
+    for root in config.refused_roots:
+        root = Path(config.repo_root, root).resolve()
+        if target == root or root in target.parents:
+            return root
+    return None
 
 
 def _resolve(path: str | Path, config: AgentConfig) -> Path:
@@ -13,9 +26,16 @@ def _resolve(path: str | Path, config: AgentConfig) -> Path:
     root, and the bash tool already pins its cwd there; the fs tools do the
     same so a relative ``file_path`` means the same thing regardless of the
     host process's cwd. Absolute paths pass through untouched.
+
+    The one gate of the fs tools: a path inside ``config.refused_roots`` (a
+    sibling agent's private data) raises ``ValueError``, which every tool
+    returns as an ``Error:`` string. Bash is not covered.
     """
     p = Path(path)
-    return p if p.is_absolute() else Path(config.repo_root) / p
+    p = p if p.is_absolute() else Path(config.repo_root) / p
+    if _under_refused_root(p, config):
+        raise ValueError(f"{path} is another agent's private data; this agent may not use it")
+    return p
 
 
 def exec_glob(args: dict, config: AgentConfig) -> str:
@@ -30,6 +50,7 @@ def exec_glob(args: dict, config: AgentConfig) -> str:
         if not pattern:
             return "Error: empty glob pattern"
         matches = glob_module.glob(pattern, root_dir=root, recursive=True)
+        matches = [m for m in matches if not _under_refused_root(root / m, config)]
         matches = sorted(matches)[:1000]
         return "\n".join(matches)
     except Exception as e:
@@ -50,7 +71,19 @@ def exec_grep(args: dict, config: AgentConfig) -> str:
     output_mode = args.get("output_mode", "content")
     context_lines = args.get("context", 0)
 
-    rg_path = _find_rg()
+    try:
+        search_root = _resolve(path, config)
+    except Exception as e:
+        return f"Error: {e}"
+
+    # ripgrep cannot skip a subtree by an absolute path, so a search that
+    # could reach a refused root uses the Python walk, which prunes it.
+    resolved_search = search_root.resolve()
+    may_reach_refused = any(
+        resolved_search in Path(config.repo_root, r).resolve().parents
+        for r in config.refused_roots
+    )
+    rg_path = None if may_reach_refused else _find_rg()
     if rg_path:
         try:
             cmd = [rg_path, "--no-heading"]
@@ -77,16 +110,25 @@ def exec_grep(args: dict, config: AgentConfig) -> str:
     # Pure Python fallback
     try:
         regex = re.compile(pattern)
-        root = _resolve(path, config)
+        root = search_root
 
         # Collect files to search
         if root.is_file():
             files = [root]
         else:
+            files = []
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = [
+                    d for d in dirnames
+                    if not _under_refused_root(Path(dirpath, d), config)
+                ]
+                files.extend(
+                    f for f in (Path(dirpath, n) for n in filenames)
+                    if not _under_refused_root(f, config)
+                )
             if glob_filter:
-                files = list(root.glob(glob_filter))
-            else:
-                files = [f for f in root.rglob("*") if f.is_file()]
+                allowed = set(root.glob(glob_filter))
+                files = [f for f in files if f in allowed]
 
         output_lines = []
         for filepath in sorted(files):

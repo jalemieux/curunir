@@ -178,6 +178,24 @@ def test_build_agent_config_for_a_sibling(personas, tmp_path):
     assert cfg.model == "openai/gpt-4o"
 
 
+def test_build_agent_config_refuses_the_siblings_private_data(personas, tmp_path):
+    m = load_container(_write(tmp_path, TWO_AGENTS))
+    root = tmp_path / "context"
+    default = build_agent_config(m.default_agent, root, m)
+    finance = build_agent_config(m.agent("finance"), root, m)
+    # the finance agent has its own dir; the default agent lives at the root
+    # (also the shared area), so only its private children are refused
+    assert default.refused_roots == [root / "agents" / "finance"]
+    assert root / "conversations" in finance.refused_roots
+    assert root not in finance.refused_roots and root / "agents" / "finance" not in finance.refused_roots
+    assert build_agent_config(m.agent("finance"), root).refused_roots == []
+
+
+def test_one_agent_refuses_nothing(personas):
+    m = synthesize_container("default")
+    assert build_agent_config(m.default_agent, Path("./context"), m).refused_roots == []
+
+
 # --- runtime + routing ---------------------------------------------------------
 
 def _fake_agent(name: str, default: bool) -> MagicMock:

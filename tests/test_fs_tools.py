@@ -270,3 +270,73 @@ class TestRelativePathsResolveAgainstRepoRoot:
         target = tmp_path / "abs.txt"
         exec_write({"file_path": str(target), "content": "x"}, rooted)
         assert target.read_text() == "x"
+
+
+class TestSiblingGate:
+    """An agent's fs tools refuse the private data of its siblings."""
+
+    @pytest.fixture
+    def cfg(self, tmp_path, agent_config):
+        sibling = tmp_path / "agents" / "other"
+        (sibling / "conversations").mkdir(parents=True)
+        (sibling / "conversations" / "c.md").write_text("secret plan")
+        (tmp_path / "shared.txt").write_text("secret shared")
+        agent_config.refused_roots = [sibling]
+        return agent_config
+
+    def secret(self, tmp_path):
+        return str(tmp_path / "agents" / "other" / "conversations" / "c.md")
+
+    def test_read_grep_glob_edit_write_refused(self, tmp_path, cfg):
+        f = self.secret(tmp_path)
+        assert "private data" in exec_read({"file_path": f}, cfg)
+        assert "private data" in exec_grep({"pattern": "secret", "path": f}, cfg)
+        assert "private data" in exec_glob({"pattern": "*", "path": str(tmp_path / "agents" / "other")}, cfg)
+        assert "private data" in exec_edit({"file_path": f, "old_string": "secret", "new_string": "x"}, cfg)
+        assert "private data" in exec_write({"file_path": f, "content": "x"}, cfg)
+        assert (tmp_path / "agents" / "other" / "conversations" / "c.md").read_text() == "secret plan"
+
+    def test_attach_refused(self, tmp_path, cfg):
+        from src.tools.attach import exec_attach
+        attachments = []
+        assert "private data" in exec_attach({"path": self.secret(tmp_path)}, cfg, attachments)
+        assert attachments == []
+
+    def test_own_and_shared_files_work(self, tmp_path, cfg):
+        assert "secret shared" in exec_read({"file_path": str(tmp_path / "shared.txt")}, cfg)
+        assert "Wrote" in exec_write({"file_path": str(tmp_path / "mine.txt"), "content": "ok"}, cfg)
+
+    def test_dotdot_does_not_get_round_it(self, tmp_path, cfg):
+        f = str(tmp_path / "agents" / "x" / ".." / "other" / "conversations" / "c.md")
+        assert "private data" in exec_read({"file_path": f}, cfg)
+
+    def test_symlink_does_not_get_round_it(self, tmp_path, cfg):
+        link = tmp_path / "link"
+        link.symlink_to(tmp_path / "agents" / "other")
+        assert "private data" in exec_read({"file_path": str(link / "conversations" / "c.md")}, cfg)
+        assert "secret plan" not in exec_grep({"pattern": "secret", "path": str(link)}, cfg)
+
+    def test_grep_over_parent_skips_the_refused_subtree(self, tmp_path, cfg):
+        out = exec_grep({"pattern": "secret", "path": str(tmp_path)}, cfg)
+        assert "secret shared" in out
+        assert "secret plan" not in out
+
+    def test_grep_over_parent_with_glob_filter(self, tmp_path, cfg):
+        out = exec_grep({"pattern": "secret", "path": str(tmp_path), "glob": "**/*"}, cfg)
+        assert "secret plan" not in out
+
+    def test_glob_over_parent_skips_the_refused_subtree(self, tmp_path, cfg):
+        out = exec_glob({"pattern": "**/*", "path": str(tmp_path)}, cfg)
+        assert "shared.txt" in out
+        assert "c.md" not in out
+
+    def test_symlinked_file_in_a_searched_dir_is_skipped(self, tmp_path, cfg):
+        (tmp_path / "pub").mkdir()
+        (tmp_path / "pub" / "l.md").symlink_to(self.secret(tmp_path))
+        assert "secret plan" not in exec_grep({"pattern": "secret", "path": str(tmp_path / "pub")}, cfg)
+        assert "l.md" not in exec_glob({"pattern": "*", "path": str(tmp_path / "pub")}, cfg)
+
+    def test_no_refused_roots_changes_nothing(self, tmp_path, cfg):
+        cfg.refused_roots = []
+        assert "secret plan" in exec_read({"file_path": self.secret(tmp_path)}, cfg)
+        assert "secret plan" in exec_grep({"pattern": "secret", "path": str(tmp_path)}, cfg)

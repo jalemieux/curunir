@@ -169,7 +169,7 @@ async def main():
             entry.context_dir(container_root),
         )
         warn_missing_keys(persona, os.environ)
-        cfg = build_agent_config(entry, container_root, **env_overrides)
+        cfg = build_agent_config(entry, container_root, manifest, **env_overrides)
         # Seed the agent's context dir from context.default/ on first run
         # (non-overwriting). Must run before building the system prompt so a
         # fresh deployment boots with the baseline identity.md instead of
