@@ -9,6 +9,7 @@
 // Titles and channel names are server text: they go in with textContent only.
 
 import { routeUnhandledFrame, markRead, rowClass } from "./sidebar.js";
+import { relativeTime } from "./time.js";
 
 // Group for a conversation's date: Today, Yesterday, Previous 7 days, Older.
 export function convGroup(iso) {
@@ -20,6 +21,14 @@ export function convGroup(iso) {
   if (t >= start.getTime() - day) return "Yesterday";
   if (t >= start.getTime() - 7 * day) return "Previous 7 days";
   return "Older";
+}
+
+// Where a conversation came from, in plain words: "local_web" is the console page.
+export function channelWord(channel) {
+  if (!channel) return "";
+  if (channel === "local_web") return "Console";
+  const w = String(channel).replace(/_/g, " ");
+  return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
 // opts:
@@ -34,6 +43,7 @@ export function convGroup(iso) {
 //   onBackground()       optional: a background conversation finished a turn
 //   confirmDelete()      returns true to go ahead with a delete; without it, delete does nothing
 //   hiddenChannel        optional: a channel name not worth showing on a row
+//   onRender(open)       optional: after every draw, with the open conversation's row data or null
 export function createConversationList(opts) {
   const { listEl, searchEl, conn } = opts;
   let conversations = [];
@@ -109,10 +119,64 @@ export function createConversationList(opts) {
     input.focus(); input.select();
   }
 
+  function notifyRender() {
+    if (!opts.onRender) return;
+    const id = opts.getSessionId();
+    const c = conversations.find((x) => x.session_id === id);
+    const held = c && pendingRenames.get(c.session_id);
+    opts.onRender(c ? { ...c, title: (held && held.title) || c.title || "New conversation" } : null);
+  }
+
+  // The "more" menu of a row: Rename, Delete. One at a time; Escape or a click elsewhere closes it
+  // and gives the focus back to its button; the arrow keys move between the two items.
+  let menuEl = null, menuOwner = null;
+  function closeMenu(refocus) {
+    if (!menuEl) return;
+    menuEl.remove();
+    if (menuOwner) { menuOwner.setAttribute("aria-expanded", "false"); if (refocus) menuOwner.focus(); }
+    menuEl = menuOwner = null;
+    document.removeEventListener("pointerdown", onDocPointer, true);
+  }
+  function onDocPointer(e) { if (menuEl && !menuEl.contains(e.target) && e.target !== menuOwner) closeMenu(false); }
+  function openMenu(c, row, btn) {
+    const same = menuOwner === btn;
+    closeMenu(false);
+    if (same) return;
+    menuEl = document.createElement("div");
+    menuEl.className = "conv-menu"; menuEl.setAttribute("role", "menu");
+    const item = (label, cls, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.setAttribute("role", "menuitem"); b.className = "conv-menu-item " + cls; b.textContent = label;
+      b.addEventListener("click", (e) => { e.stopPropagation(); closeMenu(false); fn(); });
+      menuEl.appendChild(b);
+      return b;
+    };
+    const first = item("Rename", "", () => startRename(c, row));
+    item("Delete\u2026", "danger", () => remove(c.session_id));
+    menuEl.addEventListener("keydown", (e) => {
+      const items = [...menuEl.querySelectorAll("button")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(true); }   // not also the drawer
+      else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === "Tab") closeMenu(false);
+    });
+    row.appendChild(menuEl);
+    // Fixed, not inside the scrolling list: the last rows' menus must not be clipped. Under the
+    // button, or above it when there is no room below.
+    const r = btn.getBoundingClientRect(), h = menuEl.offsetHeight, w = menuEl.offsetWidth;
+    menuEl.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    menuEl.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    menuOwner = btn; btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", onDocPointer, true);
+    first.focus();
+  }
+
   function render() {
     if (renaming) return;
     // Whatever is open is read: this covers every path that changes the session.
     if (markRead(unread, opts.getSessionId()) && opts.onRead) opts.onRead();
+    closeMenu(false);
     listEl.innerHTML = "";
     const q = (searchEl.value || "").trim().toLowerCase();
     const rows = q
@@ -123,6 +187,7 @@ export function createConversationList(opts) {
       empty.className = "conv-empty";
       empty.textContent = conversations.length ? "No chats match." : "No chats yet.";
       listEl.appendChild(empty);
+      notifyRender();
       return;
     }
     let lastGroup = null;
@@ -139,19 +204,26 @@ export function createConversationList(opts) {
       row.className = rowClass(c, opts.getSessionId(), unread);
       if (row.classList.contains("unread")) row.title = "New reply";
       row.innerHTML =
-        '<button type="button" class="conv-title"></button>' +
-        '<div class="conv-meta"><span class="conv-channel"></span></div>' +
-        '<button type="button" class="conv-ren" title="Rename conversation" aria-label="Rename conversation">✎</button>' +
-        '<button class="conv-del" title="Delete conversation" aria-label="Delete conversation">✕</button>';
+        '<button type="button" class="conv-title"><span class="conv-name"></span><small class="conv-sub"><span class="conv-channel"></span><span class="conv-ago"></span></small></button>' +
+        '<button type="button" class="conv-more" aria-haspopup="menu" aria-expanded="false">\u22ef</button>';
       const held = pendingRenames.get(c.session_id);
-      row.querySelector(".conv-title").textContent = (held && held.title) || c.title || "New conversation";
+      const title = (held && held.title) || c.title || "New conversation";
+      const titleBtn = row.querySelector(".conv-title");
+      row.querySelector(".conv-name").textContent = title;
+      titleBtn.title = title;                          // the whole title on hover
       const chEl = row.querySelector(".conv-channel");
-      if (c.channel && c.channel !== opts.hiddenChannel) chEl.textContent = c.channel; else chEl.remove();
+      const word = c.channel && c.channel !== opts.hiddenChannel ? channelWord(c.channel) : "";
+      if (word) chEl.textContent = word; else chEl.remove();
+      const ago = relativeTime(c.updated_at);
+      const agoEl = row.querySelector(".conv-ago");
+      agoEl.textContent = (word && ago ? " \u00b7 " : "") + ago;
+      const moreBtn = row.querySelector(".conv-more");
+      moreBtn.setAttribute("aria-label", "More actions for " + title);
       row.addEventListener("click", () => { if (opts.beforeOpen) opts.beforeOpen(); switchTo(c.session_id); });
-      row.querySelector(".conv-ren").addEventListener("click", (e) => { e.stopPropagation(); startRename(c, row); });
-      row.querySelector(".conv-del").addEventListener("click", (e) => { e.stopPropagation(); remove(c.session_id); });
+      moreBtn.addEventListener("click", (e) => { e.stopPropagation(); openMenu(c, row, moreBtn); });
       listEl.appendChild(row);
     }
+    notifyRender();
   }
 
   function switchTo(id) {
