@@ -5,7 +5,7 @@ routing fields (for example ``session_id``) on top. Channels move onto these
 one at a time.
 """
 
-from src.channels.base import OutgoingMessage
+from src.channels.base import IncomingMessage, OutgoingMessage
 
 
 def hello_frame(
@@ -75,6 +75,20 @@ def confirm_shared_fact_frame(msg: OutgoingMessage) -> dict:
         "text": msg.shared_fact["text"], "action": "add",
         **({"agent": msg.agent} if msg.agent else {}),
     }
+
+
+def shared_fact_command(payload: dict, *, channel: str, session_id: str, agent: str | None) -> IncomingMessage:
+    """The user's ``confirm_shared_fact`` / ``dismiss_shared_fact`` frame as a queue message.
+
+    ``proposal_id`` is kept only when it is a real integer (not a bool); the worker
+    ignores a command without one. One place for both browser channels.
+    """
+    pid, text = payload.get("proposal_id"), payload.get("text")
+    return IncomingMessage(
+        content=text if isinstance(text, str) else "", channel=channel, session_id=session_id,
+        reply_address={}, command=payload["command"], agent=agent,
+        proposal_id=pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
+    )
 
 
 def files_snapshot_frame(files: list[dict], *, error: str | None = None) -> dict:

@@ -21,7 +21,9 @@ async def confirm(curator: Curator, config: AgentConfig, agent: str, proposal_id
     row = await asyncio.to_thread(curator.get, proposal_id)
     if row is None or row["agent"] != agent or row["state"] != PENDING:
         return NOT_FOUND
-    if row["text"] != text:
+    try:
+        await asyncio.to_thread(curator.confirm, proposal_id, text)   # the store checks the exact text
+    except Refused:
         return "The wording changed, so I did not save it. Nothing was shared."
     try:
         verdict = await label(config, text, await asyncio.to_thread(curator.entry_texts))

@@ -12,6 +12,7 @@ from src.curator.store import Refused
 from src.turn_context import current_turn
 
 # Held back until the confirmation card of #752 ships; the tool is not offered to the model before.
+# Whoever merges the card (the pull request of #752) sets this to True in the same change.
 OFFERED = False
 
 

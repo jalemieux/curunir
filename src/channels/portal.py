@@ -61,7 +61,7 @@ from src.channels._attachments import (
 from src.channels.base import IncomingMessage, OutgoingMessage
 from src.local_ui import readers
 from src.channels.frames import (
-    agent_message_frame, audio_frame, confirm_shared_fact_frame, file_data_frame, files_snapshot_frame, reasoning_frame, reply_frame,
+    agent_message_frame, audio_frame, confirm_shared_fact_frame, file_data_frame, shared_fact_command, files_snapshot_frame, reasoning_frame, reply_frame,
 )
 
 
@@ -336,14 +336,8 @@ class PortalChannel:
             return
 
         if payload.get("command") in ("confirm_shared_fact", "dismiss_shared_fact"):
-            pid = payload.get("proposal_id")
-            text = payload.get("text")
-            await self.in_queue.put(IncomingMessage(
-                content=text if isinstance(text, str) else "",
-                channel="portal", session_id=session_id, reply_address={},
-                command=payload["command"], agent=agent,
-                proposal_id=pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
-            ))
+            await self.in_queue.put(shared_fact_command(
+                payload, channel="portal", session_id=session_id, agent=agent))
             return
 
         if payload.get("command") == "scratch_discard":
