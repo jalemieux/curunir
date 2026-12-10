@@ -11,7 +11,7 @@ import litellm
 from src import artifacts
 from src.agent import conversation_store
 from src.agent.scratch import is_scratch
-from src.agent.system_prompt import build_memory_block, build_static_prompt
+from src.agent.system_prompt import build_memory_block, build_static_prompt, corpus_mtime
 
 logger = logging.getLogger(__name__)
 from src.config import AgentConfig
@@ -352,6 +352,7 @@ class Agent:
         # across the tool loop. External edits during a session are picked up
         # next session.
         self._session_prompts: dict[str, str] = {}
+        self._corpus_stamps: dict[str, float | None] = {}
         # First-turn fallback timestamp for brand-new sessions that have not
         # been persisted yet (conversation_store.save runs after the turn).
         # Captured once per session so the started-at line stays stable.
@@ -410,7 +411,10 @@ class Agent:
         the cached prefix as a trailing note in handle().
         """
         cached = self._session_prompts.get(session_id)
-        if cached is not None:
+        stamp = corpus_mtime(self.config)
+        # The corpus file is the one input read on every turn; the prompt is rebuilt
+        # only when it changed, so the prefix stays byte-stable otherwise.
+        if cached is not None and self._corpus_stamps.get(session_id) == stamp:
             return cached
 
         block = build_memory_block(self.config)
@@ -421,6 +425,7 @@ class Agent:
         parts.append(started_line)
         prompt = "\n\n".join(parts)
         self._session_prompts[session_id] = prompt
+        self._corpus_stamps[session_id] = stamp
         return prompt
 
     def forget_session(self, session_id: str) -> list[dict] | None:
@@ -432,6 +437,7 @@ class Agent:
         built prompt instead of the cleared conversation's.
         """
         self._session_prompts.pop(session_id, None)
+        self._corpus_stamps.pop(session_id, None)
         self._session_started_at_cache.pop(session_id, None)
         return self.sessions.pop(session_id, None)
 
