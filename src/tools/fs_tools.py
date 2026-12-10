@@ -407,9 +407,13 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
         # No O_TRUNC, and O_NONBLOCK so a pipe made by the shell cannot block this
         # process: truncate only once the descriptor is known to be a regular file.
         fd = os.open(path.name, (flags & ~os.O_TRUNC) | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o666, dir_fd=cur)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
             os.close(fd)
             raise PermissionError(f"{shown} is not a regular file")
+        if st.st_nlink > 1:   # a hard link may be another name for a file outside the list
+            os.close(fd)
+            raise PermissionError(f"{shown} has more than one hard link")
         os.set_blocking(fd, True)
         if flags & os.O_TRUNC:
             os.ftruncate(fd, 0)

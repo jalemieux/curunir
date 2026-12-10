@@ -243,3 +243,15 @@ def test_a_pipe_nobody_reads_does_not_hang_the_tool(tmp_path):
     t.join(5)
     assert not t.is_alive(), "write or edit blocked on a pipe with no reader"
     assert all(o.startswith("Error") for o in out[0])
+
+
+def test_a_hard_link_to_a_file_outside_is_refused(tmp_path):
+    import os
+    c = cfg(tmp_path)
+    outside = tmp_path / "run.py"
+    outside.write_text("keep")
+    link = tmp_path / "root/workspace/h"
+    os.link(outside, link)
+    assert "hard link" in write(c, link)
+    assert "hard link" in exec_edit({"file_path": str(link), "old_string": "keep", "new_string": "x"}, c)
+    assert outside.read_text() == "keep"
