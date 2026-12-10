@@ -86,8 +86,8 @@
 const $ = (id) => document.getElementById(id);
 const el = { orb: $("orb"), state: $("state"), sub: $("sub"), steps: $("steps"), you: $("you"), reply: $("reply"), timing: $("timing"),
              main: $("main"), second: $("second"), end: $("end") };
-const { modePill, foldCaption, timingLine, playbackDone, waitStage } = window.VoiceScreen || {
-  modePill: () => "", foldCaption: (c) => c || { text: "", segment: null }, timingLine: () => [], playbackDone: () => true, waitStage: () => "working",
+const { foldCaption, timingLine, playbackDone, waitStage } = window.VoiceScreen || {
+  foldCaption: (c) => c || { text: "", segment: null }, timingLine: () => [], playbackDone: () => true, waitStage: () => "working",
 };
 const VOICE_READY_TIMEOUT_MS = 10000; // an agent without the voice release never answers voice_on
 const TRANSCRIPT_TIMEOUT_MS = 20000;  // after "Done, send": no transcript means the words did not arrive

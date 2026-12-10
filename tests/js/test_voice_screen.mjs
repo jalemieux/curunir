@@ -2,27 +2,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { orbState, modePill, foldCaption, timingLine, playbackDone, waitStage } = require("../../portal/static/voice/screen.js");
-
-// orb and label per state and mode
-assert.deepEqual(orbState("ready"), { cls: "ready", label: "listening for you" });
-assert.deepEqual(orbState("ready", { ptt: true }), { cls: "ready", label: "hold the button and talk" });
-assert.deepEqual(orbState("ready", { ptt: true, talking: true }), { cls: "listening", label: "hearing you" });
-assert.equal(orbState("listening").cls, "listening");
-assert.equal(orbState("speaking").cls, "speaking");
-assert.doesNotMatch(orbState("speaking", { ptt: true }).label, /talk over/);  // hold-to-talk: talking over does nothing
-assert.equal(orbState("loading").cls, "loading");
-assert.equal(orbState("off").cls, "off");
-assert.notEqual(orbState("unavailable").label, orbState("no_voice").label);  // models failed vs no voice release: told apart
-assert.match(orbState("no_voice").label, /no voice yet/);
-assert.match(orbState("unavailable").label, /did not load/);
-assert.equal(orbState("error", { detail: "mic denied" }).label, "voice unavailable: mic denied");
-assert.equal(orbState("mystery").label, "mystery");
-
-// mode pill
-assert.equal(modePill("local", true), "speech on your box · hands-free");
-assert.equal(modePill("openai", false), "speech via OpenAI · hold to talk");
-assert.equal(modePill(undefined, false), "speech on the agent · hold to talk");
+const { foldCaption, timingLine, playbackDone, waitStage } = require("../../portal/static/voice/screen.js");
 
 // captions fold like the chat does
 let c = foldCaption(null, { delta: true, content: "Two things", segment: 0 });

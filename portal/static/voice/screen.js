@@ -2,38 +2,6 @@
 // page calls these and paints the result, and tests/js/test_voice_screen.mjs runs them
 // in node. Loaded as a plain script (window.VoiceScreen) and also readable by node.
 (function (root) {
-  const STATES = {
-    loading:      { cls: "loading",      label: "loading speech models, up to a minute the first time" },
-    ready:        { cls: "ready",        label: null },  // depends on the mode, see orbState
-    listening:    { cls: "listening",    label: "hearing you" },
-    transcribing: { cls: "transcribing", label: "transcribing" },
-    thinking:     { cls: "thinking",     label: "thinking" },
-    speaking:     { cls: "speaking",     label: "speaking, talk over it or tap the orb to interrupt" },
-    off:          { cls: "off",          label: "voice mode ended, tap the orb to start again" },
-    unavailable:  { cls: "off",          label: "voice is on this agent, but its speech models did not load (see the agent log)" },
-    no_voice:     { cls: "off",          label: "this agent has no voice yet (it needs the voice release)" },
-    error:        { cls: "off",          label: null },
-  };
-
-  // The orb's class and the line under it, for a server state and the mode.
-  function orbState(state, { ptt = false, talking = false, detail = "" } = {}) {
-    if (state === "ready" || state === undefined) {
-      return ptt
-        ? { cls: talking ? "listening" : "ready", label: talking ? "hearing you" : "hold the button and talk" }
-        : { cls: "ready", label: "listening for you" };
-    }
-    if (state === "speaking" && ptt) return { cls: "speaking", label: "speaking, hold the button or tap the orb to interrupt" };
-    if (state === "error") return { cls: "off", label: detail ? `voice unavailable: ${detail}` : "voice unavailable" };
-    const s = STATES[state] || { cls: "ready", label: state };
-    return { cls: s.cls, label: s.label };
-  }
-
-  // Header pill: where speech runs and how turns end.
-  function modePill(provider, serverVad) {
-    const where = provider === "local" ? "speech on your box" : provider === "openai" ? "speech via OpenAI" : "speech on the agent";
-    return `${where} · ${serverVad ? "hands-free" : "hold to talk"}`;
-  }
-
   // Fold the chat's text frames for the open session into the caption shown while the
   // agent speaks: deltas accumulate, a final replaces, segments after a tool round append.
   function foldCaption(caption, frame) {
@@ -83,7 +51,7 @@
     return "working";
   }
 
-  const api = { orbState, modePill, foldCaption, timingLine, playbackDone, waitStage };
+  const api = { foldCaption, timingLine, playbackDone, waitStage };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.VoiceScreen = api;
 })(typeof window !== "undefined" ? window : globalThis);
