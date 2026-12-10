@@ -92,7 +92,7 @@ class TestScriptEnv:
 
     def test_variables_that_change_what_a_shell_runs_are_not_passed(self, agent_config, monkeypatch):
         names = ["LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "ENV", "PYTHONPATH", "PYTHONSTARTUP", "GH_TOKEN",
-                 "WEBCAM_DEVICE"]
+                 "WEBCAM_DEVICE"]  # (a plain persona lists none of them)
         for name in names:
             monkeypatch.setenv(name, "s3cret")
         assert "s3cret" not in exec_bash({"command": "env"}, agent_config)
@@ -115,6 +115,6 @@ class TestScriptEnv:
     def test_the_personas_keys_reach_the_config(self, tmp_path):
         from src.container import build_agent_config, synthesize_container
         cfg = build_agent_config(synthesize_container("default").default_agent, tmp_path)
-        for name in ("BRAVE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "FRED_API_KEY"):
+        for name in ("BRAVE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "FRED_API_KEY", "WEBCAM_DEVICE", "WEBCAM_RESOLUTION"):
             assert name in cfg.env_keys
         assert "CURUNIR_PORTAL_TOKEN" not in cfg.env_keys and "GH_TOKEN" not in cfg.env_keys

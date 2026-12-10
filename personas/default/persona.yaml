@@ -18,6 +18,8 @@ keys:
   - XAI_API_KEY     # xai-search, reddit-research
   - GEMINI_API_KEY  # gemini-search, gemini-image
   - FRED_API_KEY    # fred
+  - WEBCAM_DEVICE   # webcam (a setting, not a secret)
+  - WEBCAM_RESOLUTION
   - FASTMAIL_USER   # email-send (the shell can read these until it moves into a tool)
   - FASTMAIL_PASSWORD
   - FASTMAIL_INBOX
