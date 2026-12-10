@@ -1,0 +1,233 @@
+"""Proposals table, merged-entries repository and the published file."""
+
+import asyncio
+import logging
+import os
+import subprocess
+import tempfile
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src import sqlite_util
+from src.curator.validate import validate
+
+logger = logging.getLogger(__name__)
+
+PENDING, MERGED, REJECTED = "pending", "merged", "rejected"
+RETENTION_SECONDS = 24 * 3600     # pending and rejected text is purged after this
+MAX_PENDING_PER_AGENT = 10
+MAX_ENTRIES = 100
+MAX_FILE_BYTES = 8 * 1024
+PUBLISHED_NAME = "common-corpus.txt"
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent TEXT NOT NULL,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL,
+    created REAL NOT NULL,
+    decided REAL
+)
+"""
+
+
+class Refused(ValueError):
+    """A proposal that may not be stored or merged; the message says why."""
+
+
+def curator_dir(root: Path) -> Path:
+    """The curator's private directory under the container root."""
+    return Path(root) / ".curator"
+
+
+def require_isolation(configs: dict, root: Path) -> None:
+    """Refuse to start the curator unless every agent's fs tools refuse its directory.
+
+    The per-agent OS users for bash (issue 2 of the corpus work) join this
+    check when they land; until then the fs gate is the only part checked.
+    """
+    open_agents = [n for n, c in configs.items() if curator_dir(root) not in c.refused_roots]
+    if open_agents:
+        raise RuntimeError(
+            f"curator: the fs gate does not refuse the curator directory for {open_agents}"
+        )
+
+
+class Curator:
+    """One instance's corpus. Methods block: call them with ``asyncio.to_thread``."""
+
+    def __init__(self, directory: Path, shared_dir: Path, container: str):
+        self.dir = Path(directory)
+        self.repo = self.dir / "repo"
+        self.published = Path(shared_dir) / "corpus" / PUBLISHED_NAME
+        self.container = container
+        self._lock = threading.Lock()
+        self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.dir.chmod(0o700)
+        self.published.parent.mkdir(parents=True, exist_ok=True)
+        self.published.parent.chmod(0o755)
+        (self.repo / "entries").mkdir(parents=True, exist_ok=True)
+        if not (self.repo / ".git").exists():
+            self._git("init", "-q")
+        with self._db() as con:
+            con.execute(_SCHEMA)
+        self.publish()   # a file by hand-edited history or a lost file is rebuilt at start
+
+    # -- storage ----------------------------------------------------------
+
+    def _db(self):
+        # secure_delete: purged text is overwritten, not left in free pages.
+        con = sqlite_util.connect(str(self.dir / "proposals.db"), pragmas=("secure_delete = ON",))
+        return _Closing(con)
+
+    def _git(self, *args: str) -> str:
+        env = {
+            "PATH": os.environ.get("PATH", ""), "HOME": str(self.dir),
+            "GIT_AUTHOR_NAME": "curator", "GIT_AUTHOR_EMAIL": "curator@localhost",
+            "GIT_COMMITTER_NAME": "curator", "GIT_COMMITTER_EMAIL": "curator@localhost",
+        }
+        done = subprocess.run(
+            ["git", "-c", "commit.gpgsign=false", "-C", str(self.repo), *args],
+            capture_output=True, text=True, env=env, timeout=30, check=False,
+        )
+        if done.returncode:
+            raise RuntimeError(f"git {args[0]} failed: {done.stderr.strip()}")
+        return done.stdout
+
+    def _entries(self) -> dict[int, str]:
+        out = {}
+        for f in (self.repo / "entries").iterdir():
+            out[int(f.name)] = f.read_text()
+        return dict(sorted(out.items()))
+
+    # -- proposals --------------------------------------------------------
+
+    def _check_caps(self, new_text: str, entries: dict[int, str]) -> None:
+        if len(entries) + 1 > MAX_ENTRIES:
+            raise Refused(f"the corpus already holds {MAX_ENTRIES} entries")
+        if len(_render(1, {**entries, 0: new_text}).encode()) > MAX_FILE_BYTES:
+            raise Refused(f"the corpus would pass {MAX_FILE_BYTES} bytes")
+
+    def submit(self, agent: str, text: str, now: float | None = None) -> int:
+        """Store a pending proposal and return its id, or raise ``Refused``."""
+        text = text.strip()
+        problem = validate(text)
+        if problem:
+            raise Refused(problem)
+        with self._lock, self._db() as con:
+            pending = con.execute(
+                "SELECT COUNT(*) FROM proposals WHERE agent=? AND state=?", (agent, PENDING)
+            ).fetchone()[0]
+            if pending >= MAX_PENDING_PER_AGENT:
+                raise Refused(f"{agent} already has {MAX_PENDING_PER_AGENT} pending proposals")
+            self._check_caps(text, self._entries())
+            cur = con.execute(
+                "INSERT INTO proposals (agent, text, state, created) VALUES (?, ?, ?, ?)",
+                (agent, text, PENDING, time.time() if now is None else now),
+            )
+            return cur.lastrowid
+
+    def reject(self, proposal_id: int, now: float | None = None) -> None:
+        with self._lock, self._db() as con:
+            con.execute(
+                "UPDATE proposals SET state=?, decided=? WHERE id=? AND state=?",
+                (REJECTED, time.time() if now is None else now, proposal_id, PENDING),
+            )
+
+    def merge(self, proposal_id: int, now: float | None = None) -> bool:
+        """Write the approved wording unchanged, commit it, publish.
+
+        Returns False when the proposal was already merged (a repeat does
+        nothing). Raises ``Refused`` for an unknown or non-pending proposal.
+        """
+        with self._lock, self._db() as con:
+            row = con.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+            if row is None:
+                raise Refused(f"no proposal {proposal_id}")
+            if row["state"] == MERGED:
+                return False
+            if row["state"] != PENDING:
+                raise Refused(f"proposal {proposal_id} is {row['state']}")
+            entries = self._entries()
+            if proposal_id not in entries:
+                self._check_caps(row["text"], entries)
+                (self.repo / "entries" / str(proposal_id)).write_text(row["text"])
+                when = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc)
+                self._git("add", "entries")
+                self._git(
+                    "commit", "-q", "-m",
+                    f"add entry {proposal_id}\n\nid: {proposal_id}\ndate: {when.isoformat()}\n"
+                    f"container: {self.container}",
+                )
+            # Commit first, then state: a crash between them repeats harmlessly.
+            con.execute(
+                "UPDATE proposals SET state=?, text='', decided=? WHERE id=?",
+                (MERGED, time.time() if now is None else now, proposal_id),
+            )
+            self.publish()
+            return True
+
+    # -- publishing and retention ------------------------------------------
+
+    def publish(self) -> None:
+        """Write the file to a temp name in its directory, then rename it."""
+        version = int(self._git("rev-list", "--count", "HEAD")) if self._has_commits() else 0
+        data = _render(version, self._entries())
+        fd, tmp = tempfile.mkstemp(dir=self.published.parent, prefix=".tmp-")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(data)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, self.published)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+    def _has_commits(self) -> bool:
+        try:
+            self._git("rev-parse", "--verify", "-q", "HEAD")
+            return True
+        except RuntimeError:
+            return False
+
+    def purge(self, now: float | None = None) -> int:
+        """Delete pending and rejected proposals older than the retention."""
+        cutoff = (time.time() if now is None else now) - RETENTION_SECONDS
+        with self._lock, self._db() as con:
+            return con.execute(
+                "DELETE FROM proposals WHERE state IN (?, ?) AND created < ?",
+                (PENDING, REJECTED, cutoff),
+            ).rowcount
+
+
+def _render(version: int, entries: dict[int, str]) -> str:
+    return "".join([f"# common corpus v{version}\n", *(f"- {t}\n" for t in entries.values())])
+
+
+class _Closing:
+    """``with`` commits and closes the connection (sqlite3's own only commits)."""
+
+    def __init__(self, con):
+        self.con = con
+
+    def __enter__(self):
+        return self.con
+
+    def __exit__(self, exc_type, *_):
+        (self.con.rollback if exc_type else self.con.commit)()
+        self.con.close()
+
+
+async def purge_hourly(curator: Curator, interval: float = 3600) -> None:
+    """Purge at start, then every ``interval`` seconds."""
+    while True:
+        try:
+            count = await asyncio.to_thread(curator.purge)
+            if count:
+                logger.info("curator: purged %d expired proposals", count)
+        except Exception:
+            logger.exception("curator: purge failed")
+        await asyncio.sleep(interval)

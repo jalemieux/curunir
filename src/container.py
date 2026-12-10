@@ -34,6 +34,7 @@ import yaml
 
 from src.channels.base import IncomingMessage, OutgoingMessage
 from src.config import PRIVATE_NAMES, AgentConfig
+from src.curator.store import curator_dir
 from src.persona import DEFAULT_PERSONA, load_persona
 from src.voice.speaker import registry as voice_speakers
 
@@ -97,6 +98,7 @@ class ContainerManifest:
     peers: dict[str, PeerEntry] = field(default_factory=dict)
     user_delivery: str | None = None
     source: Path | None = None  # manifest path, None when synthesized
+    curator: bool = False       # keep a common corpus (src/curator, docs/curator.md)
 
     @property
     def default_agent(self) -> AgentEntry:
@@ -174,6 +176,13 @@ def _parse_list(data: dict, key: str) -> tuple[str, ...]:
             raise ValueError(f"container manifest: `{key}` entries must be non-empty strings")
         out.append(item.strip())
     return tuple(out)
+
+
+def _parse_curator(data: dict) -> bool:
+    value = data.get("curator", False)
+    if not isinstance(value, bool):
+        raise ValueError("container manifest: `curator` must be true or false")
+    return value
 
 
 def load_container(path: Path | str, environ: Mapping[str, str] | None = None) -> ContainerManifest:
@@ -326,7 +335,7 @@ def load_container(path: Path | str, environ: Mapping[str, str] | None = None) -
     return ContainerManifest(
         name=name, agents=tuple(entries), inbound=inbound, outbound=outbound,
         peers=peers, user_delivery=user_delivery.strip() if user_delivery else None,
-        source=path,
+        source=path, curator=_parse_curator(data),
     )
 
 
@@ -463,6 +472,8 @@ def build_agent_config(
         if manifest.multi_agent:   # isolation is on
             kwargs["refused_roots"].extend(secret_roots(root))
             kwargs["refuse_env_files"] = True
+        if manifest.curator:
+            kwargs["refused_roots"].append(curator_dir(root))
     kwargs.update(overrides)
     return AgentConfig.for_agent(
         entry.name, entry.context_dir(root), root,
