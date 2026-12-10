@@ -42,15 +42,26 @@ agents: read it at the start of each turn, into the data part of the prompt
 - Pending and rejected proposals live in the table only, with a short retention. The repository holds merged entries only: one commit for each merge, with the entry, its id, the date and the container it came from. Never conversation text.
 - The published file is root-owned, mode 0644, in a root-owned directory. Agent users cannot write it. This is why no signature is needed.
 - The curator refuses to start unless the gate and the per-agent users are active.
+- Retention: pending and rejected text is purged from the table after 24 hours, by a purge that runs at curator start and then hourly (the container's background loop). Total size: the file is capped (for example 8 KB) and so is the number of entries (for example 100); a proposal that would pass either cap is refused, since the file goes into every prompt on every turn.
+- The repository has no remote, is never mirrored, and lives only in the curator's root-owned directory. One documented command (in the issue's docs) lets the owner purge history by hand, outside the product.
 - The model call labels a proposal with one word from a fixed list. It has no tools, and the proposal reaches it as quoted data. The merge writes the user-approved wording unchanged. Merging is code.
 
 ### Proposals
 
 - New tool `propose_shared_fact` (schema in `src/tools/schemas.py`, executor in `src/tools/dispatcher.py`). It stores the wording as pending and tells the model to ask the user to confirm. It submits nothing.
-- The user confirms in the interface. The browser sends a confirmation frame for the proposal id and the exact text; the service accepts it only for the same bytes. The model cannot send that frame. The confirmation text says "shared with every assistant in this instance".
+- The user confirms in the interface. The browser sends a confirmation frame for the proposal id and the exact text; the service accepts it only for the same bytes. The model must not be able to send that frame: see Credentials below. The confirmation text says "shared with every assistant in this instance"; for a retire it says the entry stays in the history.
 - Limits: about 200 characters, plain text, no URL, email address, phone number or key-shaped string, none that imitates the prompt's delimiters, a cap on pending proposals for each agent. Sensitive classes (health, money, credentials, other people's details, anything about a child) are refused by default.
 - Sending to the curator is an outbound path. A container whose `outbound` list does not name it cannot propose.
 - v1 is one container. Several containers per instance (a fetch of the file over the instance's network, with a last good copy) is a later issue.
+
+### Credentials (a condition for the confirmation to be a control)
+
+- The pairing token, `.ws-token`, is written by the container process as root, mode 0600, in the shared area (`run.py`, `_ensure_ws_token`). With the separate users of #748, an agent's shell cannot read it. The leak that remains is the fs tools, which run inside the root process: `read /app/context/.ws-token` works today. The gate refuses it once the file is in every agent's refused list, the default agent's included.
+- The token stays where it is. README and the compose files tell operators to read `./context/.ws-token` from the host, and a move would break that.
+- So the work is: list every file in the shared area that holds a credential or lets a client speak as the user (the pairing token and anything like it; check the email state), make each root-only (mode 0600), and add each to every agent's `refused_roots`.
+- `exec_bash` stops passing credentials to the agent users (#627); the portal token is an environment variable and stays visible to a shell until then. It is a dependency of the tool issue.
+- Test: a command run as an agent user cannot read the token file nor connect to the container's WebSocket or console port without it; the fs tools refuse the file for every agent.
+- Until this ships, the user's confirmation is advice, not a control, and the tool stays hidden.
 
 ### Reading
 
@@ -70,15 +81,16 @@ A retire is a second kind of proposal for an entry id, confirmed the same way, a
 
 ## Not in this work
 
-- `exec_bash` passes the whole process environment (`**os.environ` in `_script_env`) to every command, so any key the container holds is visible to an agent's shell. A separate user does not hide it. Separate issue, for the security engineer.
-- `shared_dir` holds files every agent reads (pairing token, email state). By design today; worth a second look.
+- `shared_dir` stays group-writable for every agent user, so an agent can still change `profile.md` and the mail state file. Moving credentials out of it covers part of that. The rest is a second look, not a corpus issue.
 - Instances with several containers.
 
 ## Issues, in order
 
 A. Isolation (independent of the corpus; useful alone)
-1. fs gate. 2. A user for each agent in bash.
+1. fs gate. 2. A user for each agent in bash. 3. Credential files refused by the gate and root-only (#756).
 B. Corpus
 3. Curator core (store, validation, repository, publish). Needs the file format above, and refuses to run without 1 and 2. 4. Label step (model call). 5. `propose_shared_fact` and the confirmation command and frame. 6. The confirmation card in the shared chat module (UI designer's thread). 7. Reading it into the prompt. 8. Retire. 9. Acceptance suite.
+
+Added after the security review: a credentials issue (tokens out of the shared area) and #627 (no credentials in the bash environment) are dependencies of the tool issue.
 
 Dependencies: 1 and 2 in parallel; 3 can be built in parallel and ships after 1 and 2; 4 and 8 after 3; 5 after 3; 6 after 5's frame is fixed; 7 after 3's file format; 9 last.
