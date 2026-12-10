@@ -87,3 +87,34 @@ def test_legacy_agent_at_the_root_may_write_only_its_private_names(tmp_path):
 def test_isolation_off_changes_nothing(tmp_path):
     c = cfg(tmp_path, isolated=False)
     assert write(c, tmp_path / "run.py").startswith("Wrote")
+
+
+def test_a_swap_after_the_early_check_still_cannot_escape(tmp_path, monkeypatch):
+    """The early check is skipped, as if a link were swapped in just after it passed."""
+    from src.tools import fs_tools
+    monkeypatch.setattr(fs_tools, "_write_refusal", lambda *a: None)
+    c = cfg(tmp_path)
+    outside = tmp_path / "src"
+    outside.mkdir()
+    (outside / "victim.py").write_text("keep")
+    (tmp_path / "root/workspace/dirlink").symlink_to(outside)
+    (tmp_path / "root/workspace/filelink").symlink_to(outside / "victim.py")
+
+    assert "outside the folders" in write(c, tmp_path / "root/workspace/dirlink/new.py")
+    assert not (outside / "new.py").exists()
+    assert write(c, tmp_path / "root/workspace/filelink").startswith("Error")
+    assert (outside / "victim.py").read_text() == "keep"
+    e = exec_edit({"file_path": str(tmp_path / "root/workspace/dirlink/victim.py"),
+                   "old_string": "keep", "new_string": "gone"}, c)
+    assert "outside the folders" in e and (outside / "victim.py").read_text() == "keep"
+    e = exec_edit({"file_path": str(tmp_path / "root/workspace/filelink"),
+                   "old_string": "keep", "new_string": "gone"}, c)
+    assert e.startswith("Error") and (outside / "victim.py").read_text() == "keep"
+
+
+def test_edit_with_no_match_leaves_the_file_alone(tmp_path):
+    f = tmp_path / "root/workspace/e.txt"
+    c = cfg(tmp_path)
+    f.write_text("abc")
+    assert "not found" in exec_edit({"file_path": str(f), "old_string": "zzz", "new_string": "y"}, c)
+    assert f.read_text() == "abc"

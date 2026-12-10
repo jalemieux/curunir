@@ -345,22 +345,49 @@ def _write_roots(config: AgentConfig) -> list[Path]:
     return roots
 
 
+def _may_write(target: Path, config: AgentConfig) -> bool:
+    return any(target == r or r in target.parents for r in _write_roots(config))
+
+
+def _outside(shown: str) -> str:
+    return (
+        f"Error: {shown} is outside the folders this agent may write to "
+        f"(its own folder, workspace, uploads, the temporary folder)."
+    )
+
+
 def _write_refusal(path: Path, shown: str, config: AgentConfig) -> str | None:
     """With isolation on, refuse a write outside the agent's own folders.
 
     Root runs these tools in the main process, so any absolute path would
     otherwise be writable: ``src/``, ``run.py``, ``/etc/cron.d``. Isolation off
-    (one agent, or not root): no change.
+    (one agent, or not root): no change. This is the early answer; the check
+    that cannot be raced is ``_open_for_write``.
     """
-    if config.run_as is None:
+    if config.run_as is None or _may_write(path.resolve(), config):
         return None
-    target = path.resolve()
-    if any(target == r or r in target.parents for r in _write_roots(config)):
-        return None
-    return (
-        f"Error: {shown} is outside the folders this agent may write to "
-        f"(its own folder, workspace, uploads, the temporary folder)."
-    )
+    return _outside(shown)
+
+
+def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int) -> int:
+    """Open ``path`` for writing, checking where the open really lands.
+
+    The agent's shell can swap a symlink in a group-writable folder between a
+    check and the write. So the parent folder is opened first and its real
+    location (``/proc/self/fd``) checked against the allow list; the file is
+    then opened inside that folder by name with ``O_NOFOLLOW``. Nothing the
+    shell does afterwards changes where the descriptor points.
+    """
+    if path.name in ("", ".", ".."):
+        raise ValueError(f"{shown} is not a file path")
+    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        real = Path(os.readlink(f"/proc/self/fd/{parent}"))
+        if not _may_write(real / path.name, config):
+            raise PermissionError(_outside(shown).removeprefix("Error: "))
+        return os.open(path.name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, 0o666, dir_fd=parent)
+    finally:
+        os.close(parent)
 
 
 def exec_edit(args: dict, config: AgentConfig) -> str:
@@ -374,12 +401,21 @@ def exec_edit(args: dict, config: AgentConfig) -> str:
         if not path.exists():
             return f"Error: File not found: {shown}"
 
-        content = path.read_text()
+        if config.run_as is not None:
+            fd = _open_for_write(path, shown, config, os.O_RDWR)
+            f = os.fdopen(fd, "r+")
+            content = f.read()
+        else:
+            f = None
+            content = path.read_text()
         old = args["old_string"]
         new = args["new_string"]
         replace_all = args.get("replace_all", False)
 
         count = content.count(old)
+        if count == 0 or (count > 1 and not replace_all):
+            if f:
+                f.close()
         if count == 0:
             return f"Error: old_string not found in {shown}"
         if count > 1 and not replace_all:
@@ -390,7 +426,13 @@ def exec_edit(args: dict, config: AgentConfig) -> str:
         else:
             new_content = content.replace(old, new, 1)
 
-        path.write_text(new_content)
+        if f:
+            with f:
+                f.seek(0)
+                f.truncate()
+                f.write(new_content)
+        else:
+            path.write_text(new_content)
         return f"Replaced {count if replace_all else 1} occurrence(s) in {shown}"
     except Exception as e:
         return f"Error: {e}"
@@ -404,7 +446,12 @@ def exec_write(args: dict, config: AgentConfig) -> str:
         if refusal:
             return refusal
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(args["content"])
+        if config.run_as is not None:
+            fd = _open_for_write(path, args["file_path"], config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+            with os.fdopen(fd, "w") as f:
+                f.write(args["content"])
+        else:
+            path.write_text(args["content"])
         return f"Wrote {len(args['content'])} bytes to {args['file_path']}"
     except Exception as e:
         return f"Error: {e}"
