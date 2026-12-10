@@ -15,17 +15,13 @@ import os
 import stat
 from pathlib import Path
 
-from src.config import AgentConfig, RunAs
+from src.config import PRIVATE_NAMES, AgentConfig, RunAs
 
 logger = logging.getLogger(__name__)
 
 FIRST_UID = 20000       # agents get FIRST_UID + their place in the manifest
 SHARED_GID = 19999      # every agent user is in this group; the shared area is writable by it
 SHARED_WRITABLE = ("workspace", "uploads")
-# What belongs to one agent when its context dir is the container root (the legacy agent keeps
-# `context: .`): the rest of the root is the shared area. Any other agent's dir is private whole.
-PRIVATE_NAMES = ("identity.md", "memory", "conversations", "schedules.db", "schedules.db-wal",
-                 "schedules.db-shm", "schedules.db-journal", "skills", ".home")
 
 
 def can_isolate() -> bool:
@@ -51,6 +47,8 @@ def _walk_owner(path: Path, uid: int, gid: int) -> None:
 def _own(path: Path, uid: int, gid: int, mode: int) -> None:
     """Make `path` private to the user: skips the walk when it is already."""
     st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode):
+        raise OSError(f"{path} is a symlink: it could point outside the agent's folder")
     if st.st_uid != uid:
         _walk_owner(path, uid, gid)
     if path.is_dir() and not path.is_symlink():
@@ -59,6 +57,8 @@ def _own(path: Path, uid: int, gid: int, mode: int) -> None:
 
 def _share(path: Path) -> None:
     """A shared folder every agent user can write into; existing files get the group too."""
+    if path.is_symlink():
+        raise OSError(f"{path} is a symlink: it could point outside the shared area")
     path.mkdir(parents=True, exist_ok=True)
     if os.lstat(path).st_gid != SHARED_GID:
         os.lchown(path, -1, SHARED_GID)
@@ -103,7 +103,9 @@ def apply(configs: dict[str, AgentConfig], root: Path) -> bool:
             _own(home, uid, SHARED_GID, 0o700)
         # The root is the shared area (and holds the default agent's private folders): readable, not writable.
         # Its owner stays the operator's: an agent user only needs to enter it.
-        os.chmod(root, stat.S_IMODE(os.lstat(root).st_mode) | 0o755)
+        mode = stat.S_IMODE(os.lstat(root).st_mode) | 0o755
+        os.chmod(root, mode)
+        logger.info("Isolation: container root %s is now mode %o (agent users must be able to enter it).", root, mode)
         for item in SHARED_WRITABLE:
             _share(root / item)
     except OSError as exc:

@@ -133,3 +133,19 @@ def test_one_agents_shell_cannot_read_a_siblings_file(tmp_path):
     assert bash_tool.exec_bash({"command": f"cat {tmp_path}/agents/finance/secret.txt"}, b).strip() == "positions"
     assert "mine" not in bash_tool.exec_bash({"command": f"cat {tmp_path}/memory/mine.txt"}, b)
     assert bash_tool.exec_bash({"command": "touch " + str(tmp_path / "workspace" / "x") + " && echo ok"}, a).strip() == "ok"
+
+
+def test_a_symlink_where_a_private_folder_should_be_switches_nothing_on(tmp_path, monkeypatch, caplog):
+    Fs().install(monkeypatch)
+    cfgs = _configs(tmp_path)
+    outside = tmp_path.parent / "elsewhere"
+    outside.mkdir(exist_ok=True)
+    (tmp_path / "memory").symlink_to(outside)  # the legacy agent's memory folder, pointing out
+    with caplog.at_level(logging.ERROR, logger="src.isolation"):
+        assert isolation.apply(cfgs, tmp_path) is False
+    assert "symlink" in caplog.text and all(c.run_as is None for c in cfgs.values())
+
+
+def test_the_private_names_are_the_one_list_in_config():
+    from src.config import PRIVATE_NAMES
+    assert isolation.PRIVATE_NAMES is PRIVATE_NAMES

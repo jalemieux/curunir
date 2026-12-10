@@ -33,7 +33,8 @@ from typing import TYPE_CHECKING, Mapping
 import yaml
 
 from src.channels.base import IncomingMessage, OutgoingMessage
-from src.config import AgentConfig
+from src.config import PRIVATE_NAMES, AgentConfig
+from src.curator.store import curator_dir
 from src.persona import DEFAULT_PERSONA, load_persona
 from src.voice.speaker import registry as voice_speakers
 
@@ -97,6 +98,7 @@ class ContainerManifest:
     peers: dict[str, PeerEntry] = field(default_factory=dict)
     user_delivery: str | None = None
     source: Path | None = None  # manifest path, None when synthesized
+    curator: bool = False       # keep a common corpus (src/curator, docs/curator.md)
 
     @property
     def default_agent(self) -> AgentEntry:
@@ -174,6 +176,13 @@ def _parse_list(data: dict, key: str) -> tuple[str, ...]:
             raise ValueError(f"container manifest: `{key}` entries must be non-empty strings")
         out.append(item.strip())
     return tuple(out)
+
+
+def _parse_curator(data: dict) -> bool:
+    value = data.get("curator", False)
+    if not isinstance(value, bool):
+        raise ValueError("container manifest: `curator` must be true or false")
+    return value
 
 
 def load_container(path: Path | str, environ: Mapping[str, str] | None = None) -> ContainerManifest:
@@ -326,7 +335,7 @@ def load_container(path: Path | str, environ: Mapping[str, str] | None = None) -
     return ContainerManifest(
         name=name, agents=tuple(entries), inbound=inbound, outbound=outbound,
         peers=peers, user_delivery=user_delivery.strip() if user_delivery else None,
-        source=path,
+        source=path, curator=_parse_curator(data),
     )
 
 
@@ -407,18 +416,36 @@ def check_airtight(
                 raise ValueError(message)
 
 
-def build_agent_config(entry: AgentEntry, root: Path, **overrides) -> AgentConfig:
+def private_roots(entry: AgentEntry, root: Path) -> list[Path]:
+    """The paths of this agent that its siblings' fs tools must refuse."""
+    context = entry.context_dir(root)
+    if context == Path(root):
+        return [context / name for name in PRIVATE_NAMES]
+    return [context]
+
+
+def build_agent_config(
+    entry: AgentEntry, root: Path, manifest: ContainerManifest | None = None, **overrides,
+) -> AgentConfig:
     """An ``AgentConfig`` for one manifest entry.
 
     Private paths derive from the entry's context dir and shared paths from
     the container root (``AgentConfig.for_agent``); the persona sets the
     allowlist. ``overrides`` are the env-derived settings ``run.py`` applies
-    to every agent (model, limits, vision, ...).
+    to every agent (model, limits, vision, ...). With a ``manifest``, the
+    agent's fs tools refuse the private data of every other agent in it.
     """
     persona = load_persona(entry.persona)
     kwargs: dict = {"persona": entry.persona}
     if persona.skills:
         kwargs["skill_allowlist"] = persona.skills
+    if manifest is not None:
+        kwargs["refused_roots"] = [
+            p for other in manifest.agents if other.name != entry.name
+            for p in private_roots(other, root)
+        ]
+        if manifest.curator:
+            kwargs["refused_roots"].append(curator_dir(root))
     kwargs.update(overrides)
     return AgentConfig.for_agent(
         entry.name, entry.context_dir(root), root,

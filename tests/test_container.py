@@ -178,6 +178,25 @@ def test_build_agent_config_for_a_sibling(personas, tmp_path):
     assert cfg.model == "openai/gpt-4o"
 
 
+def test_build_agent_config_refuses_the_siblings_private_data(personas, tmp_path):
+    m = load_container(_write(tmp_path, TWO_AGENTS))
+    root = tmp_path / "context"
+    default = build_agent_config(m.default_agent, root, m)
+    finance = build_agent_config(m.agent("finance"), root, m)
+    # the finance agent has its own dir; the default agent lives at the root
+    # (also the shared area), so only its private children are refused
+    assert default.refused_roots == [root / "agents" / "finance"]
+    assert root / "conversations" in finance.refused_roots
+    assert root / "schedules.db-wal" in finance.refused_roots and root / ".home" in finance.refused_roots
+    assert root not in finance.refused_roots and root / "agents" / "finance" not in finance.refused_roots
+    assert build_agent_config(m.agent("finance"), root).refused_roots == []
+
+
+def test_one_agent_refuses_nothing(personas):
+    m = synthesize_container("default")
+    assert build_agent_config(m.default_agent, Path("./context"), m).refused_roots == []
+
+
 # --- runtime + routing ---------------------------------------------------------
 
 def _fake_agent(name: str, default: bool) -> MagicMock:
@@ -348,3 +367,16 @@ def test_context_root_reads_the_override():
     from pathlib import Path
     from src.container import context_root
     assert context_root({"CURUNIR_CONTEXT_ROOT": "/tmp/run-1"}) == Path("/tmp/run-1")
+
+
+def test_curator_flag_and_its_directory_is_refused(personas, tmp_path):
+    from src.curator.store import curator_dir
+    text = TWO_AGENTS + "\ncurator: true\n"
+    m = load_container(_write(tmp_path, text))
+    assert m.curator is True
+    root = tmp_path / "context"
+    for entry in m.agents:
+        assert curator_dir(root) in build_agent_config(entry, root, m).refused_roots
+    assert load_container(_write(tmp_path, TWO_AGENTS)).curator is False
+    with pytest.raises(ValueError, match="curator"):
+        load_container(_write(tmp_path, TWO_AGENTS + "\ncurator: yes please\n"))

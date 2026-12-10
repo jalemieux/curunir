@@ -2,6 +2,7 @@ import mimetypes
 import os
 
 from src.config import AgentConfig
+from src.tools.fs_tools import _resolve
 
 
 def attachment_metadata(path: str, name: str | None = None) -> dict:
@@ -23,6 +24,10 @@ def attachment_metadata(path: str, name: str | None = None) -> dict:
 def exec_attach(args: dict, config: AgentConfig, attachments: list[dict] | None = None) -> str:
     """Attach a file to the current response."""
     path = args["path"]
+    try:
+        _resolve(path, config)   # the fs gate: a sibling's private data is refused
+    except ValueError as e:
+        return f"Error: {e}"
     if not os.path.isfile(path):
         return f"Error: file not found: {path}"
     name = args.get("name") or os.path.basename(path)

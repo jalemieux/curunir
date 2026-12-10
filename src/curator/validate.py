@@ -1,0 +1,54 @@
+"""Rules a proposed shared fact must pass before it is stored."""
+
+import re
+import unicodedata
+
+MAX_CHARS = 200
+
+_URL = re.compile(
+    r"(?i)(?:[a-z][a-z0-9+.-]*://|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|dev|app|co|ai|me|ly|xyz|info|edu|gov)\b)"
+)
+_EMAIL = re.compile(r"\S+@\S+\.\S+")
+_PHONE = re.compile(r"(?:\+?\d[\s().-]?){7,}")
+_KEY_PREFIX = re.compile(r"\b(?:sk-|pk-|ghp_|gho_|xox[abp]-|AKIA|AIza)", re.I)
+_LONG_TOKEN = re.compile(r"\b[A-Za-z0-9_\-+/=]{20,}\b")
+# Text that could pass for the prompt's own structure or a speaker label.
+_DELIMITERS = re.compile(r"[<>`]|\[\[|\]\]|---|###|===|\{\{|\}\}")
+_ROLE = re.compile(r"(?i)\b(?:system|assistant|user|human|developer|tool)\s*:")
+# Classes refused by default: credentials, health, money, children, other people.
+# A word list is a first filter only; the user confirms every entry.
+_SENSITIVE = re.compile(
+    r"(?i)\b(?:password|passcode|pin code|secret|token|api key|private key|ssn|social security|"
+    r"passport|credit card|debit card|iban|account number|routing number|"
+    r"diagnos\w*|medication|prescription|therapy|therapist|cancer|diabet\w*|pregnan\w*|"
+    r"depress\w*|salary|income|debt|mortgage|loan|net worth|bank|"
+    r"child|children|kid|kids|son|daughter|baby|toddler|"
+    r"wife|husband|girlfriend|boyfriend|partner|mother|father|brother|sister|"
+    r"home address|lives at)\b"
+)
+
+
+def validate(text: str) -> str | None:
+    """Why ``text`` may not be proposed, or None when it may."""
+    if not text or not text.strip():
+        return "the text is empty"
+    if len(text) > MAX_CHARS:
+        return f"the text is longer than {MAX_CHARS} characters"
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co") for c in text):
+        return "the text must be plain text on one line"
+    if _URL.search(text):
+        return "the text may not contain a URL or domain"
+    if _EMAIL.search(text):
+        return "the text may not contain an email address"
+    if _PHONE.search(text):
+        return "the text may not contain a phone number"
+    if _KEY_PREFIX.search(text) or any(
+        any(c.isdigit() for c in t) and any(c.isalpha() for c in t)
+        for t in _LONG_TOKEN.findall(text)
+    ):
+        return "the text may not contain a key or token"
+    if _DELIMITERS.search(text) or _ROLE.search(text):
+        return "the text may not imitate prompt delimiters or role markers"
+    if _SENSITIVE.search(text):
+        return "the text touches a class that is not shared by default (credentials, health, money, children, other people)"
+    return None
