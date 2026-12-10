@@ -21,6 +21,7 @@ from src.config import AgentConfig, EmailChannelConfig, LocalWebConfig
 from src.container import (
     Container, build_agent_config, check_airtight, context_root, resolve_manifest, route_inbound,
 )
+from src.curator.store import Curator, curator_dir, purge_hourly, require_isolation
 from src.persona import load_persona, warn_missing_keys
 from src.runtime_settings import apply_saved
 from onboarding.bootstrap import bootstrap_context, bootstrap_shared
@@ -188,6 +189,11 @@ async def main():
     # The default agent's config also carries the container-wide settings
     # (model, shared paths) the rest of boot reads.
     config = configs[manifest.default_agent.name]
+
+    curator = None
+    if manifest.curator:
+        require_isolation(configs, container_root)
+        curator = Curator(curator_dir(container_root), config.shared_dir, manifest.name)
 
     supports_vision = _detect_vision_support(config.model)
     if not supports_vision:
@@ -408,6 +414,8 @@ async def main():
         tg.create_task(route_inbound(in_queue, container, out_queue))
         for name, a in container.agents.items():
             tg.create_task(agent_worker(a, container.queues[name], out_queue))
+        if curator is not None:
+            tg.create_task(purge_hourly(curator))
         if extraction_enabled:
             tg.create_task(periodic_extraction(all_agents, extraction_interval))
         if dreaming_enabled:

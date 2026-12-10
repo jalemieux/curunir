@@ -51,3 +51,7 @@ outbound: [user]
 #     # Optional: what the container is for, shown to the handoff tool.
 #     description: Private finance and medical records.
 # user_delivery: portal
+
+# A common corpus: facts every agent reads, merged by the curator after the
+# user confirms them (docs/curator.md). Off unless true.
+# curator: true

@@ -367,3 +367,16 @@ def test_context_root_reads_the_override():
     from pathlib import Path
     from src.container import context_root
     assert context_root({"CURUNIR_CONTEXT_ROOT": "/tmp/run-1"}) == Path("/tmp/run-1")
+
+
+def test_curator_flag_and_its_directory_is_refused(personas, tmp_path):
+    from src.curator.store import curator_dir
+    text = TWO_AGENTS + "\ncurator: true\n"
+    m = load_container(_write(tmp_path, text))
+    assert m.curator is True
+    root = tmp_path / "context"
+    for entry in m.agents:
+        assert curator_dir(root) in build_agent_config(entry, root, m).refused_roots
+    assert load_container(_write(tmp_path, TWO_AGENTS)).curator is False
+    with pytest.raises(ValueError, match="curator"):
+        load_container(_write(tmp_path, TWO_AGENTS + "\ncurator: yes please\n"))
