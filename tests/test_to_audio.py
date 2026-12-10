@@ -286,3 +286,12 @@ async def test_a_symlink_made_after_the_check_is_not_followed(tmp_path, audio_cf
         result, att = await _run_name(audio_cfg, "x.mp3")
     assert result.startswith("Error") and att == []
     assert victim.read_text() == "keep"
+
+
+async def test_a_symlinked_parent_of_the_audio_folder_is_refused(tmp_path, audio_cfg):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (tmp_path / "att").symlink_to(elsewhere)
+    result, att = await _run_name(audio_cfg, "x.mp3")
+    assert result.startswith("Error") and att == []
+    assert list(elsewhere.rglob("*")) == []
