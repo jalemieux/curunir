@@ -165,3 +165,58 @@ def test_the_frame_carries_the_id_and_exact_text():
                           agent="a", shared_fact={"proposal_id": 7, "text": "x y"})
     assert confirm_shared_fact_frame(msg) == {
         "type": "confirm_shared_fact", "proposal_id": 7, "text": "x y", "action": "add", "agent": "a"}
+
+
+# -- the card is drawn again when the conversation is reopened (issue 793) --
+
+def make_container(curator, *names):
+    agents = {n: SimpleNamespace(config=AgentConfig(repo_root=Path("."), agent_name=n)) for n in names}
+    return SimpleNamespace(curator=curator, resolve=lambda n: agents.get(n or names[0]))
+
+
+async def test_the_proposal_remembers_its_session(curator):
+    agent = make_agent(curator)
+    await propose(agent)                           # TurnContext session "s"
+    assert curator.pending_for("a", "s") == [{"proposal_id": 1, "text": "prefers metric units"}]
+
+
+async def test_pending_cards_are_for_that_agent_and_session_and_only_while_pending(curator):
+    from src.curator.confirm import pending_cards
+    a, b = make_agent(curator, "a"), make_agent(curator, "b")
+    await propose(a, "prefers metric units")
+    await propose(a, "writes in plain english")
+    await propose(b, "likes long answers")
+    turn = TurnContext(channel="portal", session_id="other", reply_address={})
+    current_turn.set(turn)
+    await exec_propose_shared_fact({"text": "another session note"}, a.config, agent=a)
+    c = make_container(curator, "a", "b")
+    cards = pending_cards(c, "s", "a")
+    assert [x["text"] for x in cards] == ["prefers metric units", "writes in plain english"]
+    assert all(x["agent"] == "a" for x in cards)
+    assert pending_cards(c, "s", None)[0]["agent"] == "a"            # no agent field: the default agent
+    assert [x["text"] for x in pending_cards(c, "s", "b")] == ["likes long answers"]
+    assert [x["text"] for x in pending_cards(c, "other", "a")] == ["another session note"]
+    curator.reject(1)
+    with llm("ok"):
+        await answer(a, "confirm_shared_fact", 2, "writes in plain english")
+    assert pending_cards(c, "s", "a") == []                           # answered or rejected: not again
+    assert pending_cards(make_container(None, "a"), "s", "a") == []   # no curator
+
+
+async def test_an_expired_proposal_is_not_sent_again(curator):
+    curator.submit("a", "prefers metric units", now=1000, session_id="s")
+    assert curator.pending_for("a", "s", now=1000 + 23 * 3600) != []
+    assert curator.pending_for("a", "s", now=1000 + 25 * 3600) == []
+
+
+def test_an_older_store_gets_the_session_column(tmp_path):
+    import sqlite3
+    d = tmp_path / ".curator"
+    d.mkdir(mode=0o700)
+    con = sqlite3.connect(d / "proposals.db")
+    con.execute("CREATE TABLE proposals (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, "
+                "text TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL, decided REAL)")
+    con.commit(); con.close()
+    c = Curator(d, tmp_path, "home")
+    c.submit("a", "Prefers short answers.", session_id="s")
+    assert c.pending_for("a", "s")[0]["text"] == "Prefers short answers."

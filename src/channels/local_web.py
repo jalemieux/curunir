@@ -102,6 +102,7 @@ class LocalWebChannel:
         pairing_token: str | None = None,
         history_provider: Callable[[str], list[dict]] | None = None,
         skills_provider: Callable[[], list[dict]] | None = None,
+        shared_fact_cards_provider: Callable[..., list[dict]] | None = None,
         conversations_provider: Callable[[], list[dict]] | None = None,
         ingest: Callable[[str], "asyncio.Future | object"] | None = None,
         doc_card_min_bytes: int = 50_000,
@@ -138,6 +139,7 @@ class LocalWebChannel:
         self._module_panels = {m.panel_id for m in self._modules}
         self.history_provider = history_provider or (lambda _sid: [])
         self.skills_provider = skills_provider or (lambda: [])
+        self.shared_fact_cards_provider = shared_fact_cards_provider or (lambda *a, **k: [])
         self.conversations_provider = conversations_provider or (lambda: [])
         # The single connected browser socket (single-session console).
         self._socket: WebSocket | None = None
@@ -614,6 +616,16 @@ class LocalWebChannel:
                     "messages": messages,
                     **echo,
                 })
+                # A card the user has not answered is drawn again with the conversation.
+                for card in call_provider(self.shared_fact_cards_provider, sid, agent=agent):
+                    await respond({
+                        **confirm_shared_fact_frame(OutgoingMessage(
+                            content="", channel="local_web", session_id=sid, reply_address={},
+                            agent=card["agent"],
+                            shared_fact={"proposal_id": card["proposal_id"], "text": card["text"]},
+                        )),
+                        "session_id": sid,
+                    })
             return
 
         if command == "skills_request":
