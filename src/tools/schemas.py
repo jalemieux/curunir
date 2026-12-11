@@ -375,6 +375,28 @@ _OPT_IN_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "webcam",
+            "description": (
+                "Take one snapshot from the camera attached to this instance and "
+                "describe it with the vision model. Pass the user's question as "
+                "`prompt` so the description answers it. Returns JSON with the "
+                "saved image `path` (then call `attach` with it so the user gets "
+                "the picture) and the `description`. Only when asked, or when a "
+                "schedule the user made calls for it."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "The user's question about the scene."},
+                    "describe": {"type": "boolean", "description": "False to capture only. Default true."},
+                    "warmup": {"type": "integer", "description": "Frames to discard while exposure settles (default 10, at most 60)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "portfolio",
             "description": (
                 "Read and update the owner's balance sheet (assets, "

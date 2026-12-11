@@ -1,26 +1,23 @@
 ---
 name: webcam
 description: "Use when the user asks what the camera / webcam sees, to take a snapshot or picture of the room, to check on something visible from the camera ('is anyone at the desk?', 'is the door closed?', 'what does the camera show right now?'), or on a schedule to watch a scene. Captures one frame from the attached webcam and describes it with the vision model."
+tools: webcam
 ---
 
 # Webcam
 
 Take a snapshot from the webcam attached to this instance and describe what it
-shows. One command does both: `snapshot.py` in this skill directory captures a
-frame with ffmpeg, saves it under `{{shared}}/workspace/generated/`, and sends it
-to the vision model (`VISION_MODEL`) with your question as the prompt. You never
-look at the image yourself — you read the description it prints.
-
-Run it from the repo root via the `bash` tool.
+shows. The `webcam` tool does both: it captures a frame with ffmpeg, saves it
+under `{{shared}}/workspace/generated/`, and sends it to the vision model
+(`VISION_MODEL`) with your question as the prompt. You never look at the image
+yourself — you read the description it returns.
 
 ## Basic use
 
-Pass the user's actual question as `--prompt` so the description answers it
+Pass the user's actual question as `prompt` so the description answers it
 instead of cataloguing the whole scene:
 
-```bash
-python skills/webcam/snapshot.py --prompt "Is anyone sitting at the desk?"
-```
+`webcam(prompt="Is anyone sitting at the desk?")`
 
 Output on success:
 
@@ -31,7 +28,7 @@ Output on success:
  "description": "A home office with an empty chair ..."}
 ```
 
-If the user only asked for a picture, omit `--prompt` and you get a general
+If the user only asked for a picture, omit `prompt` and you get a general
 description.
 
 ## Deliver the photo — required final step
@@ -50,16 +47,17 @@ uncertain, say so.
 
 ## Options
 
-- `--no-describe` — capture only (e.g. the user just wants the photo).
-- `--resolution 1280x720` — request a specific frame size from the camera.
-- `--warmup N` — frames to discard while auto-exposure settles (default 10).
-  Raise it if snapshots come out dark.
-- `--device` — override `WEBCAM_DEVICE`. A `/dev/videoN` path is read via v4l2;
-  an `http://`/`rtsp://` URL is read as a stream (IP cameras).
+- `describe=false` — capture only (e.g. the user just wants the photo).
+- `warmup` — frames to discard while auto-exposure settles (default 10, at most
+  60). Raise it if snapshots come out dark.
+
+The camera itself (`WEBCAM_DEVICE`, a `/dev/videoN` path or an `http://`/`rtsp://`
+URL, and `WEBCAM_RESOLUTION`) is the operator's setting; the tool takes no device
+argument.
 
 ## Failures
 
-On failure the script prints `{"error": ..., "hint": ...}` and exits 1. Read the
+On failure the tool returns `{"error": ..., "hint": ...}`. Read the
 `error` and report it plainly; do not retry in a loop.
 
 - `camera device /dev/video0 not found` — the container was started without the
