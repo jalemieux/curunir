@@ -283,6 +283,8 @@ async def _vision_prepass(
         try:
             description = await describe_image(
                 config.vision_model, att["path"], mime, text,
+                api_base=config.vision_api_base,
+                openrouter_provider=config.vision_openrouter_provider,
             )
             logger.info(
                 "Vision pre-pass: %s described in %d chars",

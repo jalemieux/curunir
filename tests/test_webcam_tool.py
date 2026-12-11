@@ -25,7 +25,7 @@ class Describer:
     def __init__(self):
         self.calls = []
 
-    async def __call__(self, model, path, mime, prompt, api_base=None):
+    async def __call__(self, model, path, mime, prompt, api_base=None, openrouter_provider=None):
         self.calls.append((model, path, mime, prompt, api_base))
         return "an empty chair"
 
@@ -176,3 +176,17 @@ def test_write_bytes_checked_does_not_follow_a_link_with_isolation_on(tmp_path, 
     cfg.run_as = None
     write_bytes_checked(gen / "sub" / "b.jpg", b"y", cfg)
     assert (gen / "sub" / "b.jpg").read_bytes() == b"y"
+
+
+async def test_the_webcam_describes_with_the_vision_routing_not_the_main_models(cfg):
+    cfg.vision_model = "openrouter/google/gemini-3.8-flash"
+    cfg.api_base = "http://main-model:1234"
+    cfg.vision_openrouter_provider = "google-vertex"
+    seen = {}
+
+    async def describer(model, path, mime, prompt, **kw):
+        seen.update(kw)
+        return "d"
+
+    await wt.exec_webcam({}, cfg, runner=_ok_runner, describer=describer, now=NOW)
+    assert seen == {"api_base": None, "openrouter_provider": "google-vertex"}

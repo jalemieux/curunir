@@ -775,3 +775,28 @@ async def test_describe_image_asks_for_low_reasoning(tmp_path):
             patch("src.llm.litellm.supports_reasoning", return_value=True):
         await llm.describe_image("openrouter/z-ai/glm-5.3", str(img), "image/png", "")
     assert acomp.await_args.kwargs["reasoning_effort"] == "low"
+
+
+async def _describe_kwargs(tmp_path, model, **kw):
+    img = tmp_path / "photo.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\nFAKE" + model.encode())
+    msg = MagicMock(); msg.content = "d"
+    resp = MagicMock(); resp.choices = [MagicMock(message=msg)]
+    with patch("src.llm.litellm") as lit:
+        lit.acompletion = AsyncMock(return_value=resp)
+        await describe_image(model, str(img), "image/png", "p", **kw)
+    return lit.acompletion.call_args.kwargs
+
+
+@pytest.mark.asyncio
+async def test_describe_image_pins_the_visions_own_provider_on_openrouter(tmp_path):
+    kw = await _describe_kwargs(tmp_path, "openrouter/google/gemini-3.8-flash", openrouter_provider="google-vertex")
+    assert kw["extra_body"] == {"provider": {"order": ["google-vertex"]}}
+
+
+@pytest.mark.asyncio
+async def test_describe_image_sends_no_provider_unless_one_is_given_or_off_openrouter(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_PROVIDER", "wafer/us")   # the main model's pin is not the vision model's
+    assert "extra_body" not in await _describe_kwargs(tmp_path, "openrouter/google/gemini-3.8-flash")
+    assert "extra_body" not in await _describe_kwargs(tmp_path, "gemini/gemini-3.8-flash", openrouter_provider="x")
+    assert "api_base" not in await _describe_kwargs(tmp_path, "openrouter/a/b")

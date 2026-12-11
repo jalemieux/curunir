@@ -453,6 +453,7 @@ async def describe_image(
     mime_type: str,
     user_prompt: str,
     api_base: str | None = None,
+    openrouter_provider: str | None = None,
 ) -> str:
     """Single-shot multimodal call asking ``model`` to describe an image.
 
@@ -496,6 +497,9 @@ async def describe_image(
     }
     if api_base:
         kwargs["api_base"] = api_base
+    if model.startswith("openrouter/") and openrouter_provider:
+        # The vision model's own provider (VISION_OPENROUTER_PROVIDER), never the main model's.
+        kwargs["extra_body"] = {"provider": {"order": [openrouter_provider]}}
     kwargs.update(reasoning_kwargs(
         model, ONE_SHOT_REASONING["reasoning_effort"], quiet=ONE_SHOT_REASONING["quiet_reasoning"],
     ))

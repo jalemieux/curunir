@@ -106,7 +106,8 @@ async def exec_webcam(
                 # agent's shell can swap that name for a link between write and read.
                 try:
                     description = await describer(model, str(Path(scratch) / "frame.jpg"), "image/jpeg",
-                                                  args.get("prompt", ""), api_base=config.api_base)
+                                                  args.get("prompt", ""), api_base=config.vision_api_base,
+                                                  openrouter_provider=config.vision_openrouter_provider)
                 except Exception as exc:  # provider errors surface as JSON, not a traceback
                     return _fail(f"vision model {model} failed: {exc}. The photo was saved at {out}.")
                 result.update(model=model, description=description)

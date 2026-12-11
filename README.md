@@ -634,7 +634,9 @@ Configuration is handled via `src/config.py`:
 | `context_dir` | `./context` | The agent's private context (identity, memory, conversations, schedules, user skills) |
 | `shared_dir` | `context_dir` | The container's shared area (workspace, uploads, usage db, pairing token, email state) |
 | `skill_dirs` | `[./skills, ./context/skills]` | Directories scanned for skills in priority order (first-seen wins on name collision) |
-| `vision_model` | unset | Vision-capable sidecar used when `model` is text-only (`VISION_MODEL`) |
+| `vision_model` | unset | Vision-capable sidecar used when `model` is text-only (`VISION_MODEL`); use an `openrouter/...` id |
+| `vision_openrouter_provider` | unset | OpenRouter provider for the vision call only (`VISION_OPENROUTER_PROVIDER`) |
+| `vision_api_base` | unset | Endpoint for the vision call only (`VISION_API_BASE`); the main `API_BASE` never applies |
 
 `identity_file`, `schedules_db`, `portfolio_db`, `crm_db` and the user
 skills dir derive from `context_dir`, and `usage_db` from `shared_dir`, via
