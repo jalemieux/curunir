@@ -158,11 +158,17 @@ def test_merged_row_keeps_no_text(curator):
 
 def test_require_isolation(tmp_path):
     class Cfg:
-        def __init__(self, roots):
-            self.refused_roots = roots
-    require_isolation({"a": Cfg([curator_dir(tmp_path)])}, tmp_path)
+        def __init__(self, roots, run_as="user"):
+            self.refused_roots, self.run_as = roots, run_as
+    ok = [curator_dir(tmp_path)]
+    require_isolation({"a": Cfg(ok), "b": Cfg(ok)}, tmp_path)
     with pytest.raises(RuntimeError, match="'b'"):
-        require_isolation({"a": Cfg([curator_dir(tmp_path)]), "b": Cfg([])}, tmp_path)
+        require_isolation({"a": Cfg(ok), "b": Cfg([])}, tmp_path)
+    # a shell that is not its own OS user (a one-agent container, or not root) refuses it too
+    with pytest.raises(RuntimeError, match="own OS user"):
+        require_isolation({"a": Cfg(ok, run_as=None)}, tmp_path)
+    with pytest.raises(RuntimeError, match="'b'"):
+        require_isolation({"a": Cfg(ok), "b": Cfg(ok, run_as=None)}, tmp_path)
 
 
 def test_validate_runs_on_the_folded_text():
