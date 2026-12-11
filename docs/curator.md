@@ -25,6 +25,10 @@ The worker sends the user a `confirm_shared_fact` frame (proposal id and the exa
 
 A retire is a second kind of proposal (`Curator.submit_retire(agent, entry_id)`). Its text is the entry's current wording, so the user confirms what is removed, byte for byte, by the same command as an addition. There is no label step: nothing new is added. `Curator.merge` checks that the entry still holds that wording, deletes its file and makes a new commit (`retire entry <id>`, with the id, date and container name), then republishes. The old text stays in the history, by decision (decision 5 of the design note): see below to remove it by hand. No tool lets a model ask for a retire yet.
 
+## Acceptance tests
+
+`tests/test_corpus_acceptance.py` holds every check of the design brief and of the security review in one file (confirmation of the same bytes, a hostile page, the label verdict, refused text, the fs gate on the store and tokens, retire, retention, the prompt, limits). One check there needs root to switch users and is skipped in a normal run, and so is the token and WebSocket check in `tests/test_isolation.py` (not in the acceptance file). Run both in the container: `docker compose exec curunir python -m pytest tests/test_corpus_acceptance.py tests/test_isolation.py -q -rs`.
+
 ## Not here yet
 
 The card in the interface (#752) is a later issue.
