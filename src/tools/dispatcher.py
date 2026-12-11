@@ -38,6 +38,12 @@ def _get_native_async_executor(name: str):
     if name == "propose_shared_fact":
         from src.tools.shared_fact_tool import exec_propose_shared_fact
         return exec_propose_shared_fact
+    if name == "send_email":
+        from src.tools.send_email import exec_send_email
+        return exec_send_email
+    if name == "document_ingest":
+        from src.tools.document_ingest_tool import exec_document_ingest
+        return exec_document_ingest
     if name == "ask_agent":
         from src.tools.ask_agent import exec_ask_agent
         return exec_ask_agent
@@ -51,7 +57,13 @@ def _get_native_async_executor(name: str):
 _ASYNC_EXECUTORS_WITH_ATTACHMENTS = {"to_audio"}
 
 # Async executors that need the calling Agent (to reach its container).
-_ASYNC_EXECUTORS_WITH_AGENT = {"ask_agent", "handoff", "propose_shared_fact"}
+_ASYNC_EXECUTORS_WITH_AGENT = {"ask_agent", "handoff", "document_ingest", "propose_shared_fact"}
+
+
+def tool_key(name: str) -> str:
+    """The one way a tool name is normalised: the dispatcher picks the executor by it,
+    and the agent loop checks that the tool was offered by it."""
+    return name.lower()
 
 
 async def execute_tool_call(
@@ -66,7 +78,7 @@ async def execute_tool_call(
     to reach ``agent.container``); it is optional so existing callers and
     tests need no change.
     """
-    key = name.lower()
+    key = tool_key(name)
 
     # Check native async executors first (e.g. delegate)
     async_executor = _get_native_async_executor(key)

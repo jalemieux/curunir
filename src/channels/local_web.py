@@ -39,6 +39,7 @@ no Postgres, no sign-in.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import mimetypes
@@ -163,7 +164,7 @@ class LocalWebChannel:
         """
         if self.pairing_token is None:
             return True
-        return supplied == self.pairing_token
+        return supplied is not None and hmac.compare_digest(supplied.encode(), self.pairing_token.encode())
 
     def _rest_token(self, request: Request) -> str | None:
         return request.headers.get("X-Curunir-Token") or request.query_params.get(

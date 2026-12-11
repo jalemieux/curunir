@@ -1202,3 +1202,14 @@ async def test_outgoing_shared_fact_is_its_own_frame(config):
 
 async def _append(lst, s):
     lst.append(s)
+
+
+def test_token_ok_compares_in_constant_time_and_handles_odd_input(config):
+    ch = LocalWebChannel(in_queue=asyncio.Queue(), config=config, pairing_token=TOKEN)
+    assert ch._token_ok(TOKEN) is True
+    assert ch._token_ok(TOKEN + "x") is False
+    assert ch._token_ok("") is False
+    assert ch._token_ok(None) is False
+    assert ch._token_ok("tökén") is False   # non-ASCII must be refused, not raise
+    open_ch = LocalWebChannel(in_queue=asyncio.Queue(), config=config, pairing_token=None)
+    assert open_ch._token_ok(None) is True

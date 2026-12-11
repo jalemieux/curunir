@@ -21,6 +21,7 @@ chunk cards cite absolute, `read`-addressable line numbers.
 """
 import asyncio
 import hashlib
+import tempfile
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,6 +94,11 @@ single gist. Respond with ONLY the merged card markdown.
 """
 
 
+def _write_plain(p: Path, text: str) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+
+
 def card_path(path: Path) -> Path:
     """Sibling card file for a document: <name>.card.md next to it."""
     return path.with_name(path.name + CARD_SUFFIX)
@@ -108,28 +114,39 @@ def hash_card_path(config: AgentConfig, digest: str) -> Path:
     return Path(config.context_dir) / "cards" / f"{digest}{CARD_SUFFIX}"
 
 
-def _read_card(p: Path) -> str | None:
+def _read_plain(p: Path) -> bytes:
+    return p.read_bytes()
+
+
+def _read_card(p: Path, read=_read_plain) -> str | None:
     """Card file content, or None when missing/empty (empty → re-ingest)."""
     try:
-        card = p.read_text()
-    except OSError:
+        card = read(p).decode("utf-8", errors="replace")
+    except (OSError, PermissionError):
         return None
     return card if card.strip() else None
 
 
-def _extract_text(path: Path) -> str:
+def _extract_text(path: Path, raw: bytes | None = None) -> str:
+    """The document's text. ``raw`` is its bytes, already read; a binary format is
+    read from a private copy of them, so the file is never opened by name again."""
     suffix = path.suffix.lower()
     if suffix in _IMAGE_EXTENSIONS:
         raise DocumentIngestError(
             f"{path.name} is an image; image files are not ingestible as documents"
         )
     reader = _BINARY_READERS.get(suffix)
+    if raw is None:
+        raw = path.read_bytes()
     if reader:
         try:
-            return reader(path)
+            with tempfile.TemporaryDirectory() as tmp:
+                copy = Path(tmp) / f"document{suffix}"
+                copy.write_bytes(raw)
+                return reader(copy)
         except Exception as exc:
             raise DocumentIngestError(f"could not extract text from {path.name}: {exc}") from exc
-    return path.read_bytes().decode("utf-8", errors="replace")
+    return raw.decode("utf-8", errors="replace")
 
 
 def _number_lines(text: str) -> str:
@@ -177,8 +194,19 @@ async def ingest_document(
     path: str | Path,
     config: AgentConfig,
     usage_store: UsageStore | None = None,
+    write=None,
+    read=None,
+    read_card=None,
 ) -> str:
     """Produce (or reuse) the document card for `path` and return its text.
+
+    ``read(path)`` returns a document's bytes and ``read_card(path)`` a card's; the defaults
+    read by name. The ``document_ingest`` tool passes checked readers for the same reason
+    as the checked writer.
+
+    ``write(path, text)`` stores a card; the default is ``Path.write_text``. The
+    ``document_ingest`` tool passes a checked writer, because it runs as root on a
+    path the model chose.
 
     Writes the card to `<path>.card.md`. An existing non-empty card
     short-circuits without an LLM call, so ingestion is idempotent per file.
@@ -186,30 +214,33 @@ async def ingest_document(
     cost is visible in the usage dashboard, separate from conversations.
     """
     path = Path(path)
+    write = write or _write_plain
+    read = read or _read_plain
+    read_card = read_card or _read_plain
     if not path.is_file():
         raise DocumentIngestError(f"Document not found: {path}")
 
     cpath = card_path(path)
-    cached = _read_card(cpath)
+    cached = _read_card(cpath, read_card)
     if cached:
         log.info("ingest: reusing existing card %s", cpath)
         return cached
 
-    raw = path.read_bytes()
+    raw = read(path)
     digest = hashlib.sha256(raw).hexdigest()
     session_id = f"ingest:{digest[:16]}"
 
     hpath = hash_card_path(config, digest)
-    stored = _read_card(hpath)
+    stored = _read_card(hpath, read_card)
     if stored:
         # Identical bytes were carded before under another path — copy the
         # card next to this document (the read gate looks for the sibling)
         # and skip the LLM entirely.
-        cpath.write_text(stored)
+        write(cpath, stored)
         log.info("ingest: hash-dedup hit for %s (%s)", path.name, digest[:16])
         return stored
 
-    text = _extract_text(path)
+    text = _extract_text(path, raw)
     if not text.strip():
         raise DocumentIngestError(f"{path.name} is empty; nothing to ingest")
 
@@ -268,10 +299,9 @@ async def ingest_document(
         joined = "\n\n---\n\n".join(partials)
         card = await _call(f"{_MERGE_PROMPT}\nDocument: {path.name}\n\n{joined}")
 
-    cpath.write_text(card)
+    write(cpath, card)
     try:
-        hpath.parent.mkdir(parents=True, exist_ok=True)
-        hpath.write_text(card)
+        write(hpath, card)
     except OSError as exc:  # the sibling card still works; dedup just misses
         log.warning("ingest: could not write hash-store card %s: %s", hpath, exc)
     log.info("ingest: wrote card %s (%d chars) as %s", cpath, len(card), session_id)
