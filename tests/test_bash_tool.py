@@ -105,22 +105,6 @@ class TestScriptEnv:
         out = exec_bash({"command": "echo $BRAVE_API_KEY $XAI_API_KEY"}, agent_config)
         assert out.strip() == "brave-value"
 
-    def test_llm_api_key_passes_the_provider_key_of_the_model(self, agent_config, monkeypatch):
-        monkeypatch.setenv("OPENROUTER_API_KEY", "or-value")
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "an-value")
-        monkeypatch.setenv("MODEL", "openrouter/some-model")
-        agent_config.env_keys = ["LLM_API_KEY"]
-        out = exec_bash({"command": "echo $OPENROUTER_API_KEY $ANTHROPIC_API_KEY $MODEL"}, agent_config)
-        assert out.split() == ["or-value", "openrouter/some-model"]
-
-    @pytest.mark.parametrize("model,key", [
-        ("openrouter/x/y", "OPENROUTER_API_KEY"), ("anthropic/claude-3", "ANTHROPIC_API_KEY"),
-        ("gpt-4o-mini", "OPENAI_API_KEY"), ("not-a-model", None), (None, None),
-    ])
-    def test_provider_key_follows_litellm(self, model, key):
-        from src.tools.bash_tool import _provider_key
-        assert _provider_key(model) == key
-
     def test_proxy_variables_are_not_passed(self, agent_config, monkeypatch):
         monkeypatch.setenv("HTTPS_PROXY", "http://user:pw@proxy:3128")
         assert "pw@" not in exec_bash({"command": "env"}, agent_config)

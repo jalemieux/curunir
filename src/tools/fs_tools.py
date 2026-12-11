@@ -518,16 +518,9 @@ def read_bytes_checked(path: Path, config: AgentConfig, *, own_files: bool = Fal
 
 
 def write_text_checked(path: Path, text: str, config: AgentConfig, shown: str | None = None) -> None:
-    """Write ``text`` to ``path``, creating parent folders. With isolation on the
-    write goes through the checked open (the allow list, no link followed); a
-    caller that writes a model-chosen path as root uses this, not ``write_text``."""
-    if config.run_as is not None:
-        fd = _open_for_write(path, shown or str(path), config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
-        with os.fdopen(fd, "w") as f:
-            f.write(text)
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+    """Write ``text`` (UTF-8) to ``path``; the same checked write as ``write_bytes_checked``.
+    A caller that writes a model-chosen path as root uses this, not ``write_text``."""
+    write_bytes_checked(path, text.encode("utf-8"), config, shown)
 
 
 def exec_write(args: dict, config: AgentConfig) -> str:
