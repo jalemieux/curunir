@@ -227,6 +227,7 @@ async def main():
         schedule_db.init_db(str(cfg.schedules_db))
         agents[name] = Agent(cfg, usage_store=usage_store)
     container = Container(manifest, agents)
+    container.curator = curator
     agent = container.default_agent
     logger.info(
         "Container '%s' hosts %d agent(s): %s",

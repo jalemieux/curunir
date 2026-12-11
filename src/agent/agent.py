@@ -18,7 +18,8 @@ from src.config import AgentConfig
 from src.llm import call_llm, classify_provider_error
 from src.skills import parse_frontmatter
 from src.tools.dispatcher import execute_tool_call, tool_key
-from src.tools.schemas import _OPT_IN_TOOL_NAMES, ask_agent_schema, get_tool_schemas, handoff_schema
+from src.tools.schemas import _OPT_IN_TOOL_NAMES, ask_agent_schema, get_tool_schemas, handoff_schema, shared_fact_schema
+from src.tools.shared_fact_tool import offered as shared_fact_offered
 from src.usage_store import UsageRecord, UsageStore
 
 
@@ -490,6 +491,8 @@ class Agent:
         ]
         if siblings or containers:
             base = base + [handoff_schema(siblings, containers)]
+        if shared_fact_offered(container):
+            base = base + [shared_fact_schema()]
         return base
 
     def _load_history(self, session_id: str) -> list[dict]:

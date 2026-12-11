@@ -27,6 +27,9 @@ class TurnContext:
     # ``agent_worker`` puts them on the final reply so a console can offer
     # "continue with <agent>".
     handoffs: list[dict] = field(default_factory=list)
+    # Shared facts proposed during this turn, as ``{proposal_id, text}``;
+    # ``agent_worker`` sends each as a confirmation card after the reply.
+    proposals: list[dict] = field(default_factory=list)
 
 
 current_turn: ContextVar[TurnContext | None] = ContextVar("current_turn", default=None)

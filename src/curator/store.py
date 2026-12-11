@@ -1,6 +1,7 @@
 """Proposals table, merged-entries repository and the published file."""
 
 import asyncio
+import hashlib
 import logging
 import os
 import subprocess
@@ -15,8 +16,8 @@ from src.curator.validate import MAX_FILE_BYTES, validate
 
 logger = logging.getLogger(__name__)
 
-PENDING, MERGED, REJECTED = "pending", "merged", "rejected"
-RETENTION_SECONDS = 24 * 3600     # pending and rejected text is purged after this
+PENDING, CONFIRMED, MERGED, REJECTED = "pending", "confirmed", "merged", "rejected"
+RETENTION_SECONDS = 24 * 3600     # pending, confirmed-but-unmerged and rejected text is purged after this
 MAX_PENDING_PER_AGENT = 10
 MAX_ENTRIES = 100
 PUBLISHED_NAME = "common-corpus.txt"
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS proposals (
     text TEXT NOT NULL,
     state TEXT NOT NULL,
     created REAL NOT NULL,
-    decided REAL
+    decided REAL,
+    confirmed_sha TEXT
 )
 """
 
@@ -80,6 +82,8 @@ class Curator:
             self._git("init", "-q")
         with self._db() as con:
             con.execute(_SCHEMA)
+            if "confirmed_sha" not in {r["name"] for r in con.execute("PRAGMA table_info(proposals)")}:
+                con.execute("ALTER TABLE proposals ADD COLUMN confirmed_sha TEXT")   # a store from before confirm()
         self.publish()   # a file by hand-edited history or a lost file is rebuilt at start
 
     # -- storage ----------------------------------------------------------
@@ -136,18 +140,51 @@ class Curator:
             )
             return cur.lastrowid
 
+    def get(self, proposal_id: int) -> dict | None:
+        """``{agent, text, state}`` of a proposal, or None when there is none."""
+        with self._db() as con:
+            row = con.execute("SELECT agent, text, state FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+        return dict(row) if row else None
+
+    def entry_texts(self) -> list[str]:
+        """The merged entries, oldest first."""
+        with self._lock:
+            return list(self._entries().values())
+
     def reject(self, proposal_id: int, now: float | None = None) -> None:
         with self._lock, self._db() as con:
             con.execute(
-                "UPDATE proposals SET state=?, decided=? WHERE id=? AND state=?",
-                (REJECTED, time.time() if now is None else now, proposal_id, PENDING),
+                "UPDATE proposals SET state=?, confirmed_sha=NULL, decided=? WHERE id=? AND state IN (?, ?)",
+                (REJECTED, time.time() if now is None else now, proposal_id, PENDING, CONFIRMED),
+            )
+
+    def confirm(self, proposal_id: int, text: str, now: float | None = None) -> None:
+        """Record the user's approval of this exact wording.
+
+        Only a pending proposal whose stored text equals ``text`` becomes
+        ``confirmed``, with the SHA-256 of that text. ``merge`` refuses anything
+        else, so the approval is enforced here, not by the caller's habit.
+        Raises ``Refused`` for an unknown or non-pending proposal or a changed text.
+        """
+        with self._lock, self._db() as con:
+            row = con.execute("SELECT text, state FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+            if row is None:
+                raise Refused(f"no proposal {proposal_id}")
+            if row["state"] != PENDING:
+                raise Refused(f"proposal {proposal_id} is {row['state']}")
+            if row["text"] != text:
+                raise Refused("the wording changed")
+            con.execute(
+                "UPDATE proposals SET state=?, confirmed_sha=?, decided=? WHERE id=?",
+                (CONFIRMED, _sha(text), time.time() if now is None else now, proposal_id),
             )
 
     def merge(self, proposal_id: int, now: float | None = None) -> bool:
-        """Write the approved wording unchanged, commit it, publish.
+        """Write the confirmed wording unchanged, commit it, publish.
 
         Returns False when the proposal was already merged (a repeat does
-        nothing). Raises ``Refused`` for an unknown or non-pending proposal.
+        nothing). Raises ``Refused`` for an unknown proposal, one the user has
+        not confirmed, or one whose stored text no longer matches what was confirmed.
         """
         with self._lock, self._db() as con:
             row = con.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
@@ -155,8 +192,10 @@ class Curator:
                 raise Refused(f"no proposal {proposal_id}")
             if row["state"] == MERGED:
                 return False
-            if row["state"] != PENDING:
-                raise Refused(f"proposal {proposal_id} is {row['state']}")
+            if row["state"] != CONFIRMED:
+                raise Refused(f"proposal {proposal_id} is {row['state']}, not confirmed")
+            if row["confirmed_sha"] != _sha(row["text"]):
+                raise Refused(f"proposal {proposal_id} does not match what the user confirmed")
             entries = self._entries()
             if proposal_id not in entries:
                 self._check_caps(row["text"], entries)
@@ -170,7 +209,7 @@ class Curator:
                 )
             # Commit first, then state: a crash between them repeats harmlessly.
             con.execute(
-                "UPDATE proposals SET state=?, text='', decided=? WHERE id=?",
+                "UPDATE proposals SET state=?, text='', confirmed_sha=NULL, decided=? WHERE id=?",
                 (MERGED, time.time() if now is None else now, proposal_id),
             )
             self.publish()
@@ -200,13 +239,17 @@ class Curator:
             return False
 
     def purge(self, now: float | None = None) -> int:
-        """Delete pending and rejected proposals older than the retention."""
+        """Delete pending, confirmed-but-unmerged and rejected proposals older than the retention."""
         cutoff = (time.time() if now is None else now) - RETENTION_SECONDS
         with self._lock, self._db() as con:
             return con.execute(
-                "DELETE FROM proposals WHERE state IN (?, ?) AND created < ?",
-                (PENDING, REJECTED, cutoff),
+                "DELETE FROM proposals WHERE state IN (?, ?, ?) AND created < ?",
+                (PENDING, CONFIRMED, REJECTED, cutoff),
             ).rowcount
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _render(version: int, entries: dict[int, str]) -> str:

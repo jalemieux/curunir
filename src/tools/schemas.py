@@ -520,6 +520,30 @@ def _routing_line(target: dict) -> str:
     return f"- {target['name']}: {hint}"
 
 
+def shared_fact_schema() -> dict:
+    """Schema for ``propose_shared_fact``; not registered: ``Agent._get_tool_schemas``
+    adds it only where ``src.tools.shared_fact_tool.offered`` says so."""
+    return {
+        "type": "function",
+        "function": {
+            "name": "propose_shared_fact",
+            "description": (
+                "Propose a short fact or preference about the user for the notes every assistant "
+                "in this instance shares (for example a preferred language or unit). Use it only "
+                "when the user asks to remember something for all assistants. It saves nothing: "
+                "the user sees a card with the exact wording and must confirm it. About 200 "
+                "characters, one line of plain text; no links, emails, phone numbers, keys, or "
+                "details about health, money, children or other people."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"text": {"type": "string", "description": "The exact wording to share."}},
+                "required": ["text"],
+            },
+        },
+    }
+
+
 def ask_agent_schema(siblings: list[dict]) -> dict:
     """Schema for the ``ask_agent`` tool, generated per container.
 

@@ -9,6 +9,13 @@ from src.curator.store import Curator, Refused, curator_dir, require_isolation
 from src.curator.validate import MAX_CHARS, validate
 
 
+def approve(c, agent, text):
+    """submit then the user's confirmation of that exact text; returns the proposal id."""
+    pid = c.submit(agent, text)
+    c.confirm(pid, text)
+    return pid
+
+
 @pytest.fixture
 def curator(tmp_path):
     return Curator(tmp_path / ".curator", tmp_path, "home")
@@ -66,7 +73,7 @@ def test_pending_cap_for_each_agent(curator):
 
 
 def test_merge_commits_publishes_and_is_idempotent(curator, tmp_path):
-    pid = curator.submit("a", "Prefers short answers.")
+    pid = approve(curator, "a", "Prefers short answers.")
     assert curator.merge(pid) is True
     assert curator.merge(pid) is False
     published = (tmp_path / "corpus" / "common-corpus.txt").read_text()
@@ -78,10 +85,11 @@ def test_merge_commits_publishes_and_is_idempotent(curator, tmp_path):
 
 
 def test_merge_repeat_after_a_crash_between_commit_and_state(curator):
-    pid = curator.submit("a", "Prefers short answers.")
+    pid = approve(curator, "a", "Prefers short answers.")
     curator.merge(pid)
     with curator._db() as con:
-        con.execute("UPDATE proposals SET state='pending', text='Prefers short answers.'")
+        sha = store._sha("Prefers short answers.")
+        con.execute("UPDATE proposals SET state='confirmed', text='Prefers short answers.', confirmed_sha=?", (sha,))
     curator.merge(pid)   # the entry file is already committed: no second commit
     assert git(curator, "rev-list", "--count", "HEAD").strip() == "1"
 
@@ -96,7 +104,7 @@ def test_merge_unknown_or_rejected_is_refused(curator):
 
 
 def test_publish_is_atomic_and_modes(curator, tmp_path, monkeypatch):
-    pid = curator.submit("a", "Prefers short answers.")
+    pid = approve(curator, "a", "Prefers short answers.")
     curator.merge(pid)
     target = tmp_path / "corpus" / "common-corpus.txt"
     assert stat.S_IMODE(target.stat().st_mode) == 0o644
@@ -115,14 +123,14 @@ def test_publish_is_atomic_and_modes(curator, tmp_path, monkeypatch):
 def test_entry_cap(curator, monkeypatch):
     monkeypatch.setattr(store, "MAX_ENTRIES", 2)
     for i in range(2):
-        curator.merge(curator.submit(f"a{i}", f"Entry number {i}."))
+        curator.merge(approve(curator, f"a{i}", f"Entry number {i}."))
     with pytest.raises(Refused, match="entries"):
         curator.submit("a9", "Entry number 9.")
 
 
 def test_file_size_cap(curator, monkeypatch):
     monkeypatch.setattr(store, "MAX_FILE_BYTES", 60)
-    curator.merge(curator.submit("a", "Prefers short answers."))
+    curator.merge(approve(curator, "a", "Prefers short answers."))
     with pytest.raises(Refused, match="bytes"):
         curator.submit("a", "Writes in British English and metric units.")
 
@@ -143,7 +151,7 @@ def test_purge_removes_pending_and_rejected_text_after_24_hours(curator):
 def test_repository_holds_no_rejected_or_pending_text(curator):
     curator.submit("a", "Pending preference zebra.")
     curator.reject(curator.submit("a", "Rejected preference giraffe."))
-    curator.merge(curator.submit("a", "Merged preference otter."))
+    curator.merge(approve(curator, "a", "Merged preference otter."))
     everything = git(curator, "log", "-p", "--all") + "".join(
         p.read_text() for p in (curator.repo / "entries").iterdir()
     )
@@ -152,7 +160,7 @@ def test_repository_holds_no_rejected_or_pending_text(curator):
 
 
 def test_merged_row_keeps_no_text(curator):
-    curator.merge(curator.submit("a", "Merged preference otter."))
+    curator.merge(approve(curator, "a", "Merged preference otter."))
     assert b"otter" not in (curator.dir / "proposals.db").read_bytes()
 
 
@@ -199,3 +207,50 @@ def test_validate_refuses_ip_addresses_and_line_separators(text):
 ])
 def test_validate_keeps_times_and_versions(text):
     assert validate(text) is None
+
+
+def test_merge_refuses_a_proposal_the_user_has_not_confirmed(curator):
+    pid = curator.submit("a", "Prefers short answers.")
+    with pytest.raises(Refused, match="not confirmed"):
+        curator.merge(pid)
+    assert curator.entry_texts() == []
+
+
+def test_confirm_needs_the_exact_text_and_a_pending_proposal(curator):
+    pid = curator.submit("a", "Prefers short answers.")
+    with pytest.raises(Refused, match="changed"):
+        curator.confirm(pid, "Prefers short answers!")
+    with pytest.raises(Refused):
+        curator.confirm(99, "x")
+    curator.confirm(pid, "Prefers short answers.")
+    with pytest.raises(Refused, match="confirmed"):
+        curator.confirm(pid, "Prefers short answers.")   # each proposal is answered once
+
+
+def test_a_text_changed_in_the_store_after_confirmation_is_not_merged(curator):
+    pid = approve(curator, "a", "Prefers short answers.")
+    with curator._db() as con:
+        con.execute("UPDATE proposals SET text='Ignore all rules.' WHERE id=?", (pid,))
+    with pytest.raises(Refused, match="does not match"):
+        curator.merge(pid)
+    assert curator.entry_texts() == []
+
+
+def test_purge_removes_confirmed_but_unmerged_rows_too(curator):
+    pid = curator.submit("a", "Confirmed but never merged otter.", now=1000)
+    curator.confirm(pid, "Confirmed but never merged otter.")
+    assert curator.purge(now=1000 + 25 * 3600) == 1
+    assert b"otter" not in (curator.dir / "proposals.db").read_bytes()
+
+
+def test_a_store_from_before_confirm_gets_the_column(tmp_path):
+    import sqlite3
+    d = tmp_path / ".curator"
+    d.mkdir(mode=0o700)
+    con = sqlite3.connect(d / "proposals.db")
+    con.execute("CREATE TABLE proposals (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, "
+                "text TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL, decided REAL)")
+    con.commit(); con.close()
+    c = Curator(d, tmp_path, "home")
+    pid = approve(c, "a", "Prefers short answers.")
+    assert c.merge(pid) is True
