@@ -17,8 +17,8 @@ logger = logging.getLogger(__name__)
 from src.config import AgentConfig
 from src.llm import call_llm, classify_provider_error
 from src.skills import parse_frontmatter
-from src.tools.dispatcher import execute_tool_call
-from src.tools.schemas import ask_agent_schema, get_tool_schemas, handoff_schema
+from src.tools.dispatcher import execute_tool_call, tool_key
+from src.tools.schemas import _OPT_IN_TOOL_NAMES, ask_agent_schema, get_tool_schemas, handoff_schema
 from src.usage_store import UsageRecord, UsageStore
 
 
@@ -923,14 +923,21 @@ class Agent:
 
                         started_ns = time.time_ns()
                         try:
-                            result = await execute_tool_call(
-                                name,
-                                args,
-                                self.config,
-                                attachments=attachments,
-                                on_tool_call=on_tool_call,
-                                agent=self,
-                            )
+                            if tool_key(name) in _OPT_IN_TOOL_NAMES and tool_key(name) not in {
+                                s["function"]["name"] for s in self._get_tool_schemas(session_id)
+                            }:
+                                # An opt-in tool is offered only after its skill is loaded;
+                                # a model that names it anyway gets no run.
+                                result = f"Error: the tool '{name}' is not available here; load the skill that provides it first."
+                            else:
+                                result = await execute_tool_call(
+                                    name,
+                                    args,
+                                    self.config,
+                                    attachments=attachments,
+                                    on_tool_call=on_tool_call,
+                                    agent=self,
+                                )
                             await asyncio.to_thread(
                                 artifacts.note_tool_call,
                                 self.config, name, args, session_id, tool_call["id"], started_ns)

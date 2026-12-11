@@ -346,6 +346,35 @@ _OPT_IN_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "send_email",
+            "description": (
+                "Send a NEW outbound email from the owner's Fastmail account. "
+                "Not for replies in an email-channel thread: the channel sends "
+                "your final message there by itself. The recipient allowlist "
+                "(EMAIL_RESTRICT_OUTBOUND) is enforced; a blocked send is "
+                "intentional, report it and stop. The markdown body is rendered "
+                "to styled HTML automatically. Returns JSON: {\"sent\": true, "
+                "\"id\": ...} or {\"error\": ..., \"hint\": ...}."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "to": {"type": "array", "items": {"type": "string"}, "description": "Recipient addresses (comma-separated values also accepted)."},
+                    "cc": {"type": "array", "items": {"type": "string"}, "description": "CC addresses."},
+                    "bcc": {"type": "array", "items": {"type": "string"}, "description": "BCC addresses."},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string", "description": "Plain-text (markdown) body. Give this or body_file."},
+                    "body_file": {"type": "string", "description": "Path to a file holding the body (for long content)."},
+                    "html_file": {"type": "string", "description": "Optional HTML body; only for custom styling."},
+                    "attach": {"type": "array", "items": {"type": "string"}, "description": "Paths of files to attach."},
+                },
+                "required": ["to", "subject"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "portfolio",
             "description": (
                 "Read and update the owner's balance sheet (assets, "
