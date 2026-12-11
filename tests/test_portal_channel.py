@@ -1107,3 +1107,24 @@ async def test_shared_fact_commands_become_incoming_messages_with_the_proposal_i
                                    "session_id": "tab-A", "agent": "x"})
     msg = in_q.get_nowait()
     assert (msg.command, msg.proposal_id, msg.content, msg.channel) == ("confirm_shared_fact", 9, "a b", "portal")
+
+
+@pytest.mark.asyncio
+async def test_history_request_draws_pending_shared_fact_cards_again():
+    sent = []
+
+    class Conn:
+        async def send(self, raw):
+            sent.append(json.loads(raw))
+
+    ch = PortalChannel(
+        in_queue=asyncio.Queue(), url="ws://x", token="t",
+        history_provider=lambda sid, agent=None: [],
+        shared_fact_cards_provider=lambda sid, agent=None: [{"proposal_id": 5, "text": "a b", "agent": "x"}],
+    )
+    ch._connection = Conn()
+    await ch._handle_history_request({"session_id": "tab-A"})
+    assert sent[0]["type"] == "history_snapshot"
+    card = sent[1]["payload"]
+    assert (card["type"], card["proposal_id"], card["text"], card["agent"], card["session_id"]) == (
+        "confirm_shared_fact", 5, "a b", "x", "tab-A")

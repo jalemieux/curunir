@@ -22,6 +22,7 @@ from src.config import AgentConfig, EmailChannelConfig, LocalWebConfig
 from src.container import (
     Container, build_agent_config, check_airtight, context_root, resolve_manifest, route_inbound,
 )
+from src.curator.confirm import pending_cards
 from src.curator.store import Curator, curator_dir, purge_hourly, require_isolation
 from src.persona import load_persona, warn_missing_keys
 from src.runtime_settings import apply_saved
@@ -242,6 +243,9 @@ async def main():
         a = container.resolve(agent)
         return a.history_snapshot(sid) if a else []
 
+    def shared_fact_cards_provider(sid: str, agent: str | None = None) -> list[dict]:
+        return pending_cards(container, sid, agent)
+
     def skills_provider(agent: str | None = None) -> list[dict]:
         a = container.resolve(agent) or container.default_agent
         return portal_skill_list(
@@ -315,6 +319,7 @@ async def main():
             token=portal_token,
             history_provider=history_provider,
             skills_provider=skills_provider,
+            shared_fact_cards_provider=shared_fact_cards_provider,
             conversations_provider=conversations_provider,
             cancel_session=container.request_cancel,
             uploads_dir=uploads_dir,
@@ -342,6 +347,7 @@ async def main():
             pairing_token=ws_pairing_token,
             history_provider=history_provider,
             skills_provider=skills_provider,
+            shared_fact_cards_provider=shared_fact_cards_provider,
             conversations_provider=interactive_conversations_provider,
             agents=container.describe(),
             agent_configs=configs,

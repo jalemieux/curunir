@@ -44,6 +44,17 @@ async def confirm(curator: Curator, config: AgentConfig, agent: str, proposal_id
     return "I could not check this against the shared notes, so I did not save it. Nothing was shared."
 
 
+def pending_cards(container, session_id: str, agent: str | None = None) -> list[dict]:
+    """``{proposal_id, text, agent}`` for the cards a conversation should show again:
+    its agent's proposals from this session that the user has not answered yet."""
+    curator = getattr(container, "curator", None)
+    target = container.resolve(agent) if curator is not None else None
+    if target is None:
+        return []
+    name = target.config.agent_name
+    return [{**card, "agent": name} for card in curator.pending_for(name, session_id)]
+
+
 async def dismiss(curator: Curator, agent: str, proposal_id: int) -> str:
     row = await asyncio.to_thread(curator.get, proposal_id)
     if row is None or row["agent"] != agent or row["state"] != PENDING:

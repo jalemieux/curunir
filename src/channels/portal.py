@@ -133,6 +133,7 @@ class PortalChannel:
         token: str,
         history_provider: "callable[[str], list[dict]] | None" = None,
         skills_provider: "callable[[], list[dict]] | None" = None,
+        shared_fact_cards_provider: "callable[..., list[dict]] | None" = None,
         conversations_provider: "callable[[], list[dict]] | None" = None,
         uploads_dir: str | None = None,
         cancel_session: "callable[[str], bool] | None" = None,
@@ -145,6 +146,8 @@ class PortalChannel:
         self.token = token
         self.history_provider = history_provider or (lambda _sid: [])
         self.skills_provider = skills_provider or (lambda: [])
+        # Pending shared-fact cards for a conversation, sent again after its history (src/curator/confirm.py).
+        self.shared_fact_cards_provider = shared_fact_cards_provider or (lambda *a, **k: [])
         self.conversations_provider = conversations_provider or (lambda: [])
         # run.py passes the container's shared uploads dir and the repo root;
         # the cwd fallbacks only serve direct construction (tests).
@@ -442,6 +445,12 @@ class PortalChannel:
             }))
         except websockets.exceptions.ConnectionClosed:
             logger.warning("Portal closed during history snapshot send")
+            return
+        for card in call_provider(self.shared_fact_cards_provider, session_id, agent=agent):
+            await self.send(OutgoingMessage(
+                content="", channel="portal", session_id=session_id, reply_address={},
+                agent=card["agent"], shared_fact={"proposal_id": card["proposal_id"], "text": card["text"]},
+            ))
 
     async def _handle_skills_request(self, payload: dict) -> None:
         if self._connection is None:

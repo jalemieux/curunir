@@ -1213,3 +1213,21 @@ def test_token_ok_compares_in_constant_time_and_handles_odd_input(config):
     assert ch._token_ok("tökén") is False   # non-ASCII must be refused, not raise
     open_ch = LocalWebChannel(in_queue=asyncio.Queue(), config=config, pairing_token=None)
     assert open_ch._token_ok(None) is True
+
+
+@pytest.mark.asyncio
+async def test_history_request_draws_pending_shared_fact_cards_again(config):
+    cards = lambda sid, agent=None: [{"proposal_id": 3, "text": "a b", "agent": "x"}] if sid == "s1" else []
+    ch = LocalWebChannel(in_queue=asyncio.Queue(), config=config, pairing_token=TOKEN,
+                         history_provider=lambda sid, agent=None: [], shared_fact_cards_provider=cards)
+    sent = []
+
+    async def respond(frame):
+        sent.append(frame)
+
+    await ch._handle_inbound_frame({"command": "history_request", "session_id": "s1"}, respond=respond)
+    assert [f["type"] for f in sent] == ["history_snapshot", "confirm_shared_fact"]
+    assert sent[1]["proposal_id"] == 3 and sent[1]["text"] == "a b" and sent[1]["session_id"] == "s1" and sent[1]["agent"] == "x"
+    sent.clear()
+    await ch._handle_inbound_frame({"command": "history_request", "session_id": "s2"}, respond=respond)
+    assert [f["type"] for f in sent] == ["history_snapshot"]
