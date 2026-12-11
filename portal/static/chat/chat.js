@@ -16,6 +16,7 @@
 
 import { slashQuery as parseSlash, filterSkills } from "./skills.js";
 import { initTheme } from "./theme.js";
+import { buildSharedFactCard, cardKey, hasCard, parseSharedFact } from "./shared_fact.js";
 import { createWork, hasThinking, workPlainText } from "./work.js";
 import { chipText, levelName, renderThinkingOptions, unsupportedText } from "./thinking.js";
 import {
@@ -449,11 +450,26 @@ export function createChat(config) {
       if (hooks.onUnhandledFrame) hooks.onUnhandledFrame(msg);
       return;
     }
+    if (msg.type === "confirm_shared_fact") { renderSharedFact(msg); return; }
     if (msg.type === "reasoning_delta") { renderReasoning(msg); return; }
     if (msg.type === "history_snapshot") { renderHistorySnapshot(msg.messages || []); return; }
     if (msg.type === "skills_snapshot") { handleSkillsSnapshot(msg.skills || []); return; }
     if (msg.type) { if (hooks.onUnhandledFrame) hooks.onUnhandledFrame(msg); return; }
     renderAgentChunk(msg);
+  }
+
+  // A fact an assistant proposes to share with every assistant (#752): a card in the stream.
+  // One card for each proposal while it is in the list; a repeated frame is not drawn twice, and
+  // a frame after the list was cleared (a reload of the history, a session switch) draws again.
+  function renderSharedFact(msg) {
+    const fact = parseSharedFact(msg);
+    if (!fact || hasCard(messagesEl, cardKey(fact))) return;
+    const wrap = document.createElement("div");
+    wrap.className = "msg cu-fact-msg";
+    wrap.dataset.key = cardKey(fact);
+    wrap.appendChild(buildSharedFactCard(fact, fact.sessionId || getSessionId(), (f) => connection.send(f)));
+    messagesEl.appendChild(wrap);
+    scrollToBottom();
   }
 
   function renderHistorySnapshot(messages) {
