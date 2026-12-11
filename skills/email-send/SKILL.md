@@ -29,7 +29,7 @@ Use this skill only for:
 ## Recipient allowlist
 
 When `EMAIL_RESTRICT_OUTBOUND` is `true` (the default), a send to any address
-not in `EMAIL_ALLOWED_SENDERS` returns an error. In practice you can
+not in `EMAIL_ALLOWED_SENDERS` returns an error (with no list set, every address). In practice you can
 only email the user. Don't try to route around it — if a send is blocked, that's
 intentional; report it and stop. Lifting the restriction is an operator action
 (`EMAIL_RESTRICT_OUTBOUND=false`).
