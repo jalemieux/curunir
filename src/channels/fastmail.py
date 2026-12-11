@@ -426,7 +426,7 @@ class FastmailClient:
     # --- Outbound -------------------------------------------------------
 
     def _check_recipients_allowed(self, *recipients: str | None) -> None:
-        if not self.restrict_outbound or not self.allowed_recipients:
+        if not self.restrict_outbound:
             return
         raw = [r for r in recipients if r]
         parsed = [addr.lower() for _, addr in getaddresses(raw) if addr]

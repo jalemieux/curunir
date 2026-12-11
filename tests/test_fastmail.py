@@ -664,3 +664,21 @@ def test_send_email_and_attachments_honour_from_addr(client, tmp_path):
             text_body="b", attachment_paths=[str(f)], from_addr="finance@curunir.ai",
         ))
     assert holder["smtp"].sent[0]["From"] == "finance@curunir.ai"
+
+
+def _client(allowed, restrict):
+    return FastmailClient(
+        imap_host="imap.fastmail.com", smtp_host="smtp.fastmail.com", user="jac@curunir.ai",
+        password="app-password", inbox="jac@curunir.ai", allowed_recipients=allowed, restrict_outbound=restrict,
+    )
+
+
+@pytest.mark.parametrize("to", ["alice@example.com", "evil@evil.com", "Alice <alice@example.com>"])
+def test_an_empty_allowlist_with_the_restriction_on_blocks_every_recipient(to):
+    """EMAIL_RESTRICT_OUTBOUND=true with no EMAIL_ALLOWED_SENDERS restricts to nobody (#781)."""
+    with pytest.raises(FastmailError, match="Outbound email blocked"):
+        _client([], True)._check_recipients_allowed(to)
+
+
+def test_an_empty_allowlist_with_the_restriction_off_allows_anyone():
+    _client([], False)._check_recipients_allowed("anyone@example.com")
