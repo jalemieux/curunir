@@ -11,9 +11,9 @@ from src.config import AgentConfig
 from src.curator.store import Refused
 from src.turn_context import current_turn
 
-# Held back until the confirmation card of #752 ships; the tool is not offered to the model before.
-# Whoever merges the card (the pull request of #752) sets this to True in the same change.
-OFFERED = False
+# The confirmation card (#752), the resend on connect (#795) and the retire commit (#754) have shipped.
+# Kept as a switch: False hides the tool from every agent (tests use it).
+OFFERED = True
 
 
 def offered(container) -> bool:
