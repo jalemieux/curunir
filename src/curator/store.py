@@ -181,12 +181,14 @@ class Curator:
         return dict(row) if row else None
 
     def pending_for(self, agent: str, session_id: str, now: float | None = None) -> list[dict]:
-        """``{proposal_id, text}`` of this agent's proposals from this conversation still waiting for the user."""
+        """``{proposal_id, text}`` of this agent's proposals from this conversation still waiting for the user.
+        Only additions: a retire has no session, and an empty session id matches nothing."""
         cutoff = (time.time() if now is None else now) - RETENTION_SECONDS
         with self._db() as con:
             rows = con.execute(
-                "SELECT id, text FROM proposals WHERE agent=? AND session_id=? AND state=? AND created>=? ORDER BY id",
-                (agent, session_id, PENDING, cutoff),
+                "SELECT id, text FROM proposals WHERE agent=? AND session_id=? AND session_id!='' AND kind=? "
+                "AND state=? AND created>=? ORDER BY id",
+                (agent, session_id, ADD, PENDING, cutoff),
             ).fetchall()
         return [{"proposal_id": r["id"], "text": r["text"]} for r in rows]
 

@@ -243,3 +243,12 @@ def test_an_older_store_gets_the_session_column(tmp_path):
     c = Curator(d, tmp_path, "home")
     c.submit("a", "Prefers short answers.", session_id="s")
     assert c.pending_for("a", "s")[0]["text"] == "Prefers short answers."
+
+
+async def test_the_resend_never_returns_a_retire_nor_matches_an_empty_session(curator):
+    agent = make_agent(curator)
+    await propose(agent)
+    with llm("ok"):
+        await answer(agent, "confirm_shared_fact", 1, "prefers metric units")
+    curator.submit_retire("a", 1)
+    assert curator.pending_for("a", "") == [] and curator.pending_for("a", "s") == []
