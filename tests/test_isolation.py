@@ -149,3 +149,68 @@ def test_a_symlink_where_a_private_folder_should_be_switches_nothing_on(tmp_path
 def test_the_private_names_are_the_one_list_in_config():
     from src.config import PRIVATE_NAMES
     assert isolation.PRIVATE_NAMES is PRIVATE_NAMES
+
+
+# --- the pairing token: root only, and an agent's shell cannot use the port without it (#766) ---------------
+
+_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
+_CLIENT = """
+import asyncio, json, sys, websockets
+async def main():
+    async with websockets.connect("ws://127.0.0.1:%d") as ws:
+        await ws.send(json.dumps({"type": "hello"}))      # no token
+        try:
+            print("RECEIVED", await asyncio.wait_for(ws.recv(), 3))
+        except websockets.exceptions.ConnectionClosed as e:
+            print("CLOSED", e.rcvd.code if e.rcvd else None)
+asyncio.run(main())
+"""
+
+
+@pytest.mark.skipif(not _ROOT, reason="needs root to switch users")
+async def test_an_agents_shell_cannot_read_the_token_nor_open_the_websocket_without_it(tmp_path):
+    """Root-only: the pairing token is mode 0600 and root's; a shell as an agent user is turned away."""
+    import asyncio
+    import socket
+    import sys
+
+    from run import _ensure_ws_token
+    from src.channels.ws import WebSocketChannel
+
+    tmp_path.chmod(0o755)
+    cfgs = _configs(tmp_path)
+    token_path = tmp_path / ".ws-token"
+    token = _ensure_ws_token(token_path)
+    assert stat.S_IMODE(token_path.stat().st_mode) == 0o600 and token_path.stat().st_uid == 0
+    assert isolation.apply(cfgs, tmp_path)
+    assert stat.S_IMODE(token_path.stat().st_mode) == 0o600 and token_path.stat().st_uid == 0   # still root's
+    for cfg in cfgs.values():        # the default agent's folder is the root, which holds the token
+        out = await asyncio.to_thread(bash_tool.exec_bash, {"command": f"cat {token_path}"}, cfg)
+        assert "Permission denied" in out and token not in out
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    channel = WebSocketChannel(asyncio.Queue(), host="127.0.0.1", port=port, pairing_token=token)
+    server = asyncio.create_task(channel.start())
+    try:
+        await asyncio.sleep(0.5)
+        agent = cfgs["finance"]
+        probe = await asyncio.to_thread(
+            bash_tool.exec_bash, {"command": f"{sys.executable} -c 'import websockets; print(1)'"}, agent)
+        if probe.strip() != "1":
+            pytest.skip(f"the agent user cannot run this Python ({probe.strip()[:80]})")
+        out = await asyncio.to_thread(
+            bash_tool.exec_bash, {"command": f"{sys.executable} -c '{_CLIENT % port}'"}, agent)
+        assert "CLOSED 1008" in out and "RECEIVED" not in out
+    finally:
+        server.cancel()
+
+
+def test_an_old_token_file_with_mode_0644_still_starts_and_becomes_0600(tmp_path):
+    from run import _ensure_ws_token
+    path = tmp_path / ".ws-token"
+    path.write_text("old-token\n")
+    path.chmod(0o644)
+    assert _ensure_ws_token(path) == "old-token"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
