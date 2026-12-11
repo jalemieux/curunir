@@ -16,7 +16,7 @@ class RunAs:
 # legacy agent keeps ``context: .``, and the root is also the shared area).
 # One list for the fs gate (src/container.py) and the per-agent users for bash.
 PRIVATE_NAMES = (
-    "identity.md", "memory", "conversations", "skills",
+    "identity.md", "memory", "conversations", "skills", "cards", "settings.json",
     "schedules.db", "schedules.db-wal", "schedules.db-shm", "schedules.db-journal",
     ".home",
 )
