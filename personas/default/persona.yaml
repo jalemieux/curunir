@@ -18,9 +18,3 @@ keys:
   - XAI_API_KEY     # xai-search, reddit-research
   - GEMINI_API_KEY  # gemini-search, gemini-image
   - FRED_API_KEY    # fred
-  - FASTMAIL_USER   # email-send (the shell can read these until it moves into a tool)
-  - FASTMAIL_PASSWORD
-  - FASTMAIL_INBOX
-  - EMAIL_RESTRICT_OUTBOUND
-  - EMAIL_ALLOWED_SENDERS
-  - LLM_API_KEY     # document-ingest, webcam: the provider key of MODEL (the shell can read it until it moves into a tool)

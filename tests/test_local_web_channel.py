@@ -1175,3 +1175,14 @@ def test_api_settings_errors_and_token(client):
     assert client.put("/api/settings", json={"level": "low"}).status_code == 401
     assert client.put("/api/settings", json={"level": "extreme"}, headers=h).status_code == 400
     assert client.put("/api/settings", json=["not", "an", "object"], headers=h).status_code == 400
+
+
+def test_token_ok_compares_in_constant_time_and_handles_odd_input(config):
+    ch = LocalWebChannel(in_queue=asyncio.Queue(), config=config, pairing_token=TOKEN)
+    assert ch._token_ok(TOKEN) is True
+    assert ch._token_ok(TOKEN + "x") is False
+    assert ch._token_ok("") is False
+    assert ch._token_ok(None) is False
+    assert ch._token_ok("tökén") is False   # non-ASCII must be refused, not raise
+    open_ch = LocalWebChannel(in_queue=asyncio.Queue(), config=config, pairing_token=None)
+    assert open_ch._token_ok(None) is True

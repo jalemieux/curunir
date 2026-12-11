@@ -219,10 +219,10 @@ The markdown produced in step 4 is the deliverable.
 
 - **Chat session** — send the markdown as the final assistant message. Done.
 - **Email** — load the `email-send` skill and send the digest markdown as the
-  `--body`/`--body-file`. The CLI renders that markdown into styled HTML
+  `body` or `body_file` of `send_email`. The tool renders that markdown into styled HTML
   automatically and sends both parts, so the digest displays as a clean
   newspaper-brief in every mail client — you do **not** render HTML or pass
-  `--html-file` yourself (it's only for custom styling). Do not send a text-only
+  `html_file` yourself (it's only for custom styling). Do not send a text-only
   email by stripping markdown, and do not attach a PDF or any other file.
 
 If a run is ever asked to save the digest to disk, write it to
