@@ -254,3 +254,68 @@ def test_a_store_from_before_confirm_gets_the_column(tmp_path):
     c = Curator(d, tmp_path, "home")
     pid = approve(c, "a", "Prefers short answers.")
     assert c.merge(pid) is True
+
+
+# -- retire (issue 754) ------------------------------------------------------
+
+def test_a_retired_entry_leaves_the_file_and_the_table_but_stays_in_the_history(curator, tmp_path):
+    keep = approve(curator, "a", "likes tea")
+    gone = approve(curator, "a", "prefers metric units")
+    curator.merge(keep)
+    curator.merge(gone)
+    rid = curator.submit_retire("a", gone)
+    assert "metric" in (tmp_path / "corpus" / "common-corpus.txt").read_text()   # a proposal alone removes nothing
+    curator.confirm(rid, "prefers metric units")
+    assert curator.merge(rid) is True
+    published = (tmp_path / "corpus" / "common-corpus.txt").read_text()
+    assert "metric" not in published and "- likes tea" in published
+    assert curator.entry_texts() == ["likes tea"]
+    with curator._db() as con:
+        assert con.execute("SELECT state, text FROM proposals WHERE id=?", (rid,)).fetchone()[:] == ("merged", "")
+    log = git(curator, "log", "--format=%s")
+    assert f"retire entry {gone}" in log and f"add entry {gone}" in log     # the audit trail stays
+    assert "metric" in git(curator, "log", "-p", "--all")
+    assert "metric" not in git(curator, "log", "--format=%B")                # no text in commit messages
+
+
+def test_a_retire_needs_the_confirmed_exact_text_and_an_entry(curator):
+    e = approve(curator, "a", "likes tea")
+    curator.merge(e)
+    with pytest.raises(Refused, match="no entry"):
+        curator.submit_retire("a", 99)
+    rid = curator.submit_retire("a", e)
+    with pytest.raises(Refused, match="not confirmed"):
+        curator.merge(rid)
+    with pytest.raises(Refused, match="wording changed"):
+        curator.confirm(rid, "likes coffee")
+    assert curator.entry_texts() == ["likes tea"]
+
+
+def test_a_retire_repeat_and_a_changed_entry(curator):
+    e = approve(curator, "a", "likes tea")
+    curator.merge(e)
+    rid = curator.submit_retire("a", e)
+    curator.confirm(rid, "likes tea")
+    (curator.repo / "entries" / str(e)).write_text("likes coffee")    # hand-edited history
+    with pytest.raises(Refused, match="changed"):
+        curator.merge(rid)
+    (curator.repo / "entries" / str(e)).write_text("likes tea")
+    assert curator.merge(rid) and curator.merge(rid) is False
+    assert curator.entry_texts() == []
+
+
+def test_a_store_from_before_retire_gets_the_columns(tmp_path):
+    import sqlite3
+    d = tmp_path / ".curator"
+    d.mkdir()
+    con = sqlite3.connect(d / "proposals.db")
+    con.execute("CREATE TABLE proposals (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, text TEXT NOT NULL,"
+                " state TEXT NOT NULL, created REAL NOT NULL, decided REAL, confirmed_sha TEXT)")
+    con.execute("INSERT INTO proposals (agent, text, state, created) VALUES ('a', 'x y', 'pending', 1)")
+    con.commit()
+    con.close()
+    c = Curator(d, tmp_path, "home")
+    assert c.get(1)["kind"] == "add"
+    e = approve(c, "a", "likes tea")
+    c.merge(e)
+    assert c.submit_retire("a", e)

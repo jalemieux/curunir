@@ -172,6 +172,29 @@ def test_the_frame_carries_the_id_and_exact_text():
         "type": "confirm_shared_fact", "proposal_id": 7, "text": "x y", "action": "add", "agent": "a"}
 
 
+async def test_the_users_confirmation_retires_an_entry_without_the_label_step(curator):
+    agent = make_agent(curator)
+    await propose(agent)
+    with llm("ok"):
+        await answer(agent, "confirm_shared_fact", 1, "prefers metric units")
+    rid = curator.submit_retire("a", 1)
+    with patch("src.curator.label.call_llm", new_callable=AsyncMock, side_effect=AssertionError("no label for a retire")):
+        said = await answer(agent, "confirm_shared_fact", rid, "prefers metric units")
+    assert said.startswith("Removed") and "history" in said
+    assert "metric" not in published(curator) and curator.entry_texts() == []
+
+
+async def test_a_retire_can_be_dismissed_and_only_by_its_agent(curator):
+    agent = make_agent(curator)
+    await propose(agent)
+    with llm("ok"):
+        await answer(agent, "confirm_shared_fact", 1, "prefers metric units")
+    rid = curator.submit_retire("a", 1)
+    assert "cannot find" in await answer(make_agent(curator, "b"), "confirm_shared_fact", rid, "prefers metric units")
+    await answer(agent, "dismiss_shared_fact", rid)
+    assert curator.entry_texts() == ["prefers metric units"]
+
+
 # -- the card is drawn again when the conversation is reopened (issue 793) --
 
 def make_container(curator, *names):
@@ -241,3 +264,12 @@ def test_the_model_is_offered_the_tool_only_with_the_curator_and_user_outbound(c
     assert "propose_shared_fact" in names(_agent_with_container(curator))
     assert "propose_shared_fact" not in names(_agent_with_container(None))
     assert "propose_shared_fact" not in names(_agent_with_container(curator, outbound=("other",)))
+
+
+async def test_the_resend_never_returns_a_retire_nor_matches_an_empty_session(curator):
+    agent = make_agent(curator)
+    await propose(agent)
+    with llm("ok"):
+        await answer(agent, "confirm_shared_fact", 1, "prefers metric units")
+    curator.submit_retire("a", 1)
+    assert curator.pending_for("a", "") == [] and curator.pending_for("a", "s") == []
