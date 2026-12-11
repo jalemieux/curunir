@@ -36,6 +36,11 @@ def offered(monkeypatch):
     monkeypatch.setattr(shared_fact_tool, "OFFERED", True)
 
 
+def test_the_tool_ships_switched_on():
+    import runpy
+    assert runpy.run_path(shared_fact_tool.__file__)["OFFERED"] is True   # the shipped default, not the test's override
+
+
 def llm(word="ok"):
     return patch("src.curator.label.call_llm", new_callable=AsyncMock,
                  return_value=LLMResponse(text=word, tool_calls=None))
@@ -243,6 +248,22 @@ def test_an_older_store_gets_the_session_column(tmp_path):
     c = Curator(d, tmp_path, "home")
     c.submit("a", "Prefers short answers.", session_id="s")
     assert c.pending_for("a", "s")[0]["text"] == "Prefers short answers."
+
+
+def _agent_with_container(curator, outbound=("user",)):
+    from src.agent.agent import Agent
+    manifest = SimpleNamespace(outbound=outbound, outbound_containers=[], siblings_of=lambda n: [])
+    agent = Agent(AgentConfig(repo_root=Path("."), agent_name="a"))
+    agent.container = SimpleNamespace(curator=curator, manifest=manifest)
+    return agent
+
+
+def test_the_model_is_offered_the_tool_only_with_the_curator_and_user_outbound(curator):
+    def names(agent):
+        return {s["function"]["name"] for s in agent._get_tool_schemas()}
+    assert "propose_shared_fact" in names(_agent_with_container(curator))
+    assert "propose_shared_fact" not in names(_agent_with_container(None))
+    assert "propose_shared_fact" not in names(_agent_with_container(curator, outbound=("other",)))
 
 
 async def test_the_resend_never_returns_a_retire_nor_matches_an_empty_session(curator):
