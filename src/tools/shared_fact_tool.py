@@ -35,7 +35,7 @@ async def exec_propose_shared_fact(args: dict, config: AgentConfig, agent=None, 
     if not isinstance(text, str):
         return "Error: 'text' is required"
     try:
-        proposal_id = await asyncio.to_thread(container.curator.submit, config.agent_name, text)
+        proposal_id = await asyncio.to_thread(container.curator.submit, config.agent_name, text, None, turn.session_id)
     except Refused as exc:
         return f"Error: {exc}"
     stored = (await asyncio.to_thread(container.curator.get, proposal_id))["text"]

@@ -82,12 +82,9 @@ async def test_with_isolation_on_the_card_is_not_written_outside_the_allow_list(
     assert not (doc.parent / "module.py.card.md").exists()
 
 
-async def test_the_shell_needs_no_provider_key():
-    """The personas no longer name document-ingest as a reason to give the shell LLM_API_KEY."""
+def test_no_persona_gives_the_shell_a_provider_key():
     for p in Path("personas").glob("*/persona.yaml"):
-        for line in p.read_text().splitlines():
-            if "LLM_API_KEY" in line:
-                assert "document-ingest" not in line
+        assert "LLM_API_KEY" not in p.read_text()
 
 
 def _hash_card(c, doc):

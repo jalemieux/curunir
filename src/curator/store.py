@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS proposals (
     decided REAL,
     confirmed_sha TEXT,
     kind TEXT NOT NULL DEFAULT 'add',
-    entry_id INTEGER
+    entry_id INTEGER,
+    session_id TEXT NOT NULL DEFAULT ''
 )
 """
 
@@ -91,6 +92,8 @@ class Curator:
             if "kind" not in have:   # a store from before retire
                 con.execute("ALTER TABLE proposals ADD COLUMN kind TEXT NOT NULL DEFAULT 'add'")
                 con.execute("ALTER TABLE proposals ADD COLUMN entry_id INTEGER")
+            if "session_id" not in have:
+                con.execute("ALTER TABLE proposals ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
         self.publish()   # a file by hand-edited history or a lost file is rebuilt at start
 
     # -- storage ----------------------------------------------------------
@@ -128,8 +131,10 @@ class Curator:
         if len(_render(1, {**entries, 0: new_text}).encode()) > MAX_FILE_BYTES:
             raise Refused(f"the corpus would pass {MAX_FILE_BYTES} bytes")
 
-    def submit(self, agent: str, text: str, now: float | None = None) -> int:
-        """Store a pending proposal and return its id, or raise ``Refused``."""
+    def submit(self, agent: str, text: str, now: float | None = None, session_id: str = "") -> int:
+        """Store a pending proposal and return its id, or raise ``Refused``.
+
+        ``session_id`` is the conversation it was proposed in, so its card can be sent again there."""
         text = text.strip()
         problem = validate(text)
         if problem:
@@ -142,8 +147,8 @@ class Curator:
                 raise Refused(f"{agent} already has {MAX_PENDING_PER_AGENT} pending proposals")
             self._check_caps(text, self._entries())
             cur = con.execute(
-                "INSERT INTO proposals (agent, text, state, created) VALUES (?, ?, ?, ?)",
-                (agent, text, PENDING, time.time() if now is None else now),
+                "INSERT INTO proposals (agent, text, state, created, session_id) VALUES (?, ?, ?, ?, ?)",
+                (agent, text, PENDING, time.time() if now is None else now, session_id),
             )
             return cur.lastrowid
 
@@ -174,6 +179,16 @@ class Curator:
         with self._db() as con:
             row = con.execute("SELECT agent, text, state, kind FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         return dict(row) if row else None
+
+    def pending_for(self, agent: str, session_id: str, now: float | None = None) -> list[dict]:
+        """``{proposal_id, text}`` of this agent's proposals from this conversation still waiting for the user."""
+        cutoff = (time.time() if now is None else now) - RETENTION_SECONDS
+        with self._db() as con:
+            rows = con.execute(
+                "SELECT id, text FROM proposals WHERE agent=? AND session_id=? AND state=? AND created>=? ORDER BY id",
+                (agent, session_id, PENDING, cutoff),
+            ).fetchall()
+        return [{"proposal_id": r["id"], "text": r["text"]} for r in rows]
 
     def entry_texts(self) -> list[str]:
         """The merged entries, oldest first."""

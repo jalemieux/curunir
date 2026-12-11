@@ -18,6 +18,3 @@ keys:
   - XAI_API_KEY     # xai-search, reddit-research
   - GEMINI_API_KEY  # gemini-search, gemini-image
   - FRED_API_KEY    # fred
-  - WEBCAM_DEVICE   # webcam (a setting, not a secret)
-  - WEBCAM_RESOLUTION
-  - LLM_API_KEY     # webcam: the provider key of MODEL (the shell can read it until webcam moves into a tool)
