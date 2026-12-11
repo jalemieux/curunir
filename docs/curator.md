@@ -21,9 +21,13 @@ About 200 characters, one line of plain text. No URL or domain, email address, p
 
 The worker sends the user a `confirm_shared_fact` frame (proposal id and the exact text) after the reply. The user's browser answers with the command `confirm_shared_fact` (id and the same text) or `dismiss_shared_fact` (id). Only a browser channel (`portal`, `local_web`) can send them; the model has no tool for it. `src/curator/confirm.py` checks that the proposal belongs to the agent, then `Curator.confirm(id, text)` marks it `confirmed` (with the SHA-256 of the text) only if it is pending and the text matches byte for byte. The label step runs next, and `Curator.merge` refuses any proposal that is not confirmed or whose stored text no longer matches that hash, so no caller can skip the user's approval. A proposal is answered once. A duplicate, a conflict, or an unusable answer rejects the proposal and tells the user why.
 
+## Retiring an entry
+
+A retire is a second kind of proposal (`Curator.submit_retire(agent, entry_id)`). Its text is the entry's current wording, so the user confirms what is removed, byte for byte, by the same command as an addition. There is no label step: nothing new is added. `Curator.merge` checks that the entry still holds that wording, deletes its file and makes a new commit (`retire entry <id>`, with the id, date and container name), then republishes. The old text stays in the history, by decision (decision 5 of the design note): see below to remove it by hand. No tool lets a model ask for a retire yet.
+
 ## Not here yet
 
-Retiring an entry and the card in the interface (#752) are later issues.
+The card in the interface (#752) is a later issue.
 
 ## Purge history by hand
 

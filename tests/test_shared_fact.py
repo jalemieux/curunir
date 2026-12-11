@@ -165,3 +165,26 @@ def test_the_frame_carries_the_id_and_exact_text():
                           agent="a", shared_fact={"proposal_id": 7, "text": "x y"})
     assert confirm_shared_fact_frame(msg) == {
         "type": "confirm_shared_fact", "proposal_id": 7, "text": "x y", "action": "add", "agent": "a"}
+
+
+async def test_the_users_confirmation_retires_an_entry_without_the_label_step(curator):
+    agent = make_agent(curator)
+    await propose(agent)
+    with llm("ok"):
+        await answer(agent, "confirm_shared_fact", 1, "prefers metric units")
+    rid = curator.submit_retire("a", 1)
+    with patch("src.curator.label.call_llm", new_callable=AsyncMock, side_effect=AssertionError("no label for a retire")):
+        said = await answer(agent, "confirm_shared_fact", rid, "prefers metric units")
+    assert said.startswith("Removed") and "history" in said
+    assert "metric" not in published(curator) and curator.entry_texts() == []
+
+
+async def test_a_retire_can_be_dismissed_and_only_by_its_agent(curator):
+    agent = make_agent(curator)
+    await propose(agent)
+    with llm("ok"):
+        await answer(agent, "confirm_shared_fact", 1, "prefers metric units")
+    rid = curator.submit_retire("a", 1)
+    assert "cannot find" in await answer(make_agent(curator, "b"), "confirm_shared_fact", rid, "prefers metric units")
+    await answer(agent, "dismiss_shared_fact", rid)
+    assert curator.entry_texts() == ["prefers metric units"]

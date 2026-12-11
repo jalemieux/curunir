@@ -17,6 +17,7 @@ from src.curator.validate import MAX_FILE_BYTES, validate
 logger = logging.getLogger(__name__)
 
 PENDING, CONFIRMED, MERGED, REJECTED = "pending", "confirmed", "merged", "rejected"
+ADD, RETIRE = "add", "retire"      # the two kinds of proposal
 RETENTION_SECONDS = 24 * 3600     # pending, confirmed-but-unmerged and rejected text is purged after this
 MAX_PENDING_PER_AGENT = 10
 MAX_ENTRIES = 100
@@ -30,7 +31,9 @@ CREATE TABLE IF NOT EXISTS proposals (
     state TEXT NOT NULL,
     created REAL NOT NULL,
     decided REAL,
-    confirmed_sha TEXT
+    confirmed_sha TEXT,
+    kind TEXT NOT NULL DEFAULT 'add',
+    entry_id INTEGER
 )
 """
 
@@ -82,8 +85,12 @@ class Curator:
             self._git("init", "-q")
         with self._db() as con:
             con.execute(_SCHEMA)
-            if "confirmed_sha" not in {r["name"] for r in con.execute("PRAGMA table_info(proposals)")}:
+            have = {r["name"] for r in con.execute("PRAGMA table_info(proposals)")}
+            if "confirmed_sha" not in have:
                 con.execute("ALTER TABLE proposals ADD COLUMN confirmed_sha TEXT")   # a store from before confirm()
+            if "kind" not in have:   # a store from before retire
+                con.execute("ALTER TABLE proposals ADD COLUMN kind TEXT NOT NULL DEFAULT 'add'")
+                con.execute("ALTER TABLE proposals ADD COLUMN entry_id INTEGER")
         self.publish()   # a file by hand-edited history or a lost file is rebuilt at start
 
     # -- storage ----------------------------------------------------------
@@ -140,10 +147,32 @@ class Curator:
             )
             return cur.lastrowid
 
+    def submit_retire(self, agent: str, entry_id: int, now: float | None = None) -> int:
+        """Store a pending proposal to retire entry ``entry_id`` and return its id.
+
+        The proposal's text is the entry's current wording, so the user confirms
+        what is removed, byte for byte, the same way as an addition. Raises
+        ``Refused`` when there is no such entry.
+        """
+        with self._lock, self._db() as con:
+            text = self._entries().get(entry_id)
+            if text is None:
+                raise Refused(f"no entry {entry_id}")
+            pending = con.execute(
+                "SELECT COUNT(*) FROM proposals WHERE agent=? AND state=?", (agent, PENDING)
+            ).fetchone()[0]
+            if pending >= MAX_PENDING_PER_AGENT:
+                raise Refused(f"{agent} already has {MAX_PENDING_PER_AGENT} pending proposals")
+            cur = con.execute(
+                "INSERT INTO proposals (agent, text, state, created, kind, entry_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (agent, text, PENDING, time.time() if now is None else now, RETIRE, entry_id),
+            )
+            return cur.lastrowid
+
     def get(self, proposal_id: int) -> dict | None:
-        """``{agent, text, state}`` of a proposal, or None when there is none."""
+        """``{agent, text, state, kind}`` of a proposal, or None when there is none."""
         with self._db() as con:
-            row = con.execute("SELECT agent, text, state FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+            row = con.execute("SELECT agent, text, state, kind FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         return dict(row) if row else None
 
     def entry_texts(self) -> list[str]:
@@ -180,7 +209,7 @@ class Curator:
             )
 
     def merge(self, proposal_id: int, now: float | None = None) -> bool:
-        """Write the confirmed wording unchanged, commit it, publish.
+        """Write the confirmed wording unchanged (or remove the entry, for a retire), commit it, publish.
 
         Returns False when the proposal was already merged (a repeat does
         nothing). Raises ``Refused`` for an unknown proposal, one the user has
@@ -197,16 +226,21 @@ class Curator:
             if row["confirmed_sha"] != _sha(row["text"]):
                 raise Refused(f"proposal {proposal_id} does not match what the user confirmed")
             entries = self._entries()
-            if proposal_id not in entries:
+            when = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc)
+            note = f"id: {{}}\ndate: {when.isoformat()}\ncontainer: {self.container}"
+            if row["kind"] == RETIRE:
+                entry_id = row["entry_id"]
+                if entry_id in entries:
+                    if entries[entry_id] != row["text"]:
+                        raise Refused(f"entry {entry_id} changed since it was proposed for retirement")
+                    (self.repo / "entries" / str(entry_id)).unlink()
+                    self._git("add", "-A", "entries")
+                    self._git("commit", "-q", "-m", f"retire entry {entry_id}\n\n" + note.format(entry_id))
+            elif proposal_id not in entries:
                 self._check_caps(row["text"], entries)
                 (self.repo / "entries" / str(proposal_id)).write_text(row["text"])
-                when = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc)
                 self._git("add", "entries")
-                self._git(
-                    "commit", "-q", "-m",
-                    f"add entry {proposal_id}\n\nid: {proposal_id}\ndate: {when.isoformat()}\n"
-                    f"container: {self.container}",
-                )
+                self._git("commit", "-q", "-m", f"add entry {proposal_id}\n\n" + note.format(proposal_id))
             # Commit first, then state: a crash between them repeats harmlessly.
             con.execute(
                 "UPDATE proposals SET state=?, text='', confirmed_sha=NULL, decided=? WHERE id=?",
