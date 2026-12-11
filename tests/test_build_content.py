@@ -611,3 +611,23 @@ def test_card_never_applies_to_images(tmp_path):
 
     blocks = build_multimodal_content("q", [_att(img, "image/png")])
     assert blocks[1]["type"] == "image_url"
+
+
+@pytest.mark.asyncio
+async def test_the_vision_call_gets_the_vision_routing_not_the_main_models(image_file):
+    """The pre-pass passes VISION_OPENROUTER_PROVIDER and VISION_API_BASE, never the main model's."""
+    in_q: asyncio.Queue = asyncio.Queue()
+    out_q: asyncio.Queue = asyncio.Queue()
+    await in_q.put(IncomingMessage(
+        content="what is this?", channel="cli", session_id="cli", reply_address={},
+        attachments=[_att(image_file, "image/png")],
+    ))
+    fake = _fake_agent({}, supports_vision=False, vision_model="openrouter/google/gemini-3.8-flash")
+    fake.config.api_base = "http://main-model:1234"
+    fake.config.openrouter_provider = "wafer/us"
+    fake.config.vision_openrouter_provider = "google-vertex"
+    with patch("src.worker.describe_image", new_callable=AsyncMock) as mock_desc:
+        mock_desc.return_value = "desc"
+        await _run_worker_once(in_q, out_q, fake)
+    kwargs = mock_desc.await_args.kwargs
+    assert kwargs == {"api_base": None, "openrouter_provider": "google-vertex"}

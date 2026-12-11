@@ -142,6 +142,8 @@ async def main():
     tts_model = os.environ.get("TTS_MODEL")
     tts_voice = os.environ.get("TTS_VOICE")
     vision_model = os.environ.get("VISION_MODEL")
+    vision_api_base = os.environ.get("VISION_API_BASE")
+    vision_openrouter_provider = os.environ.get("VISION_OPENROUTER_PROVIDER")
     reasoning_effort = os.environ.get("REASONING_EFFORT")
     if reasoning_effort and reasoning_effort not in ("low", "medium", "high"):
         logger.warning("REASONING_EFFORT=%r is not low, medium or high; reasoning stays off", reasoning_effort)
@@ -163,6 +165,8 @@ async def main():
         **({"tts_model": tts_model} if tts_model else {}),
         **({"tts_voice": tts_voice} if tts_voice else {}),
         **({"vision_model": vision_model} if vision_model else {}),
+        **({"vision_api_base": vision_api_base} if vision_api_base else {}),
+        **({"vision_openrouter_provider": vision_openrouter_provider} if vision_openrouter_provider else {}),
         **({"reasoning_effort": reasoning_effort} if reasoning_effort in ("low", "medium", "high") else {}),
         default_agent_name=manifest.default_agent.name,
     )

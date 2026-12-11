@@ -64,6 +64,11 @@ class AgentConfig:
     tts_model: str = "tts-1"
     tts_voice: str = "alloy"
     vision_model: str | None = None
+    # The vision model's own routing; the main model's ``api_base`` and
+    # ``openrouter_provider`` never apply to it. The provider is used only when
+    # ``vision_model`` is an ``openrouter/...`` model (``VISION_OPENROUTER_PROVIDER``).
+    vision_api_base: str | None = None
+    vision_openrouter_provider: str | None = None
     # low, medium or high asks a reasoning-capable model to think first; None leaves it alone.
     reasoning_effort: str | None = None
     reasoning_default: str | None = None   # the level the server started with, before any saved choice
