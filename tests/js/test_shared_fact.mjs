@@ -19,11 +19,17 @@ assert.deepEqual(confirmCommand(parseSharedFact(odd), "s1"),
 assert.deepEqual(dismissCommand(fact, "s1"),
   { command: "dismiss_shared_fact", session_id: "s1", agent: "scout", proposal_id: 12 });
 
+// A one-agent server leaves the agent out: the card is drawn and the commands carry no agent.
+const solo = parseSharedFact({ ...frame, agent: undefined });
+assert.equal(solo.agent, "");
+assert.equal(cardKey(solo), "#12");
+assert.deepEqual(confirmCommand(solo, "s1"), { command: "confirm_shared_fact", session_id: "s1", proposal_id: 12, text: "Prefers short answers." });
+assert.deepEqual(dismissCommand(solo, "s1"), { command: "dismiss_shared_fact", session_id: "s1", proposal_id: 12 });
+
 // What is not drawn: a retire (not built), a missing id or agent, an empty or huge text, another type.
 assert.equal(parseSharedFact({ ...frame, action: "retire" }), null);
 assert.equal(parseSharedFact({ ...frame, proposal_id: "12" }), null);
 assert.equal(parseSharedFact({ ...frame, proposal_id: undefined }), null);
-assert.equal(parseSharedFact({ ...frame, agent: "" }), null);
 assert.equal(parseSharedFact({ ...frame, text: "   " }), null);
 assert.equal(parseSharedFact({ ...frame, text: "x".repeat(1001) }), null);
 assert.equal(parseSharedFact({ ...frame, type: "document_card" }), null);

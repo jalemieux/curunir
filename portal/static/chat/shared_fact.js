@@ -10,9 +10,9 @@ const MAX_TEXT = 1000; // the service allows about 200; a longer text is not dra
 export function parseSharedFact(msg) {
   if (!msg || msg.type !== "confirm_shared_fact") return null;
   if (msg.action !== undefined && msg.action !== "add") return null;
-  const agent = typeof msg.agent === "string" ? msg.agent : "";
+  const agent = typeof msg.agent === "string" ? msg.agent : ""; // the server leaves it out in a one-agent setup
   const id = msg.proposal_id;
-  if (!agent || !Number.isInteger(id) || id < 0) return null;
+  if (!Number.isInteger(id) || id < 0) return null;
   if (typeof msg.text !== "string" || !msg.text.trim() || msg.text.length > MAX_TEXT) return null;
   return { agent, proposalId: id, text: msg.text, sessionId: typeof msg.session_id === "string" ? msg.session_id : "" };
 }
@@ -27,10 +27,10 @@ export function hasCard(container, key) {
 
 // The user's commands. The text is the frame's text, byte for byte.
 export function confirmCommand(fact, sessionId) {
-  return { command: "confirm_shared_fact", session_id: sessionId, agent: fact.agent, proposal_id: fact.proposalId, text: fact.text };
+  return { command: "confirm_shared_fact", session_id: sessionId, ...(fact.agent ? { agent: fact.agent } : {}), proposal_id: fact.proposalId, text: fact.text };
 }
 export function dismissCommand(fact, sessionId) {
-  return { command: "dismiss_shared_fact", session_id: sessionId, agent: fact.agent, proposal_id: fact.proposalId };
+  return { command: "dismiss_shared_fact", session_id: sessionId, ...(fact.agent ? { agent: fact.agent } : {}), proposal_id: fact.proposalId };
 }
 
 function el(tag, cls, text) {
