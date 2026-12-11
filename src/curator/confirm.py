@@ -5,7 +5,7 @@ import logging
 
 from src.config import AgentConfig
 from src.curator.label import CONFLICT, DUPLICATE, LABELS, OK, label
-from src.curator.store import PENDING, Curator, Refused
+from src.curator.store import PENDING, RETIRE, Curator, Refused
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +25,12 @@ async def confirm(curator: Curator, config: AgentConfig, agent: str, proposal_id
         await asyncio.to_thread(curator.confirm, proposal_id, text)   # the store checks the exact text
     except Refused:
         return "The wording changed, so I did not save it. Nothing was shared."
+    if row["kind"] == RETIRE:   # the user confirmed what goes; there is nothing new to check
+        try:
+            await asyncio.to_thread(curator.merge, proposal_id)
+        except Refused as exc:
+            return f"I did not remove it: {exc}."
+        return "Removed from the shared notes. The earlier wording stays in the history."
     try:
         verdict = await label(config, text, await asyncio.to_thread(curator.entry_texts))
     except Exception as exc:  # noqa: BLE001 - a failed label is a flag, never an ok
