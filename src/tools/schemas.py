@@ -454,6 +454,26 @@ _OPT_IN_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "document_ingest",
+            "description": (
+                "Make a document card for a large document (report, filing, contract, "
+                "statement): a compact map with type, entities, key figures with line "
+                "numbers and a section map, so questions can be answered with targeted "
+                "reads. Writes <path>.card.md next to the file and returns the card. "
+                "An existing card is reused at no cost. Do not use it for small files."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Document to card (text, PDF, DOCX, XLSX, CSV)."},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "to_audio",
             "description": (
                 "Rewrite text for natural speech and synthesize it into an "

@@ -6,15 +6,13 @@ go through the fs gate (``_resolve``), so an agent cannot attach or read a
 file that its fs tools refuse.
 """
 import json
-import os
-import stat
 import tempfile
 from pathlib import Path
 
 from src.channels._render import render_html
 from src.channels.fastmail import FastmailError, build_client_from_env
 from src.config import AgentConfig
-from src.tools.fs_tools import _may_write, _resolve
+from src.tools.fs_tools import _resolve, read_bytes_checked
 
 
 def _split_addrs(value) -> list[str]:
@@ -31,25 +29,11 @@ def _fail(msg: str, hint: str = "") -> str:
 def _read_bytes(path: str, config: AgentConfig) -> bytes:
     """The bytes of a file the agent may use in a mail.
 
-    This process reads as root, so with isolation on (``config.run_as`` set) the
-    file must lie in the folders the agent may write to (its own, workspace,
-    uploads, attachments, the temporary folder): not ``.env``, a token or another
-    agent's data. Nothing is checked and then used by name: the file is opened
-    without following a link, and the place the open really landed is checked.
+    This process reads as root, so the file goes through the checked reader of the fs
+    tools: no link is followed, a refused root is refused, and with isolation on the
+    file must lie in the folders the agent may write to (``own_files``).
     """
-    resolved = _resolve(path, config).resolve()
-    if config.run_as is None:
-        return resolved.read_bytes()
-    fd = os.open(resolved, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise ValueError(f"{path} is not a regular file")
-        if not _may_write(Path(os.readlink(f"/proc/self/fd/{fd}")), config):
-            raise ValueError(f"{path} is outside the folders this agent may mail files from")
-        with os.fdopen(os.dup(fd), "rb") as f:
-            return f.read()
-    finally:
-        os.close(fd)
+    return read_bytes_checked(_resolve(path, config), config, own_files=True)
 
 
 async def exec_send_email(

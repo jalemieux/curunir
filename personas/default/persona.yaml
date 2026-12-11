@@ -20,4 +20,4 @@ keys:
   - FRED_API_KEY    # fred
   - WEBCAM_DEVICE   # webcam (a setting, not a secret)
   - WEBCAM_RESOLUTION
-  - LLM_API_KEY     # document-ingest, webcam: the provider key of MODEL (the shell can read it until it moves into a tool)
+  - LLM_API_KEY     # webcam: the provider key of MODEL (the shell can read it until webcam moves into a tool)

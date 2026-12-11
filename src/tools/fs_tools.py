@@ -251,7 +251,7 @@ def _gated_preview(path: Path, lines: list[str], size: int) -> str:
         f"[read gated: {path.name} is {len(lines)} lines / {size} bytes — "
         f"showing lines 1-{len(shown)}. Use offset/limit for a specific "
         f"range, grep to locate content, or create a document card for "
-        f"navigation: python skills/document-ingest/ingest.py {path} "
+        f"navigation: the document_ingest tool with path {path} "
         f"(document-ingest skill).]"
     )
 
@@ -379,6 +379,12 @@ def _write_refusal(path: Path, shown: str, config: AgentConfig) -> str | None:
 
 
 def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, make_parents: bool = False) -> int:
+    """Open ``path`` for writing inside the allow list; see ``_open_walked``."""
+    return _open_walked(path, shown, config, flags, lambda t: _may_write(t, config), make_parents)
+
+
+def _open_walked(path: Path, shown: str, config: AgentConfig, flags: int, allowed, make_parents: bool = False,
+                 refusal: str | None = None, single_link: bool = False) -> int:
     """Open ``path`` for writing without following any link, checking where it lands.
 
     The agent's shell can swap a symlink into a group-writable folder at any
@@ -391,7 +397,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
     """
     if path.name in ("", ".", ".."):
         raise ValueError(f"{shown} is not a file path")
-    deny = PermissionError(_outside(shown).removeprefix("Error: "))
+    deny = PermissionError((refusal or _outside(shown)).removeprefix("Error: "))
     cur = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         real = Path("/")
@@ -401,7 +407,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
             except FileNotFoundError:
                 if not make_parents:
                     raise
-                if not _may_write(real / part, config):
+                if not allowed(real / part):
                     raise deny
                 os.mkdir(part, 0o777, dir_fd=cur)
                 nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
@@ -409,7 +415,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
             cur = nxt
             real = real / part
         held = Path(os.readlink(f"/proc/self/fd/{cur}"))
-        if not _may_write(held / path.name, config):
+        if not allowed(held / path.name):
             raise deny
         # No O_TRUNC, and O_NONBLOCK so a pipe made by the shell cannot block this
         # process: truncate only once the descriptor is known to be a regular file.
@@ -418,7 +424,7 @@ def _open_for_write(path: Path, shown: str, config: AgentConfig, flags: int, mak
         if not stat.S_ISREG(st.st_mode):
             os.close(fd)
             raise PermissionError(f"{shown} is not a regular file")
-        if st.st_nlink > 1:   # a hard link may be another name for a file outside the list
+        if st.st_nlink > 1 and (single_link or flags & (os.O_WRONLY | os.O_RDWR)):   # a hard link may be another name for a file outside the list
             os.close(fd)
             raise PermissionError(f"{shown} has more than one hard link")
         os.set_blocking(fd, True)
@@ -470,6 +476,47 @@ def exec_edit(args: dict, config: AgentConfig) -> str:
         return f"Error: {e}"
 
 
+def _gate_active(config: AgentConfig) -> bool:
+    return bool(config.run_as is not None or config.refused_roots or config.refuse_env_files)
+
+
+def read_bytes_checked(path: Path, config: AgentConfig, *, own_files: bool = False) -> bytes:
+    """Read ``path`` as the fs tools would, but on an open file, so a link planted
+    in the agent's folder cannot lead the root process to a refused file.
+
+    With no gate in force (one agent, no refused roots) it is a plain read. Otherwise
+    the path is walked without following links, the real location is checked, and
+    the file must be a regular file. ``own_files`` (cards) also requires the
+    location to be one the agent may write.
+    """
+    if not _gate_active(config):
+        return path.read_bytes()
+
+    def allowed(target: Path) -> bool:
+        if _under_refused_root(target, config):
+            return False
+        return _may_write(target, config) if own_files and config.run_as is not None else True
+
+    fd = _open_walked(path, str(path), config, os.O_RDONLY, allowed,
+                      refusal=f"{path} is not a file this agent may read",
+                      single_link=own_files)   # a card is the agent's own file: a second name for another file is a trick
+    with os.fdopen(fd, "rb") as f:
+        return f.read()
+
+
+def write_text_checked(path: Path, text: str, config: AgentConfig, shown: str | None = None) -> None:
+    """Write ``text`` to ``path``, creating parent folders. With isolation on the
+    write goes through the checked open (the allow list, no link followed); a
+    caller that writes a model-chosen path as root uses this, not ``write_text``."""
+    if config.run_as is not None:
+        fd = _open_for_write(path, shown or str(path), config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
 def exec_write(args: dict, config: AgentConfig) -> str:
     """Write content to a file, creating parent dirs if needed."""
     try:
@@ -477,13 +524,7 @@ def exec_write(args: dict, config: AgentConfig) -> str:
         refusal = _write_refusal(path, args["file_path"], config) or _shared_state_refusal(path, args["file_path"], config)
         if refusal:
             return refusal
-        if config.run_as is not None:
-            fd = _open_for_write(path, args["file_path"], config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, make_parents=True)
-            with os.fdopen(fd, "w") as f:
-                f.write(args["content"])
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(args["content"])
+        write_text_checked(path, args["content"], config, args["file_path"])
         return f"Wrote {len(args['content'])} bytes to {args['file_path']}"
     except Exception as e:
         return f"Error: {e}"
