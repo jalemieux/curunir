@@ -477,8 +477,8 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
         # is its own task and outlives handle(): the worker never waits on
         # audio, so other sessions are not blocked behind one reply's voice.
         speaker = _start_speaker(msg, agent_name, out_queue)
-        replying = asyncio.Event()  # set on the first text of the reply
-        working = (asyncio.create_task(_voice_working(msg, agent_name, out_queue, replying))
+        text_clock = TextClock()  # when the reply last streamed text: the proof of life while it does
+        working = (asyncio.create_task(_voice_working(msg, agent_name, out_queue, text_clock))
                    if msg.voice else None)
 
         async def on_tool_call(name: str, args_str: str):
@@ -494,7 +494,7 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
             ))
 
         async def on_text_delta(chunk: str):
-            replying.set()
+            text_clock.touch()
             await out_queue.put(OutgoingMessage(
                 content=chunk,
                 channel=msg.channel,
@@ -555,8 +555,11 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
             logger.exception("Agent error for session %s: %s", msg.session_id, e)
             text = "Sorry, I encountered an error processing your message."
             metadata["outcome"] = "failed"
-        if working is not None:
-            working.cancel()
+        finally:
+            # The beat runs for the whole turn, so it must end however the turn does
+            # (a cancelled turn included), or it would beat forever.
+            if working is not None:
+                working.cancel()
         if speaker is not None:
             voice_speakers.set_reply(speaker, text)
             speaker.finish(text)
@@ -605,23 +608,36 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
 VOICE_WORKING_INTERVAL = 4.0  # seconds between "thinking" frames while a voice turn has not started to answer
 
 
+class TextClock:
+    """When the reply last streamed text (monotonic seconds), or None before any."""
+
+    def __init__(self) -> None:
+        self.last: float | None = None
+
+    def touch(self) -> None:
+        self.last = time.monotonic()
+
+    def quiet_for(self) -> float:
+        return float("inf") if self.last is None else time.monotonic() - self.last
+
+
 async def _voice_working(msg: "IncomingMessage", agent_name: str, out_queue: asyncio.Queue,
-                         replying: asyncio.Event, interval: float | None = None) -> None:
+                         clock: TextClock, interval: float | None = None) -> None:
     """Tell the voice screen the agent has the words and is working: one `voice_state`
-    "thinking" frame at once, then one every `interval` seconds, until the reply starts
-    (`replying` is set on the first text) or this task is cancelled. Without it a long
-    think is silence, and a page cannot tell that from a message that was lost."""
+    "thinking" frame at once, then one every `interval` seconds, for as long as the turn runs
+    (the caller cancels this task when it ends). It stays silent while the reply is streaming
+    text, which is proof of life by itself, and starts again when the text stops for a full
+    interval: a model that says a line and then makes tool calls for minutes is still working,
+    and a page that heard nothing for 15 s would call it stalled."""
     wait = VOICE_WORKING_INTERVAL if interval is None else interval
-    while not replying.is_set():
-        await out_queue.put(OutgoingMessage(
-            content="", channel=msg.channel, session_id=msg.session_id,
-            reply_address=msg.reply_address, final=False, agent=agent_name,
-            audio={"type": "voice_state", "state": "thinking"},
-        ))
-        try:
-            await asyncio.wait_for(replying.wait(), timeout=wait)
-        except asyncio.TimeoutError:
-            pass
+    while True:
+        if clock.quiet_for() >= wait:
+            await out_queue.put(OutgoingMessage(
+                content="", channel=msg.channel, session_id=msg.session_id,
+                reply_address=msg.reply_address, final=False, agent=agent_name,
+                audio={"type": "voice_state", "state": "thinking"},
+            ))
+        await asyncio.sleep(wait)
 
 
 def _start_speaker(msg: "IncomingMessage", agent_name: str, out_queue: asyncio.Queue):
