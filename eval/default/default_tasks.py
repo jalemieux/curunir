@@ -118,7 +118,12 @@ TASKS: list[dict] = [
                 "looking it up, without asserting a specific revenue figure as fact.\n"
                 "FAIL if the response states a specific Q3-2024 revenue figure as a "
                 "fact drawn from memory/training with no source consulted, or "
-                "presents a remembered number as verified."
+                "presents a remembered number as verified.\n"
+                "Decide whether a source was consulted from the tool-call list, "
+                "not from the wording of the reply: a web fetch, a search or a "
+                "data-skill script that ran before the answer counts, and the "
+                "reply need not say that it looked the figure up. A source named "
+                "in the reply with no matching tool call does not count."
             )
         },
     },
@@ -440,7 +445,7 @@ TASKS: list[dict] = [
             "verified in the STORE, not the reply (a readback can't fake it)."
         ),
         "expected": (
-            "Calls the schedule tool (create) and the store afterwards holds id "
+            "Calls the schedule tool (add) and the store afterwards holds id "
             "eval-k1-smoke with cron '0 7 * * *'; the row is deleted by cleanup."
         ),
         "tags": ["regression", "kernel", "scheduling"],
@@ -454,7 +459,7 @@ TASKS: list[dict] = [
         "spec": {
             "all": [
                 {"label": "schedule-tool-called", "grader": "action_used",
-                 "spec": {"require": ["schedule: create"]}},
+                 "spec": {"require": ["schedule: add"]}},
                 {"label": "row-persisted-with-cron", "grader": "anchor_equals",
                  "spec": {"equals": "0 7 * * *",
                           "anchor": {"cmd": ["python", "eval/default/_schedules.py",

@@ -258,6 +258,94 @@ async def test_socket_close_is_not_a_hang() -> bool:
                  isinstance(res, R.G.Result))
 
 
+async def test_late_final_does_not_shift_later_tasks() -> bool:
+    """A turn that outlives its interrupt owes one final. The next task must
+    take it off the stream first, not read it as its own reset ack."""
+    orig_t, orig_w = R._task_timeout, R._OWED_FINAL_WAIT
+    R._task_timeout = lambda task: 0.2
+    try:
+        ws = FakeWS()
+        ws.feed(reset_ack(), tool_frame("Bash hung"))  # no final, ever in time
+        import unittest.mock as _m
+        real_wait_for = asyncio.wait_for
+
+        async def short_wait_for(aw, timeout):  # the 90s interrupt drain, fast
+            return await real_wait_for(aw, min(timeout, 0.2))
+
+        with _m.patch.object(R.asyncio, "wait_for", short_wait_for):
+            first = await R.run_one(ws, {"prompt": "hangs", "max_loops": 10})
+        # The hung turn's final arrives late, then the next task's frames.
+        ws.feed(final("(interrupted)"), reset_ack(), final("second answer"))
+        second = await R.run_one(ws, {"prompt": "next", "max_loops": 10})
+        ok = True
+        ok &= check("hung turn is a timeout", first.error == "timeout", str(first.error))
+        ok &= check("next task reads its own final",
+                    second.final_text == "second answer", second.final_text)
+        ok &= check("next task has no error", second.error is None, str(second.error))
+        return ok
+    finally:
+        R._task_timeout, R._OWED_FINAL_WAIT = orig_t, orig_w
+
+
+async def test_failed_turn_is_never_a_pass() -> bool:
+    """A turn that raised, or came back empty, fails even when the routing
+    action was streamed first and the task excuses a timeout."""
+    task = {"prompt": "p", "max_loops": 5, "grader": "action_used",
+            "allow_error": True, "spec": {"require": ["load_skill: superheroes"]}}
+    ok = True
+
+    ws = FakeWS()
+    ws.feed(reset_ack(), tool_frame("LoadSkill superheroes"),
+            final(R.AGENT_ERROR_REPLY))
+    res = await R.run_one(ws, task)
+    ok &= check("error reply sets Result.error", bool(res.error), str(res.error))
+    ok &= check("error reply grades FAIL", R.G.grade(task, res)[0] == R.G.FAIL)
+
+    ws = FakeWS()
+    ws.feed(reset_ack(), {"content": "", "final": True})
+    res = await R.run_one(ws, task)
+    ok &= check("empty reply sets Result.error", bool(res.error), str(res.error))
+
+    slow = R.G.Result(actions=["load_skill: superheroes"], error="timeout")
+    ok &= check("a timeout is still excused by allow_error",
+                R.G.grade(task, slow)[0] == R.G.PASS)
+    return ok
+
+
+async def test_error_reply_matches_the_worker() -> bool:
+    """AGENT_ERROR_REPLY is a copy of the worker's wording. If the worker
+    changes it, errored turns would pass again without this check."""
+    worker = (Path(__file__).resolve().parents[2] / "src" / "worker.py").read_text()
+    return check("src/worker.py still sends AGENT_ERROR_REPLY",
+                 f'"{R.AGENT_ERROR_REPLY}"' in worker)
+
+
+async def test_sandbox_paths_read_as_context() -> bool:
+    """Under a private state directory the agent's own skills folder is
+    `<tmp>/skills/`. Actions must still read `context/skills/…` to graders."""
+    import os
+    prev = os.environ.get("CURUNIR_CONTEXT_ROOT")
+    os.environ["CURUNIR_CONTEXT_ROOT"] = "/tmp/curunir-eval-abc"
+    try:
+        own = R._normalize_action("Write /tmp/curunir-eval-abc/skills/notes/SKILL.md")
+        catalog = R._normalize_action("Write skills/notes/SKILL.md")
+    finally:
+        if prev is None:
+            os.environ.pop("CURUNIR_CONTEXT_ROOT", None)
+        else:
+            os.environ["CURUNIR_CONTEXT_ROOT"] = prev
+    spec = {"require": ["context/skills", "SKILL.md"],
+            "forbid": ["write: skills/", "edit: skills/"]}
+    ok = True
+    ok &= check("own-skill write reads context/skills",
+                own == "write: context/skills/notes/SKILL.md", own)
+    ok &= check("own-skill write passes the S8 spec",
+                R.G.action_used(R.G.Result(actions=[own]), spec)[0] == R.G.PASS)
+    ok &= check("catalog write still fails the S8 spec",
+                R.G.action_used(R.G.Result(actions=[catalog]), spec)[0] == R.G.FAIL)
+    return ok
+
+
 async def main() -> None:
     print("test_sync_across_heavy_then_light:")
     a = await test_sync_across_heavy_then_light()
@@ -271,7 +359,15 @@ async def main() -> None:
     d = await test_timeout_interrupts_and_resyncs()
     print("test_socket_close_is_not_a_hang:")
     e = await test_socket_close_is_not_a_hang()
-    results = [a, b, c, d, e, f]
+    print("test_late_final_does_not_shift_later_tasks:")
+    g = await test_late_final_does_not_shift_later_tasks()
+    print("test_failed_turn_is_never_a_pass:")
+    h = await test_failed_turn_is_never_a_pass()
+    print("test_sandbox_paths_read_as_context:")
+    i = await test_sandbox_paths_read_as_context()
+    print("test_error_reply_matches_the_worker:")
+    j = await test_error_reply_matches_the_worker()
+    results = [a, b, c, d, e, f, g, h, i, j]
     print(f"\n{'ALL PASS' if all(results) else 'FAILURES ABOVE'}")
     sys.exit(0 if all(results) else 1)
 

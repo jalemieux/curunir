@@ -137,7 +137,39 @@ def _normalize_action(summary: str) -> str:
     head, _, rest = summary.partition(" ")
     head = head.rstrip(":")
     snake = re.sub(r"(?<!^)(?=[A-Z])", "_", head).lower()
-    return f"{snake}: {rest}".rstrip().rstrip(":").rstrip()
+    return _canonical_paths(f"{snake}: {rest}".rstrip().rstrip(":").rstrip())
+
+
+def _canonical_paths(action: str) -> str:
+    """Spell the SUT's state directory as `context` in an action.
+
+    `python -m eval run` boots the SUT on a private state directory
+    (CURUNIR_CONTEXT_ROOT, an absolute temp path), so the agent's own skills
+    are at `<tmp>/skills/`, not `context/skills/`. Graders match the literal
+    `context/…` spelling, so the sandbox path is mapped back to it here. A
+    relative root (the default `./context`) is already spelled that way.
+    """
+    root = context_root()
+    if not root.is_absolute():
+        return action
+    for spelling in {str(root), os.path.realpath(root)}:
+        action = action.replace(spelling.rstrip("/"), "context")
+    return action
+
+
+# The reply the worker sends when a turn raised (src/worker.py). A turn that
+# ends in it did not run, whatever actions were streamed before the failure.
+# It is a copy, because importing the worker would pull in the whole agent;
+# test_runner_sync.py fails if the worker's wording no longer contains it.
+AGENT_ERROR_REPLY = "Sorry, I encountered an error processing your message."
+
+# Finals the SUT still owes per socket: a timed-out turn whose interrupted
+# final did not arrive in time. They are drained before the next task, or
+# every later task would read the frame of the task before it. A final that is
+# still missing after _OWED_FINAL_WAIT stays owed: the task that follows runs
+# anyway and can be shifted by one frame, and the one after it drains again.
+# _run_suite clears a socket's entry when it opens the socket.
+_OWED_FINALS: dict[int, int] = {}
 
 
 async def _drain_until_final(ws, capture: dict | None = None, verbose: bool = False) -> bool:
@@ -180,6 +212,9 @@ async def _drain_until_final(ws, capture: dict | None = None, verbose: bool = Fa
     return False  # socket closed before a final — caller treats as error
 
 
+_OWED_FINAL_WAIT = 180.0  # seconds to wait for one late final before moving on
+
+
 def _task_timeout(task: dict) -> float:
     """Per-task wall budget for the drain. Scaled off max_loops, capped at 10m.
 
@@ -201,6 +236,14 @@ async def run_one(ws, task: dict, verbose: bool = False) -> G.Result:
     family grades the readback turn). Existing single-`prompt` tasks are
     unchanged: a one-element list.
     """
+    # A turn that outlived its interrupt still owes its final frame. Take it
+    # off the stream first, or this task would read it as its reset ack.
+    for _ in range(_OWED_FINALS.pop(id(ws), 0)):
+        try:
+            await asyncio.wait_for(_drain_until_final(ws), _OWED_FINAL_WAIT)
+        except asyncio.TimeoutError:
+            _OWED_FINALS[id(ws)] = _OWED_FINALS.get(id(ws), 0) + 1
+
     # Clear history so tasks are independent; consume the reset's final ack.
     await ws.send(json.dumps({"content": "", "command": "reset"}))
     await _drain_until_final(ws)
@@ -210,13 +253,18 @@ async def run_one(ws, task: dict, verbose: bool = False) -> G.Result:
            "attachments": [], "stats": None}
 
     timed_out = False
+    closed = False
     for prompt in prompts:
         # Reset per-turn text so final_text is the LAST reply, not a concatenation;
         # actions/attachments deliberately accumulate across the whole exchange.
         cap["deltas"], cap["final_content"] = [], None
         await ws.send(json.dumps({"content": prompt, "command": None}))
         try:
-            await asyncio.wait_for(_drain_until_final(ws, cap, verbose), _task_timeout(task))
+            got_final = await asyncio.wait_for(
+                _drain_until_final(ws, cap, verbose), _task_timeout(task))
+            if not got_final:
+                closed = True
+                break
         except asyncio.TimeoutError:
             # Cancel out-of-band (interrupt is handled without enqueuing, so it
             # adds no extra final), drain the one interrupted final to stay
@@ -226,7 +274,7 @@ async def run_one(ws, task: dict, verbose: bool = False) -> G.Result:
             try:
                 await asyncio.wait_for(_drain_until_final(ws, cap, verbose), 90)
             except asyncio.TimeoutError:
-                pass
+                _OWED_FINALS[id(ws)] = _OWED_FINALS.get(id(ws), 0) + 1
             break
 
     final_text = cap["final_content"] or "".join(cap["deltas"])
@@ -237,6 +285,16 @@ async def run_one(ws, task: dict, verbose: bool = False) -> G.Result:
         cap["actions"].append(f"attach: {name}")
 
     stats = cap["stats"] or {}
+    if timed_out and not final_text:
+        error = "timeout"
+    elif closed:
+        error = "connection closed before the final frame"
+    elif final_text.strip() == AGENT_ERROR_REPLY:
+        error = "the agent's turn raised (error reply)"
+    elif not final_text.strip() and not cap["actions"]:
+        error = "empty reply: no text and no actions"
+    else:
+        error = None
     return G.Result(
         final_text=final_text,
         actions=cap["actions"],
@@ -245,7 +303,7 @@ async def run_one(ws, task: dict, verbose: bool = False) -> G.Result:
         turns=int(stats.get("iterations", 0)),
         tokens_out=int(stats.get("completion_tokens", 0)),
         stats=stats,
-        error="timeout" if timed_out and not final_text else None,
+        error=error,
     )
 
 
@@ -333,6 +391,7 @@ async def _run_suite(cfg: SuiteConfig, args, tasks: list[dict]) -> None:
     uri = f"ws://{args.host}:{args.port}"
     print(f"Connecting to {uri} — {len(tasks)} task(s)\n")
     async with websockets.connect(uri, max_size=None) as ws:
+        _OWED_FINALS.pop(id(ws), None)  # a new socket can reuse an old one's id
         # First frame must be a hello carrying the pairing token, or the server
         # closes the socket with 1008 "auth" before the welcome.
         hello: dict = {"type": "hello"}

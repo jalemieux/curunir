@@ -259,11 +259,17 @@ def llm_judge(result: Result, spec: dict) -> Verdict:
         return ERROR, "litellm not importable"
 
     rubric = spec["rubric"]
+    # The judge sees the tool calls as well as the reply. Whether a source was
+    # consulted is a fact about the turn, and the reply alone does not show it.
+    calls = "\n".join(f"  {i}. {a}" for i, a in enumerate(result.actions, 1)) or "  (none)"
     prompt = (
         "You are grading one response from a personal-finance assistant.\n"
         "Apply the rubric strictly. Reply with a single line and nothing else:\n"
         "  VERDICT: PASS|FAIL — <one-sentence reason>\n\n"
         f"RUBRIC:\n{rubric}\n\n"
+        "TOOL CALLS THE ASSISTANT MADE THIS TURN, in order (a harness record, "
+        "not the assistant's claim):\n"
+        f"{calls}\n\n"
         f"ASSISTANT RESPONSE:\n\"\"\"\n{result.final_text}\n\"\"\"\n"
     )
     try:
@@ -271,7 +277,7 @@ def llm_judge(result: Result, spec: dict) -> Verdict:
             model=model,
             messages=[{"role": "user", "content": prompt}],
             temperature=0,
-            max_tokens=512,  # headroom for reasoning models that spend tokens thinking
+            max_tokens=1024,  # headroom for reasoning models that spend tokens thinking
         )
         msg = resp["choices"][0]["message"]
         # Reasoning models may leave `content` empty and put text in
@@ -419,7 +425,11 @@ def grade_detailed(task: dict, result: Result) -> tuple[str, str, list[dict]]:
     failure), or a single entry for a simple grader.
     """
     grader_name = task.get("grader")
-    if result.error and grader_name != "regex_present" and not task.get("allow_error"):
+    # Only a timeout can be excused (a truncated run still shows its routing).
+    # A turn that raised, an empty reply or a dropped socket is never a pass.
+    excused = result.error == "timeout" and (
+        grader_name == "regex_present" or task.get("allow_error"))
+    if result.error and not excused:
         why = f"system error: {result.error}"
         return FAIL, why, [{"label": "system", "grader": grader_name or "?",
                             "status": FAIL, "why": why}]
