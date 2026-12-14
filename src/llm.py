@@ -39,6 +39,22 @@ def _env_float(name: str, default: float) -> float:
 # re-request instead of blocking on the provider's much longer idle limit.
 LLM_REQUEST_TIMEOUT = _env_float("LLM_REQUEST_TIMEOUT", 120.0)
 
+# The most tokens one reply may hold. A reasoning model spends its thinking from
+# this same budget, so a tight limit ends the call (finish_reason=length) before
+# any answer or tool call is written.
+LLM_MAX_OUTPUT_TOKENS = int(_env_float("LLM_MAX_OUTPUT_TOKENS", 32000))
+
+
+def max_output_tokens(model: str) -> int:
+    """The configured output limit, lowered to the model's own when LiteLLM knows it."""
+    try:
+        known = litellm.get_max_tokens(model)
+    except Exception:  # noqa: BLE001 - an unknown model is just not listed
+        known = None
+    if isinstance(known, int) and known > 0:
+        return min(LLM_MAX_OUTPUT_TOKENS, known)
+    return LLM_MAX_OUTPUT_TOKENS
+
 
 def _retryable_exception_types() -> tuple[type, ...]:
     """Resolve retryable litellm exception classes, version-safely.
@@ -303,7 +319,7 @@ async def call_llm(
     kwargs = {
         "model": model,
         "messages": messages,
-        "max_tokens": 16000,
+        "max_tokens": max_output_tokens(model),
         "num_retries": 0,  # disable LiteLLM's internal retries; we handle retries below
         "timeout": LLM_REQUEST_TIMEOUT,
     }

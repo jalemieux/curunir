@@ -842,8 +842,16 @@ class Agent:
                 # Empty response (no text, no tool_calls): a transient model
                 # glitch that otherwise kills the session. Retry the same call
                 # once; if still empty, append a "Continue." nudge and try once
-                # more before giving up.
-                if not response.tool_calls and not response.text:
+                # more before giving up. A reply cut off at the output limit
+                # (finish_reason=length) is not a glitch: the same request ends
+                # the same way, so it is not sent again.
+                def _empty(resp) -> bool:
+                    return not resp.tool_calls and not resp.text
+
+                def _retryable_empty(resp) -> bool:
+                    return _empty(resp) and resp.finish_reason != "length"
+
+                if _retryable_empty(response):
                     logger.warning(
                         "[%s] empty LLM response (finish_reason=%s); retrying",
                         sid, response.finish_reason,
@@ -852,7 +860,7 @@ class Agent:
                     if err is not None:
                         return _failed(err)
 
-                    if not response.tool_calls and not response.text:
+                    if _retryable_empty(response):
                         logger.warning(
                             "[%s] empty LLM response after retry (finish_reason=%s); nudging with 'Continue.'",
                             sid, response.finish_reason,
@@ -1027,7 +1035,14 @@ class Agent:
                 if attachments:
                     logger.info("[%s] agent done with attachment-only reply", sid)
                     return ""
-                logger.warning("[%s] LLM returned empty response", sid)
+                logger.warning(
+                    "[%s] LLM returned empty response (finish_reason=%s)", sid, response.finish_reason
+                )
+                if response.finish_reason == "length":
+                    return (
+                        "Error: the model reached its output limit before it wrote an answer. "
+                        "Ask again in smaller steps, or raise LLM_MAX_OUTPUT_TOKENS."
+                    )
                 return "Error: LLM returned empty response."
 
             logger.warning("[%s] iteration limit reached (%d)", sid, self.config.max_iterations)

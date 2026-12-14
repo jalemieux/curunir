@@ -315,6 +315,15 @@ class TestAgentHandle:
         # Empty triggers retry-then-nudge: 3 LLM calls before surfacing error.
         assert mock_call.await_count == 3
 
+    async def test_reply_cut_off_at_the_output_limit_is_not_sent_again(self, agent):
+        cut_off = LLMResponse(text=None, tool_calls=None, finish_reason="length")
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=cut_off) as mock_call:
+            result = await agent.handle("hello", "s1")
+        assert mock_call.await_count == 1
+        assert "output limit" in result
+        history = agent.sessions["s1"]
+        assert all(m.get("content") != "Continue." for m in history)
+
     async def test_empty_response_retries_once_and_recovers(self, agent):
         """A single transient empty response is retried and the second result is used."""
         empty = LLMResponse(text=None, tool_calls=None)
