@@ -159,11 +159,16 @@ def _canonical_paths(action: str) -> str:
 
 # The reply the worker sends when a turn raised (src/worker.py). A turn that
 # ends in it did not run, whatever actions were streamed before the failure.
+# It is a copy, because importing the worker would pull in the whole agent;
+# test_runner_sync.py fails if the worker's wording no longer contains it.
 AGENT_ERROR_REPLY = "Sorry, I encountered an error processing your message."
 
 # Finals the SUT still owes per socket: a timed-out turn whose interrupted
 # final did not arrive in time. They are drained before the next task, or
-# every later task would read the frame of the task before it.
+# every later task would read the frame of the task before it. A final that is
+# still missing after _OWED_FINAL_WAIT stays owed: the task that follows runs
+# anyway and can be shifted by one frame, and the one after it drains again.
+# _run_suite clears a socket's entry when it opens the socket.
 _OWED_FINALS: dict[int, int] = {}
 
 
@@ -386,6 +391,7 @@ async def _run_suite(cfg: SuiteConfig, args, tasks: list[dict]) -> None:
     uri = f"ws://{args.host}:{args.port}"
     print(f"Connecting to {uri} — {len(tasks)} task(s)\n")
     async with websockets.connect(uri, max_size=None) as ws:
+        _OWED_FINALS.pop(id(ws), None)  # a new socket can reuse an old one's id
         # First frame must be a hello carrying the pairing token, or the server
         # closes the socket with 1008 "auth" before the welcome.
         hello: dict = {"type": "hello"}

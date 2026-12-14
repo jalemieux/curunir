@@ -312,6 +312,14 @@ async def test_failed_turn_is_never_a_pass() -> bool:
     return ok
 
 
+async def test_error_reply_matches_the_worker() -> bool:
+    """AGENT_ERROR_REPLY is a copy of the worker's wording. If the worker
+    changes it, errored turns would pass again without this check."""
+    worker = (Path(__file__).resolve().parents[2] / "src" / "worker.py").read_text()
+    return check("src/worker.py still sends AGENT_ERROR_REPLY",
+                 f'"{R.AGENT_ERROR_REPLY}"' in worker)
+
+
 async def test_sandbox_paths_read_as_context() -> bool:
     """Under a private state directory the agent's own skills folder is
     `<tmp>/skills/`. Actions must still read `context/skills/…` to graders."""
@@ -357,7 +365,9 @@ async def main() -> None:
     h = await test_failed_turn_is_never_a_pass()
     print("test_sandbox_paths_read_as_context:")
     i = await test_sandbox_paths_read_as_context()
-    results = [a, b, c, d, e, f, g, h, i]
+    print("test_error_reply_matches_the_worker:")
+    j = await test_error_reply_matches_the_worker()
+    results = [a, b, c, d, e, f, g, h, i, j]
     print(f"\n{'ALL PASS' if all(results) else 'FAILURES ABOVE'}")
     sys.exit(0 if all(results) else 1)
 
