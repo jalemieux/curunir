@@ -283,10 +283,12 @@ def test_rewrite_interrupted_reply():
 # ---- the worker
 
 
-async def _voice_turn(agent_config, chunks, tts, *, voice=True, think=0.0):
+async def _voice_turn(agent_config, chunks, tts, *, voice=True, think=0.0, gap=0.0):
     async def fake_llm(*args, on_text_delta=None, **kwargs):
         await asyncio.sleep(think)  # the model thinking before its first word
-        for c in chunks:
+        for n, c in enumerate(chunks):
+            if n:
+                await asyncio.sleep(gap)  # tool calls between two pieces of text
             await on_text_delta(c)
         return LLMResponse(text="".join(chunks), tool_calls=None)
 
@@ -427,16 +429,41 @@ async def test_text_turn_never_says_working(agent_config):
     assert not any(f.audio for f in frames)
 
 
-async def test_working_repeats_until_the_reply_starts():
-    from src.worker import _voice_working
+async def test_working_beats_until_text_flows_and_again_when_it_stops():
+    from src.worker import TextClock, _voice_working
 
     q: asyncio.Queue = asyncio.Queue()
-    replying = asyncio.Event()
+    clock = TextClock()
     msg = IncomingMessage(content="hi", channel="portal", session_id="s1", reply_address={}, voice=True)
-    task = asyncio.create_task(_voice_working(msg, "default", q, replying, interval=0.02))
-    await asyncio.sleep(0.11)
-    seen_while_waiting = q.qsize()
-    replying.set()
-    await asyncio.wait_for(task, timeout=1)  # it ends by itself once the reply starts
-    assert seen_while_waiting >= 3
-    assert q.qsize() == seen_while_waiting  # and sends nothing after
+    task = asyncio.create_task(_voice_working(msg, "default", q, clock, interval=0.05))
+    try:
+        await asyncio.sleep(0.18)
+        before_text = q.qsize()
+        assert before_text >= 3                       # beating while nothing has streamed
+
+        for _ in range(8):                            # text keeps flowing: no beats
+            clock.touch()
+            await asyncio.sleep(0.02)
+        flowing = q.qsize() - before_text
+        assert flowing <= 1                           # at most the beat already due when the text began
+
+        await asyncio.sleep(0.25)                     # a quiet stretch (tool calls): beats again
+        assert q.qsize() - before_text - flowing >= 3
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    sent = q.qsize()
+    await asyncio.sleep(0.1)
+    assert q.qsize() == sent                          # and nothing after the turn ends
+
+
+async def test_a_turn_that_speaks_then_works_for_a_long_time_keeps_beating(agent_config, monkeypatch):
+    """The reported case (#807): a line of text, then a long stretch of tool calls, then the answer."""
+    import src.worker as worker
+    monkeypatch.setattr(worker, "VOICE_WORKING_INTERVAL", 0.05)
+    agent, frames = await _voice_turn(agent_config, ["One moment. ", "Done."], FakeTTS(), gap=0.4)
+    first_text = next(i for i, f in enumerate(frames) if f.delta)
+    second_text = max(i for i, f in enumerate(frames) if f.delta)
+    beats_in_the_gap = [f for f in frames[first_text:second_text]
+                        if f.audio and f.audio.get("state") == "thinking"]
+    assert len(beats_in_the_gap) >= 4
