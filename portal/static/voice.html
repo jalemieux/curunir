@@ -322,7 +322,7 @@ function startVoice() { voice.autoTalk = true; voiceOn(); }
 function keepWaiting() { voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now(), resumed: !!(voice.wait && voice.wait.resumed) }; show({ k: "thinking" }); }
 function stopThinking() { voice.inTurn = false; voiceInterrupt(); show(readyView()); }
 function interruptSpeech() { voice.inTurn = false; voiceInterrupt(); show(readyView()); }
-// The speech ended: Ready, unless the agent is still working on this turn (its beat is fresh).
+// The speech ended (last slice played, or a "ready" frame while speaking): Ready, unless the agent is still working on this turn (its beat is fresh).
 function afterSpeech() {
   const sinceBeatMs = voice.lastBeatAt ? Date.now() - voice.lastBeatAt : Infinity;
   if (settleView({ inTurn: voice.inTurn, sinceBeatMs }) === "waiting") enterWaiting(); else show(readyView());
@@ -451,7 +451,7 @@ function voiceState(msg) {
     // The agent repeats this about every 4 s while it works: the beat the screen counts on.
     voice.lastBeatAt = Date.now();
     if (view.k === "thinking" && voice.wait) { voice.wait.beatSeen = true; voice.wait.lastBeat = Date.now(); paint(); }
-    else if (resumeOnBeat({ inTurn: voice.inTurn, viewKind: view.k })) enterWaiting();   // "ready" came when the speaker stopped, not when the turn did
+    else if (resumeOnBeat({ inTurn: voice.inTurn, viewKind: view.k })) enterWaiting();   // Ready came when the first line ended, not when the turn did
     return;
   }
   if (msg.state === "transcribing") return;   // the screen already says it is sending
