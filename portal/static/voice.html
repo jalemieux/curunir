@@ -86,8 +86,9 @@
 const $ = (id) => document.getElementById(id);
 const el = { orb: $("orb"), state: $("state"), sub: $("sub"), steps: $("steps"), you: $("you"), reply: $("reply"), timing: $("timing"),
              main: $("main"), second: $("second"), end: $("end") };
-const { foldCaption, timingLine, playbackDone, waitStage } = window.VoiceScreen || {
+const { foldCaption, timingLine, playbackDone, waitStage, settleView, resumeOnBeat, resumedWait } = window.VoiceScreen || {
   foldCaption: (c) => c || { text: "", segment: null }, timingLine: () => [], playbackDone: () => true, waitStage: () => "working",
+  settleView: () => "ready", resumeOnBeat: () => false, resumedWait: () => ({ state: "Still working", sub: "" }),
 };
 const VOICE_READY_TIMEOUT_MS = 10000; // an agent without the voice release never answers voice_on
 const TRANSCRIPT_TIMEOUT_MS = 20000;  // after "Done, send": no transcript means the words did not arrive
@@ -115,7 +116,9 @@ const voice = {
   pendingResend: null,  // heard words to send as soon as voice is on again
   autoTalk: false,      // start listening as soon as the agent says ready (the first tap did "Start voice")
   sendTimer: null,
-  wait: null,           // {start, beatSeen, lastBeat} while a reply is awaited
+  wait: null,           // {start, beatSeen, lastBeat, resumed} while a reply is awaited; resumed: after a first spoken line
+  inTurn: false,        // a heard request has no final answer yet: the agent may speak again
+  lastBeatAt: 0,        // when the agent's "thinking" beat last arrived
 };
 
 // === socket ===
@@ -165,6 +168,7 @@ const SQUARE = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="tru
 
 function show(v) {
   view = v;
+  if (v.k === "idle" || v.k === "loading" || v.k === "listening" || v.k === "lost") voice.inTurn = false;
   clearInterval(tickTimer); tickTimer = null;
   if (v.k === "thinking") tickTimer = setInterval(paint, 500);
   paint();
@@ -230,8 +234,12 @@ function paint() {
         second = { label: "Keep waiting", act: keepWaiting };
       } else {
         orb = "thinking";
-        state = secs < 10 ? "Got it" : "Still thinking";
-        sub = secs < 10 ? "The agent has your message. " + clock : clock + " so far. Your message is safe." + (stage === "slow" ? " Some answers take a minute or more." : "");
+        if (w.resumed) {
+          ({ state, sub } = resumedWait({ clock, slow: stage === "slow" }));
+        } else {
+          state = secs < 10 ? "Got it" : "Still thinking";
+          sub = secs < 10 ? "The agent has your message. " + clock : clock + " so far. Your message is safe." + (stage === "slow" ? " Some answers take a minute or more." : "");
+        }
         stepsFor("ok", "ok", "now");
         btn = { label: "Stop", icon: SQUARE, cls: "stop", act: stopThinking };
       }
@@ -311,9 +319,19 @@ function renderTiming() {
 function toChat() { location.href = "/"; }
 function endScreen() { voiceOff(); }
 function startVoice() { voice.autoTalk = true; voiceOn(); }
-function keepWaiting() { voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now() }; show({ k: "thinking" }); }
-function stopThinking() { voiceInterrupt(); show(readyView()); }
-function interruptSpeech() { voiceInterrupt(); show(readyView()); }
+function keepWaiting() { voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now(), resumed: !!(voice.wait && voice.wait.resumed) }; show({ k: "thinking" }); }
+function stopThinking() { voice.inTurn = false; voiceInterrupt(); show(readyView()); }
+function interruptSpeech() { voice.inTurn = false; voiceInterrupt(); show(readyView()); }
+// The speech ended (last slice played, or a "ready" frame while speaking): Ready, unless the turn
+// is still open (its final text frame has not arrived).
+function afterSpeech() {
+  if (settleView({ inTurn: voice.inTurn }) === "waiting") enterWaiting(); else show(readyView());
+}
+function enterWaiting() {
+  // beatSeen only if a beat came in this turn: with none, the stall rule for an agent that sends no beat applies.
+  voice.wait = { start: Date.now(), beatSeen: voice.lastBeatAt > 0, lastBeat: Date.now(), resumed: true };   // the clock for "beats stopped" restarts here: text was streaming, so no beat is due
+  show({ k: "thinking" });
+}
 // Resend what the agent heard as a text turn spoken back. It can repeat a request the agent is
 // still working on; the screen says so before offering it.
 function askAgain() {
@@ -323,6 +341,7 @@ function askAgain() {
 }
 function resendHeard() {
   send({ content: voice.heard, voice: true });
+  voice.inTurn = true; voice.lastBeatAt = 0;
   voice.caption = null; el.reply.textContent = "";
   voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now() };
   show({ k: "thinking" });
@@ -353,7 +372,7 @@ async function voiceOn() {
       if (m.type === "played") {
         voice.lastPlayedSeq = Math.max(voice.lastPlayedSeq, m.seq);
         if (view.k === "speaking" && playbackDone({ closed: voice.audioClosed, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) {
-          show(readyView());
+          afterSpeech();
         }
       }
       if (m.type === "playback_start" && voice.t0 !== null) {
@@ -431,14 +450,17 @@ function voiceState(msg) {
   if (msg.state === "listening" && voice.serverVad) { voiceInterrupt(); show({ k: "listening" }); return; }
   if (msg.state === "thinking") {
     // The agent repeats this about every 4 s while it works: the beat the screen counts on.
+    voice.lastBeatAt = Date.now();
     if (view.k === "thinking" && voice.wait) { voice.wait.beatSeen = true; voice.wait.lastBeat = Date.now(); paint(); }
+    else if (resumeOnBeat({ inTurn: voice.inTurn, viewKind: view.k })) enterWaiting();   // Ready came when the first line ended, not when the turn did
     return;
   }
   if (msg.state === "transcribing") return;   // the screen already says it is sending
   if (msg.state === "ready") {
     if (view.k === "speaking" && !playbackDone({ closed: voice.audioClosed, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) return;
     if (view.k === "sending" || view.k === "listening" || view.k === "lost") return;
-    show(readyView());
+    if (view.k === "thinking" && voice.wait && voice.wait.resumed) return;   // still working on the turn
+    if (view.k === "speaking") afterSpeech(); else show(readyView());
   }
 }
 
@@ -451,12 +473,14 @@ function voiceTranscript(msg) {
   if (!msg.text) { show({ k: "lost", why: "nothing" }); return; }
   voice.heard = msg.text;
   voice.caption = null; el.reply.textContent = "";
+  voice.inTurn = true; voice.lastBeatAt = 0;
   voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now() };
   show({ k: "thinking" });
 }
 
 function voiceText(msg) {
   if (!voice.on || (!msg.delta && !msg.final)) return;
+  if (msg.final) voice.inTurn = false;   // the turn's last text: whatever is still being spoken is the end of it
   voice.caption = foldCaption(voice.caption, msg);
   el.reply.textContent = voice.caption.text;
 }
@@ -479,9 +503,10 @@ function voiceAudio(msg) {
     // Synthesis is over; the phone's speaker is not. Stay in speaking until the last slice
     // has played (the worklet reports each one), unless the turn was stopped.
     voice.audioClosed = true;
-    if (msg.stopped) voiceClearPlayback();
+    if (msg.stopped) { voiceClearPlayback(); voice.inTurn = false; }
     if (msg.stages) { voice.stages = msg.stages; renderTiming(); }
-    if (msg.stopped || playbackDone({ closed: true, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) show(readyView());
+    if (msg.stopped) show(readyView());
+    else if (playbackDone({ closed: true, lastDataSeq: voice.lastDataSeq, playedSeq: voice.lastPlayedSeq })) afterSpeech();
   }
 }
 function voiceClearPlayback() { voice.playerNode?.port.postMessage({ type: "clear" }); }

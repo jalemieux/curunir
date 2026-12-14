@@ -51,7 +51,28 @@
     return "working";
   }
 
-  const api = { foldCaption, timingLine, playbackDone, waitStage };
+  // The agent says a first line, then works on tools and answers later as a new spoken turn. The
+  // page goes to Ready when the first line's audio ends (the closing audio frame, once the last
+  // slice has played), which can be before the turn is over. The turn is over when its final text
+  // frame arrives, so until then the screen shows the waiting view, not Ready (#807).
+  // After the speech ends: "waiting" while the turn is open, else "ready".
+  function settleView({ inTurn = false } = {}) {
+    return inTurn ? "waiting" : "ready";
+  }
+  // A beat that arrives on the Ready screen of an open turn takes the screen back to waiting.
+  function resumeOnBeat({ inTurn = false, viewKind = "" } = {}) {
+    return inTurn && viewKind === "ready";
+  }
+  // The words of the waiting view after a first spoken line. `clock` is "12 s" or "2 min".
+  function resumedWait({ clock = "", slow = false } = {}) {
+    return {
+      state: "Still working",
+      sub: "The agent said its first line and is still working. The answer will be spoken when it is ready. " + clock + " so far."
+        + (slow ? " Some answers take a minute or more." : ""),
+    };
+  }
+
+  const api = { foldCaption, timingLine, playbackDone, waitStage, settleView, resumeOnBeat, resumedWait };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.VoiceScreen = api;
 })(typeof window !== "undefined" ? window : globalThis);
