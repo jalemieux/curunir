@@ -322,13 +322,14 @@ function startVoice() { voice.autoTalk = true; voiceOn(); }
 function keepWaiting() { voice.wait = { start: Date.now(), beatSeen: false, lastBeat: Date.now(), resumed: !!(voice.wait && voice.wait.resumed) }; show({ k: "thinking" }); }
 function stopThinking() { voice.inTurn = false; voiceInterrupt(); show(readyView()); }
 function interruptSpeech() { voice.inTurn = false; voiceInterrupt(); show(readyView()); }
-// The speech ended (last slice played, or a "ready" frame while speaking): Ready, unless the agent is still working on this turn (its beat is fresh).
+// The speech ended (last slice played, or a "ready" frame while speaking): Ready, unless the turn
+// is still open (its final text frame has not arrived).
 function afterSpeech() {
-  const sinceBeatMs = voice.lastBeatAt ? Date.now() - voice.lastBeatAt : Infinity;
-  if (settleView({ inTurn: voice.inTurn, sinceBeatMs }) === "waiting") enterWaiting(); else show(readyView());
+  if (settleView({ inTurn: voice.inTurn }) === "waiting") enterWaiting(); else show(readyView());
 }
 function enterWaiting() {
-  voice.wait = { start: Date.now(), beatSeen: true, lastBeat: Date.now(), resumed: true };
+  // beatSeen only if a beat came in this turn: with none, the stall rule for an agent that sends no beat applies.
+  voice.wait = { start: Date.now(), beatSeen: voice.lastBeatAt > 0, lastBeat: Date.now(), resumed: true };   // the clock for "beats stopped" restarts here: text was streaming, so no beat is due
   show({ k: "thinking" });
 }
 // Resend what the agent heard as a text turn spoken back. It can repeat a request the agent is
@@ -479,6 +480,7 @@ function voiceTranscript(msg) {
 
 function voiceText(msg) {
   if (!voice.on || (!msg.delta && !msg.final)) return;
+  if (msg.final) voice.inTurn = false;   // the turn's last text: whatever is still being spoken is the end of it
   voice.caption = foldCaption(voice.caption, msg);
   el.reply.textContent = voice.caption.text;
 }

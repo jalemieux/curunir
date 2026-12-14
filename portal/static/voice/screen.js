@@ -53,12 +53,11 @@
 
   // The agent says a first line, then works on tools and answers later as a new spoken turn. The
   // page goes to Ready when the first line's audio ends (the closing audio frame, once the last
-  // slice has played), which can be before the turn is over. While a turn is open and the agent's
-  // "thinking" beat is still arriving, the screen shows the waiting view, not Ready (#807).
-  const BEAT_FRESH_MS = 6000;   // the beat comes about every 4 s
-  // After the speech ends: "waiting" if the beat is fresh in an open turn, else "ready".
-  function settleView({ inTurn = false, sinceBeatMs = Infinity } = {}) {
-    return inTurn && sinceBeatMs <= BEAT_FRESH_MS ? "waiting" : "ready";
+  // slice has played), which can be before the turn is over. The turn is over when its final text
+  // frame arrives, so until then the screen shows the waiting view, not Ready (#807).
+  // After the speech ends: "waiting" while the turn is open, else "ready".
+  function settleView({ inTurn = false } = {}) {
+    return inTurn ? "waiting" : "ready";
   }
   // A beat that arrives on the Ready screen of an open turn takes the screen back to waiting.
   function resumeOnBeat({ inTurn = false, viewKind = "" } = {}) {

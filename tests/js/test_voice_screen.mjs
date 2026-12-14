@@ -39,11 +39,8 @@ assert.equal(waitStage({ elapsedMs: 180000, beatSeen: false }), "stalled");     
 assert.equal(waitStage(), "working");
 
 // After the first spoken line (#807): the worker's "ready" comes when the speaker stops, not when the turn ends.
-assert.equal(settleView({ inTurn: true, sinceBeatMs: 2000 }), "waiting");    // the beat is fresh: still working
-assert.equal(settleView({ inTurn: true, sinceBeatMs: 6000 }), "waiting");
-assert.equal(settleView({ inTurn: true, sinceBeatMs: 6001 }), "ready");      // the beat stopped: the turn is over
-assert.equal(settleView({ inTurn: true }), "ready");                          // no beat ever seen
-assert.equal(settleView({ inTurn: false, sinceBeatMs: 1000 }), "ready");     // the person stopped or interrupted
+assert.equal(settleView({ inTurn: true }), "waiting");     // the turn is open: its final text has not come
+assert.equal(settleView({ inTurn: false }), "ready");      // the final text came, or the person stopped or interrupted
 assert.equal(settleView(), "ready");
 assert.equal(resumeOnBeat({ inTurn: true, viewKind: "ready" }), true);        // a beat on Ready brings the waiting view back
 assert.equal(resumeOnBeat({ inTurn: false, viewKind: "ready" }), false);      // after Stop or Interrupt a late beat does not
