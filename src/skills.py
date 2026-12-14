@@ -211,12 +211,24 @@ def load_skill(
 
     `paths` (``AgentConfig.path_vars``) renders the ``{{context}}`` /
     ``{{shared}}`` placeholders; ``None`` renders the legacy layout.
+
+    The text ends with a line naming the skill's directory, as the registry holds
+    it: a skill's files (``references/...``, scripts) sit next to its SKILL.md, and
+    a model told only "in this skill's directory" looks in the wrong folder. The
+    line goes last, not first, because the frontmatter must stay at the start
+    (``parse_frontmatter`` and the agent's ``tools:`` unlock read it from here).
     """
     registry = load_registry(skill_dirs, allowlist)
     skill = registry.get(name)
     if skill is None:
         return f"Skill not found: {name}"
-    return render_paths(skill.path.read_text(), paths)
+    text = render_paths(skill.path.read_text(), paths)
+    return f"{text.rstrip()}\n\n{skill_dir_line(skill)}\n"
+
+
+def skill_dir_line(skill: "Skill") -> str:
+    return (f"This skill's directory: {skill.path.parent}/. "
+            "Relative paths in it, such as `references/patterns.md`, are inside that directory.")
 
 
 def parse_frontmatter(text: str) -> dict:

@@ -68,7 +68,7 @@ def test_legacy_render_of_every_catalog_skill_is_byte_identical_to_literals():
     for name, skill in registry.items():
         raw = skill.path.read_text()
         expected = _PLACEHOLDER.sub(lambda m: "context", raw)
-        assert load_skill(name, [SKILLS]) == expected, name
+        assert load_skill(name, [SKILLS]).rsplit("\n\nThis skill's directory:", 1)[0] == expected.rstrip(), name
         assert "{{context}}" not in expected and "{{shared}}" not in expected
 
 

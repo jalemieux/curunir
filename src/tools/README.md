@@ -104,7 +104,7 @@ PDF limitations: scanned/image-based PDFs return an explicit OCR-not-supported m
 
 ### Load Skill (`skill_tool.py`)
 
-Thin wrapper around `src.skills.load_skill()` — reads `skills/{name}/SKILL.md` and returns its full content.
+Thin wrapper around `src.skills.load_skill()` — reads `skills/{name}/SKILL.md` and returns its full content. The result ends with a line naming the skill's directory (so `references/...` paths resolve); the frontmatter stays first.
 
 ### Delegate (`delegate.py`)
 
