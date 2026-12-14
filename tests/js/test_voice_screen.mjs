@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { foldCaption, timingLine, playbackDone, waitStage } = require("../../portal/static/voice/screen.js");
+const { foldCaption, timingLine, playbackDone, waitStage, settleView, resumeOnBeat, resumedWait } = require("../../portal/static/voice/screen.js");
 
 // captions fold like the chat does
 let c = foldCaption(null, { delta: true, content: "Two things", segment: 0 });
@@ -37,3 +37,21 @@ assert.equal(waitStage({ elapsedMs: 20000, beatSeen: true, sinceBeatMs: 15000 })
 assert.equal(waitStage({ elapsedMs: 100000, beatSeen: false }), "slow");                      // no signal ever: not red early
 assert.equal(waitStage({ elapsedMs: 180000, beatSeen: false }), "stalled");                  // no signal and 3 minutes
 assert.equal(waitStage(), "working");
+
+// After the first spoken line (#807): the worker's "ready" comes when the speaker stops, not when the turn ends.
+assert.equal(settleView({ inTurn: true, sinceBeatMs: 2000 }), "waiting");    // the beat is fresh: still working
+assert.equal(settleView({ inTurn: true, sinceBeatMs: 6000 }), "waiting");
+assert.equal(settleView({ inTurn: true, sinceBeatMs: 6001 }), "ready");      // the beat stopped: the turn is over
+assert.equal(settleView({ inTurn: true }), "ready");                          // no beat ever seen
+assert.equal(settleView({ inTurn: false, sinceBeatMs: 1000 }), "ready");     // the person stopped or interrupted
+assert.equal(settleView(), "ready");
+assert.equal(resumeOnBeat({ inTurn: true, viewKind: "ready" }), true);        // a beat on Ready brings the waiting view back
+assert.equal(resumeOnBeat({ inTurn: false, viewKind: "ready" }), false);      // after Stop or Interrupt a late beat does not
+assert.equal(resumeOnBeat({ inTurn: true, viewKind: "listening" }), false);   // never over the person talking
+assert.equal(resumeOnBeat({ inTurn: true, viewKind: "speaking" }), false);
+assert.deepEqual(resumedWait({ clock: "12 s" }), {
+  state: "Still working",
+  sub: "The agent said its first line and is still working. The answer will be spoken when it is ready. 12 s so far.",
+});
+assert.ok(resumedWait({ clock: "40 s", slow: true }).sub.endsWith("Some answers take a minute or more."));
+console.log("voice screen tests ok (waiting after a first line)");

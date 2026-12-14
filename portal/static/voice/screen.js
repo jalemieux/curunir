@@ -51,7 +51,29 @@
     return "working";
   }
 
-  const api = { foldCaption, timingLine, playbackDone, waitStage };
+  // The agent says a first line, then works on tools and answers later as a new spoken turn. The
+  // worker's "ready" comes when its speaker finishes (src/voice/listener.py), not when the turn
+  // ends, so the screen cannot trust it: while a turn is open and the agent's "thinking" beat is
+  // still arriving, the screen shows the waiting view, not Ready (#807).
+  const BEAT_FRESH_MS = 6000;   // the beat comes about every 4 s
+  // After the speech ends: "waiting" if the beat is fresh in an open turn, else "ready".
+  function settleView({ inTurn = false, sinceBeatMs = Infinity } = {}) {
+    return inTurn && sinceBeatMs <= BEAT_FRESH_MS ? "waiting" : "ready";
+  }
+  // A beat that arrives on the Ready screen of an open turn takes the screen back to waiting.
+  function resumeOnBeat({ inTurn = false, viewKind = "" } = {}) {
+    return inTurn && viewKind === "ready";
+  }
+  // The words of the waiting view after a first spoken line. `clock` is "12 s" or "2 min".
+  function resumedWait({ clock = "", slow = false } = {}) {
+    return {
+      state: "Still working",
+      sub: "The agent said its first line and is still working. The answer will be spoken when it is ready. " + clock + " so far."
+        + (slow ? " Some answers take a minute or more." : ""),
+    };
+  }
+
+  const api = { foldCaption, timingLine, playbackDone, waitStage, settleView, resumeOnBeat, resumedWait };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.VoiceScreen = api;
 })(typeof window !== "undefined" ? window : globalThis);
