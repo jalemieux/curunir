@@ -800,3 +800,19 @@ async def test_describe_image_sends_no_provider_unless_one_is_given_or_off_openr
     assert "extra_body" not in await _describe_kwargs(tmp_path, "openrouter/google/gemini-3.8-flash")
     assert "extra_body" not in await _describe_kwargs(tmp_path, "gemini/gemini-3.8-flash", openrouter_provider="x")
     assert "api_base" not in await _describe_kwargs(tmp_path, "openrouter/a/b")
+
+
+def test_max_output_tokens_is_the_setting_lowered_to_the_models_own_limit(monkeypatch):
+    from src import llm
+
+    monkeypatch.setattr(llm, "LLM_MAX_OUTPUT_TOKENS", 32000)
+    monkeypatch.setattr(llm.litellm, "get_max_tokens", lambda model: 8192)
+    assert llm.max_output_tokens("small") == 8192
+    monkeypatch.setattr(llm.litellm, "get_max_tokens", lambda model: 128000)
+    assert llm.max_output_tokens("large") == 32000
+
+    def unknown(model):
+        raise Exception("not mapped")
+
+    monkeypatch.setattr(llm.litellm, "get_max_tokens", unknown)
+    assert llm.max_output_tokens("unlisted") == 32000
