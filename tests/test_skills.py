@@ -16,6 +16,11 @@ from src.skills import (
 )
 
 
+
+def _text(out: str) -> str:
+    """A loaded skill without the directory line at its end."""
+    return out.rsplit("\n\nThis skill's directory:", 1)[0]
+
 class TestParseFrontmatter:
     def test_valid_frontmatter(self):
         text = "---\nname: my-skill\ndescription: Do something\n---\n\n# Body"
@@ -102,7 +107,7 @@ class TestLoadSkill:
         skill_dir.mkdir()
         body = "---\nname: my-skill\ndescription: test\n---\n\n# My Skill\nInstructions."
         (skill_dir / "SKILL.md").write_text(body)
-        assert load_skill("my-skill", [tmp_path]) == body
+        assert _text(load_skill("my-skill", [tmp_path])) == body
 
     def test_missing_skill(self, tmp_path):
         assert "not found" in load_skill("nonexistent", [tmp_path]).lower()
@@ -141,7 +146,7 @@ class TestHiddenFlag:
 
     def test_hidden_still_loadable(self, tmp_path):
         path = _write_skill(tmp_path, "newthing", "hidden desc", hidden=True)
-        assert load_skill("newthing", [tmp_path]) == path.read_text()
+        assert _text(load_skill("newthing", [tmp_path])) == path.read_text().rstrip()
 
     def test_hidden_defaults_false(self, tmp_path):
         _write_skill(tmp_path, "plain", "agent desc")
@@ -200,7 +205,7 @@ class TestMultipleDirs:
         sys_path = _write_skill(sys_dir, "clash", "system version")
         _write_skill(user_dir, "clash", "user version")
 
-        assert load_skill("clash", [sys_dir, user_dir]) == sys_path.read_text()
+        assert _text(load_skill("clash", [sys_dir, user_dir])) == sys_path.read_text().rstrip()
 
     def test_load_user_skill_when_no_collision(self, tmp_path):
         sys_dir = tmp_path / "system"
@@ -209,7 +214,7 @@ class TestMultipleDirs:
         user_dir.mkdir()
         user_path = _write_skill(user_dir, "journal", "user: journaling")
 
-        assert load_skill("journal", [sys_dir, user_dir]) == user_path.read_text()
+        assert _text(load_skill("journal", [sys_dir, user_dir])) == user_path.read_text().rstrip()
 
     def test_load_unknown_returns_not_found(self, tmp_path):
         sys_dir = tmp_path / "system"
@@ -564,3 +569,33 @@ class TestRenderPaths:
             "---\nname: ledger\ndescription: d\n---\n{{context}}/memory/l.md\n"
         )
         assert "context/memory/l.md" in load_skill("ledger", [tmp_path])
+
+
+class TestSkillDirectoryLine:
+    """load_skill says where the skill lives (issue 811)."""
+
+    def test_the_result_names_the_skills_directory_once_at_the_end(self, tmp_path):
+        d = tmp_path / "humanizer"
+        d.mkdir()
+        (d / "SKILL.md").write_text("---\nname: humanizer\ndescription: d\n---\nRead references/patterns.md in this skill's directory.\n")
+        out = load_skill("humanizer", [tmp_path])
+        assert out.count("This skill's directory:") == 1
+        assert out.rstrip().endswith(f"{d}/. Relative paths in it, such as `references/patterns.md`, are inside that directory.")
+
+    def test_the_frontmatter_still_parses_from_the_result(self, tmp_path):
+        d = tmp_path / "mailer"
+        d.mkdir()
+        (d / "SKILL.md").write_text("---\nname: mailer\ndescription: d\ntools: send_email\n---\nBody.\n")
+        out = load_skill("mailer", [tmp_path])
+        assert out.startswith("---") and parse_frontmatter(out)["tools"] == "send_email"
+        from src.agent.agent import _parse_skill_tools
+        assert list(_parse_skill_tools(out)) == ["send_email"]
+
+    def test_every_catalog_skill_gets_its_own_directory(self):
+        from src.skills import load_registry
+        skills = Path(__file__).resolve().parents[1] / "skills"
+        for name, skill in load_registry([skills]).items():
+            assert f"directory: {skill.path.parent}/." in load_skill(name, [skills]), name
+
+    def test_not_found_and_hidden_by_allowlist_say_nothing_about_a_directory(self, tmp_path):
+        assert "directory" not in load_skill("nope", [tmp_path])
