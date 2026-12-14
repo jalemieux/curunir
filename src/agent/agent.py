@@ -431,14 +431,18 @@ class Agent:
         self._corpus_stamps[session_id] = stamp
         return prompt
 
-    def forget_session(self, session_id: str) -> list[dict] | None:
+    def forget_session(self, session_id: str, keep_tools: bool = False) -> list[dict] | None:
         """Drop a session's in-memory state and return its history, if any.
 
         Used when a conversation is cleared: the frozen system prompt and the
         started-at fallback go with the history, so a fixed session id (`cli`,
         `portal`, `local`) reused for the next conversation gets a freshly
-        built prompt instead of the cleared conversation's.
+        built prompt instead of the cleared conversation's. The tools its skills
+        unlocked go too, unless ``keep_tools``: an idle eviction keeps them,
+        because the conversation comes back from disk with the skill's text in it.
         """
+        if not keep_tools:
+            self._session_tools.pop(session_id, None)
         self._session_prompts.pop(session_id, None)
         self._corpus_stamps.pop(session_id, None)
         self._session_started_at_cache.pop(session_id, None)
@@ -458,11 +462,27 @@ class Agent:
             record = conversation_store.load(self.config.context_dir, session_id)
             updated = record.get("updated_at") if record else None
             if updated and (now - datetime.fromisoformat(updated)).total_seconds() >= idle_sec:
-                self.forget_session(session_id)
+                self.forget_session(session_id, keep_tools=True)
                 evicted.append(session_id)
         return evicted
 
     def _get_tool_schemas(self, session_id: str | None = None) -> list[dict]:
+        """The tools offered to the model, one schema for each function name.
+
+        Providers differ: Google answers 400 to a request that declares one
+        function twice (a skill whose frontmatter names a default tool), the
+        others accept it. Whatever is merged in, the first schema of a name wins.
+        """
+        seen: set[str] = set()
+        unique = []
+        for schema in self._collect_tool_schemas(session_id):
+            name = schema.get("function", {}).get("name")
+            if name not in seen:
+                seen.add(name)
+                unique.append(schema)
+        return unique
+
+    def _collect_tool_schemas(self, session_id: str | None = None) -> list[dict]:
         base = get_tool_schemas(self.tools)
         if session_id and session_id in self._session_tools:
             extra = get_tool_schemas(list(self._session_tools[session_id]))
