@@ -65,7 +65,7 @@ Inside `Agent.handle()`:
 
 1. The LLM response is checked for `tool_calls`.
 2. Each tool call is dispatched to `execute_tool_call()` sequentially.
-3. After `load_skill` calls, the returned SKILL.md frontmatter is parsed for a `tools:` field. Any listed tools are added to `_session_tools[session_id]` and the schema list is refreshed.
+3. After `load_skill` calls, the returned SKILL.md frontmatter is parsed for a `tools:` field. Any listed tools are added to `_session_tools[session_id]` and the schema list is refreshed. `_get_tool_schemas` keeps one schema for each name (Google rejects a duplicate declaration), and clearing a conversation drops its session tools.
 4. Tool results are appended to history as `role: "tool"` messages.
 5. History is trimmed and the loop continues until the LLM responds with text only (no tool calls) or the iteration limit is reached.
 
