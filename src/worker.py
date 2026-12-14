@@ -555,8 +555,11 @@ async def agent_worker(agent: Agent, in_queue: asyncio.Queue, out_queue: asyncio
             logger.exception("Agent error for session %s: %s", msg.session_id, e)
             text = "Sorry, I encountered an error processing your message."
             metadata["outcome"] = "failed"
-        if working is not None:
-            working.cancel()
+        finally:
+            # The beat runs for the whole turn, so it must end however the turn does
+            # (a cancelled turn included), or it would beat forever.
+            if working is not None:
+                working.cancel()
         if speaker is not None:
             voice_speakers.set_reply(speaker, text)
             speaker.finish(text)

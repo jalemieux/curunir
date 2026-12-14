@@ -467,3 +467,29 @@ async def test_a_turn_that_speaks_then_works_for_a_long_time_keeps_beating(agent
     beats_in_the_gap = [f for f in frames[first_text:second_text]
                         if f.audio and f.audio.get("state") == "thinking"]
     assert len(beats_in_the_gap) >= 4
+
+
+async def test_a_cancelled_voice_turn_stops_its_beat(agent_config, monkeypatch):
+    import src.worker as worker
+    monkeypatch.setattr(worker, "VOICE_WORKING_INTERVAL", 0.02)
+    started = asyncio.Event()
+
+    async def fake_llm(*args, on_text_delta=None, **kwargs):
+        started.set()
+        await asyncio.sleep(30)            # a turn that is still running when it is cancelled
+
+    class Providers:
+        tts = FakeTTS()
+
+    in_q, out_q = asyncio.Queue(), asyncio.Queue()
+    await in_q.put(IncomingMessage(content="hi", channel="local_web", session_id="s1", reply_address={}, voice=True))
+    with patch("src.agent.agent.call_llm", new=fake_llm), patch("src.worker.get_voice_providers", return_value=Providers()):
+        task = asyncio.create_task(agent_worker(Agent(agent_config), in_q, out_q))
+        await asyncio.wait_for(started.wait(), 2)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    await asyncio.sleep(0.05)
+    while not out_q.empty():
+        out_q.get_nowait()
+    await asyncio.sleep(0.15)
+    assert out_q.empty()                   # nothing keeps beating after the turn is gone
