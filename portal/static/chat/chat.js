@@ -1005,7 +1005,7 @@ export function createChat(config) {
       if (!delivered) return;
       const el = appendMessage("user");
       setUserBody(el.querySelector(".body"), content);
-      inputEl.value = "";
+      clearInput();
       skillPick = null; renderSkillChip(); closeSlash();
       queueMicrotask(updateComposerMode);
       if (!inProgressMsg) inProgressMsg = appendMessage("assistant", true);
@@ -1037,7 +1037,7 @@ export function createChat(config) {
     const el = appendMessage("user");
     el.querySelector(".body").textContent = content;
     renderAttachments(el, staged.map((a) => ({ filename: a.filename })));
-    inputEl.value = "";
+    clearInput();
     skillPick = null; renderSkillChip(); closeSlash();
     queueMicrotask(updateComposerMode);
     staged = [];
@@ -1135,6 +1135,8 @@ export function createChat(config) {
     inputEl.style.height = "auto";
     inputEl.style.height = Math.min(Math.max(inputEl.scrollHeight, 40), window.innerHeight * 0.3) + "px";
   }
+  // After a send the box goes back to one line: the height set for the long text must not outlive it (#817).
+  function clearInput() { inputEl.value = ""; autosizeInput(); }
   function setCollapsed(collapsed) {
     composerEl.classList.toggle("collapsed", collapsed);
     collapseHandle.textContent = collapsed ? "⌃" : "⌄";
