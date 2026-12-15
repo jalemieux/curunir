@@ -885,9 +885,9 @@ class Agent:
                             "[%s] empty LLM response after retry (finish_reason=%s); nudging with 'Continue.'",
                             sid, response.finish_reason,
                         )
-                        nudge = {"role": "user", "content": "Continue."}
-                        history.append(nudge)
-                        messages = _assemble_messages()
+                        # Only this call carries the nudge; it is not history,
+                        # so it is never saved, shown, or read by memory.
+                        messages = _assemble_messages() + [{"role": "user", "content": "Continue."}]
                         response, err = await _call_and_record()
                         if err is not None:
                             return _failed(err)
@@ -1043,7 +1043,16 @@ class Agent:
                         self._session_prompts.pop(session_id, None)
                     return response.text
 
-                history.append({"role": "assistant", "content": ""})
+                if attachments:
+                    empty_error = ""
+                elif response.finish_reason == "length":
+                    empty_error = (
+                        "Error: the model reached its output limit before it wrote an answer. "
+                        "Ask again in smaller steps, or raise LLM_MAX_OUTPUT_TOKENS."
+                    )
+                else:
+                    empty_error = "Error: LLM returned empty response."
+                history.append({"role": "assistant", "content": empty_error})
                 _finalize_stats()
                 if metadata and "stats" in metadata:
                     metadata["stats"]["iterations"] = iteration + 1
@@ -1058,12 +1067,7 @@ class Agent:
                 logger.warning(
                     "[%s] LLM returned empty response (finish_reason=%s)", sid, response.finish_reason
                 )
-                if response.finish_reason == "length":
-                    return (
-                        "Error: the model reached its output limit before it wrote an answer. "
-                        "Ask again in smaller steps, or raise LLM_MAX_OUTPUT_TOKENS."
-                    )
-                return "Error: LLM returned empty response."
+                return _failed(empty_error)
 
             logger.warning("[%s] iteration limit reached (%d)", sid, self.config.max_iterations)
             _finalize_stats()
