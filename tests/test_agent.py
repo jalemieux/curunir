@@ -315,6 +315,22 @@ class TestAgentHandle:
         # Empty triggers retry-then-nudge: 3 LLM calls before surfacing error.
         assert mock_call.await_count == 3
 
+    async def test_empty_reply_is_saved_as_the_error_and_marks_the_turn_failed(self, agent):
+        empty = LLMResponse(text=None, tool_calls=None)
+        metadata: dict = {}
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=empty):
+            result = await agent.handle("hello", "s1", metadata=metadata)
+        last = agent.sessions["s1"][-1]
+        assert last["role"] == "assistant" and last["content"] == result != ""
+        assert metadata["outcome"] == "failed"
+
+    async def test_nudge_is_not_saved_in_history(self, agent):
+        empty = LLMResponse(text=None, tool_calls=None)
+        good = LLMResponse(text="ok", tool_calls=None)
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock, side_effect=[empty, empty, good]):
+            await agent.handle("hi", "s1")
+        assert all(m.get("content") != "Continue." for m in agent.sessions["s1"])
+
     async def test_reply_cut_off_at_the_output_limit_is_not_sent_again(self, agent):
         cut_off = LLMResponse(text=None, tool_calls=None, finish_reason="length")
         with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=cut_off) as mock_call:
