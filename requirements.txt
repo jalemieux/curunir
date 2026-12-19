@@ -20,6 +20,7 @@ pytest
 pytest-asyncio
 croniter
 shot-scraper
+playwright>=1.62,<1.66   # 1.66 downloads Chrome 161, whose installer crashes under qemu on the arm64 build (#820)
 openai>=1.0
 yfinance
 respx
