@@ -38,9 +38,11 @@ def test_single_image_produces_text_and_image_block(image_file):
     from src.worker import build_multimodal_content
     blocks = build_multimodal_content("describe", [_att(image_file, "image/png")])
     assert isinstance(blocks, list)
-    assert len(blocks) == 2
+    assert len(blocks) == 3
     assert blocks[0] == {"type": "text", "text": "describe"}
     assert blocks[1]["type"] == "image_url"
+    # The model is told where the file is, so it never has to guess a path.
+    assert blocks[2]["type"] == "text" and str(image_file) in blocks[2]["text"]
     url = blocks[1]["image_url"]["url"]
     assert url.startswith("data:image/png;base64,")
     b64 = url.split(",", 1)[1]
@@ -63,7 +65,7 @@ def test_empty_prompt_with_image_uses_placeholder_text(image_file):
     the attachment filenames when the user provides no message."""
     from src.worker import build_multimodal_content
     blocks = build_multimodal_content("", [_att(image_file, "image/png")])
-    assert len(blocks) == 2
+    assert len(blocks) == 3
     assert blocks[0]["type"] == "text"
     assert blocks[0]["text"]  # non-empty
     assert "img.png" in blocks[0]["text"]
@@ -77,7 +79,7 @@ def test_mixed_ordering_preserved(image_file, text_file):
         [_att(image_file, "image/png"), _att(text_file, "text/plain")],
     )
     types = [b["type"] for b in blocks]
-    assert types == ["text", "image_url", "text"]
+    assert types == ["text", "image_url", "text", "text"]
     assert blocks[0]["text"] == "look"
 
 
