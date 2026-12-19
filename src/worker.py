@@ -187,9 +187,15 @@ def build_multimodal_content(text: str, attachments: list[dict] | None) -> str |
         if mime.startswith("image/"):
             with open(path, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode()
+            # The model sees the pixels but not where the file lives; without
+            # the path it invents one when a tool (delegate) needs it.
             blocks.append({
                 "type": "image_url",
                 "image_url": {"url": f"data:{mime};base64,{b64}"},
+            })
+            blocks.append({
+                "type": "text",
+                "text": f"[Image attachment: {att.get('filename', 'image')} — saved at {path}]",
             })
             continue
         card = _document_card_block(att)
