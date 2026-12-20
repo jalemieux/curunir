@@ -25,8 +25,10 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Chromium for shot-scraper (playwright skill)
-RUN shot-scraper install
+# Install Chromium for shot-scraper (playwright skill). The install runs playwright's
+# bundled node; under qemu (the arm64 image is built emulated) that binary dies with
+# "Illegal instruction", so the install uses the system node instead (#820).
+RUN PLAYWRIGHT_NODEJS_PATH=/usr/bin/node shot-scraper install
 
 COPY . .
 
