@@ -32,6 +32,10 @@ jobs:
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
+        with:
+          # Pinned: the default (latest) qemu crashes node under arm64 emulation with
+          # "Illegal instruction" during `shot-scraper install` (#820).
+          image: tonistiigi/binfmt:qemu-v8.1.5
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
