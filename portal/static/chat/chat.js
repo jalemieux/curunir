@@ -32,10 +32,12 @@ import {
 const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_PDF = 10 * 1024 * 1024;
 const MAX_DOCX = 10 * 1024 * 1024;
+const MAX_XLSX = 10 * 1024 * 1024;
 const MAX_TEXT = 256 * 1024;
 const MAX_TOTAL = 20 * 1024 * 1024;
 const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const TEXT_EXTS = [".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".xml", ".toml", ".ini"];
 
 // One id per chat on the page, for the skills list.
@@ -212,7 +214,7 @@ export function createChat(config) {
     </div>
     <div class="cu-messages"></div>
     <div class="cu-footer">
-      ${feat.attachments ? '<input type="file" class="cu-file-input" multiple style="display:none" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,' + DOCX_MIME + ',.docx,text/plain,text/markdown,text/csv,application/json,.md,.txt,.csv,.json,.yaml,.yml,.log,.xml,.toml,.ini">' : ""}
+      ${feat.attachments ? '<input type="file" class="cu-file-input" multiple style="display:none" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,' + DOCX_MIME + ',.docx,' + XLSX_MIME + ',.xlsx,text/plain,text/markdown,text/csv,application/json,.md,.txt,.csv,.json,.yaml,.yml,.log,.xml,.toml,.ini">' : ""}
       <div class="cu-staged"></div>
       ${feat.skills ? '<div class="cu-skillchip" hidden></div>' : ""}
       <div class="cu-composer">
@@ -1070,24 +1072,26 @@ export function createChat(config) {
     const isImg = file.type.startsWith("image/");
     const isPdf = file.type === "application/pdf" || ext === ".pdf";
     const isDocx = file.type === DOCX_MIME || ext === ".docx";
-    const isText = !isImg && !isPdf && !isDocx && (
+    const isXlsx = file.type === XLSX_MIME || ext === ".xlsx";
+    const isText = !isImg && !isPdf && !isDocx && !isXlsx && (
       file.type.startsWith("text/") || file.type === "application/json" || TEXT_EXTS.includes(ext)
     );
     if (isImg && !IMAGE_MIMES.includes(file.type)) { alert(`Unsupported image type: ${file.type}`); return; }
-    if (!isImg && !isPdf && !isDocx && !isText) {
-      alert(`Unsupported file type: ${file.name}\nSupported: images (png/jpg/gif/webp), PDF, DOCX, and text formats.`);
+    if (!isImg && !isPdf && !isDocx && !isXlsx && !isText) {
+      alert(`Unsupported file type: ${file.name}\nSupported: images (png/jpg/gif/webp), PDF, DOCX, XLSX, and text formats.`);
       return;
     }
     if (isImg && file.size > MAX_IMAGE) { alert("Image > 5 MB"); return; }
     if (isPdf && file.size > MAX_PDF) { alert("PDF > 10 MB"); return; }
     if (isDocx && file.size > MAX_DOCX) { alert("DOCX > 10 MB"); return; }
+    if (isXlsx && file.size > MAX_XLSX) { alert("XLSX > 10 MB"); return; }
     if (isText && file.size > MAX_TEXT) { alert("Text > 256 KB"); return; }
     const totalAfter = staged.reduce((s, a) => s + a.size, 0) + file.size;
     if (totalAfter > MAX_TOTAL) { alert("Total > 20 MB"); return; }
     const buf = await file.arrayBuffer();
     const entry = {
       filename: file.name,
-      mime_type: file.type || "application/octet-stream",
+      mime_type: isXlsx ? XLSX_MIME : (file.type || "application/octet-stream"),
       data: bytesToBase64(new Uint8Array(buf)),
       size: file.size,
       status: "staging",

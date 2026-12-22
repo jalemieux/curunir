@@ -86,7 +86,7 @@ def _assert_within(parent: Path, child: Path) -> bool:
 # Size caps
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024          # 5 MB
 _MAX_TEXT_BYTES = 256 * 1024                # 256 KB
-_MAX_DOC_BYTES = 10 * 1024 * 1024           # 10 MB (PDF, DOCX)
+_MAX_DOC_BYTES = 10 * 1024 * 1024           # 10 MB (PDF, DOCX, XLSX)
 _MAX_TOTAL_BYTES = 20 * 1024 * 1024         # 20 MB
 _ALLOWED_IMAGE_MIMES = frozenset({
     "image/png", "image/jpeg", "image/gif", "image/webp",
@@ -94,6 +94,7 @@ _ALLOWED_IMAGE_MIMES = frozenset({
 _ALLOWED_DOC_MIMES = frozenset({
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",  # XLSX
 })
 
 _MAX_ATTACHMENT_CONTENT_SIZE = 512 * 1024  # 512KB

@@ -633,3 +633,20 @@ async def test_the_vision_call_gets_the_vision_routing_not_the_main_models(image
         await _run_worker_once(in_q, out_q, fake)
     kwargs = mock_desc.await_args.kwargs
     assert kwargs == {"api_base": None, "openrouter_provider": "google-vertex"}
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def test_xlsx_upload_is_accepted_up_to_the_document_cap():
+    from src.channels._attachments import _MAX_DOC_BYTES, _validate_attachment_metadata
+    assert _validate_attachment_metadata(XLSX, 1024) is None
+    assert "10 MB" in _validate_attachment_metadata(XLSX, _MAX_DOC_BYTES + 1)
+
+
+def test_xlsx_attachment_tells_the_model_to_use_read(tmp_path):
+    from src.worker import build_multimodal_content
+    f = tmp_path / "q3.xlsx"
+    f.write_bytes(b"PK\x03\x04\xff\xfe binary")
+    blocks = build_multimodal_content("sum it", [_att(f, XLSX)])
+    assert str(f) in blocks[1]["text"] and "read tool" in blocks[1]["text"]
