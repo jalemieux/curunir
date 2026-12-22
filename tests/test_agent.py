@@ -332,6 +332,7 @@ class TestAgentHandle:
         assert all(m.get("content") != "Continue." for m in agent.sessions["s1"])
 
     async def test_reply_cut_off_at_the_output_limit_is_not_sent_again(self, agent):
+        agent.config.reasoning_effort = "low"   # nothing lower to ask for: the request would be the same
         cut_off = LLMResponse(text=None, tool_calls=None, finish_reason="length")
         with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=cut_off) as mock_call:
             result = await agent.handle("hello", "s1")
@@ -1697,3 +1698,49 @@ async def test_an_interrupted_turn_sets_the_stopped_outcome(agent_config):
     with patch("src.agent.agent.call_llm", new_callable=AsyncMock, side_effect=fake_call_llm):
         result = await agent.handle("run", "s-stop", metadata=meta)
     assert result == "(interrupted)" and meta["outcome"] == "stopped"
+
+
+@pytest.fixture(autouse=False)
+def _reasoning_model():
+    with patch("src.agent.agent.reasoning_kwargs", lambda model, effort, quiet=False: {"reasoning_effort": effort} if effort else {}):
+        yield
+
+
+@pytest.mark.usefixtures("_reasoning_model")
+class TestOutputLimitRetry:
+    async def test_cut_off_with_no_answer_is_retried_once_with_low_reasoning(self, agent):
+        agent.config.reasoning_effort = "high"
+        cut = LLMResponse(text=None, tool_calls=None, finish_reason="length")
+        good = LLMResponse(text="here you go", tool_calls=None)
+        efforts = []
+
+        async def fake(model, messages, tools, **kw):
+            efforts.append(kw.get("reasoning_effort"))
+            return [cut, good][len(efforts) - 1]
+
+        with patch("src.agent.agent.call_llm", new=fake):
+            result = await agent.handle("hi", "s1")
+        assert result == "here you go"
+        assert efforts == ["high", "low"]
+
+    async def test_already_low_is_not_retried(self, agent):
+        agent.config.reasoning_effort = "low"
+        cut = LLMResponse(text=None, tool_calls=None, finish_reason="length")
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=cut) as m:
+            result = await agent.handle("hi", "s1")
+        assert m.await_count == 1 and "output limit" in result
+
+    async def test_still_cut_off_after_the_retry_ends_in_the_error(self, agent):
+        agent.config.reasoning_effort = None
+        cut = LLMResponse(text=None, tool_calls=None, finish_reason="length")
+        with patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=cut) as m:
+            result = await agent.handle("hi", "s1")
+        assert m.await_count == 2 and "output limit" in result
+
+    async def test_a_model_that_ignores_reasoning_is_not_sent_the_same_call_again(self, agent):
+        agent.config.reasoning_effort = "high"
+        cut = LLMResponse(text=None, tool_calls=None, finish_reason="length")
+        with patch("src.agent.agent.reasoning_kwargs", lambda *a, **k: {}), \
+             patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=cut) as m:
+            await agent.handle("hi", "s1")
+        assert m.await_count == 1
