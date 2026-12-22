@@ -14,8 +14,10 @@ from src.agent.scratch import is_scratch
 from src.agent.system_prompt import build_memory_block, build_static_prompt, corpus_mtime
 
 logger = logging.getLogger(__name__)
+
+_SAME = object()   # `_call_and_record(effort=_SAME)`: keep the configured reasoning level
 from src.config import AgentConfig
-from src.llm import call_llm, classify_provider_error
+from src.llm import call_llm, classify_provider_error, reasoning_kwargs
 from src.skills import parse_frontmatter
 from src.tools.dispatcher import execute_tool_call, tool_key
 from src.tools.schemas import _OPT_IN_TOOL_NAMES, ask_agent_schema, get_tool_schemas, handoff_schema, shared_fact_schema
@@ -750,7 +752,7 @@ class Agent:
                 "iterations": 0,  # filled at return site
             }
 
-        async def _call_and_record():
+        async def _call_and_record(effort=_SAME):
             """Single LLM call + usage accumulation + context-overflow recovery.
 
             Returns (response, error_message). When error_message is non-None,
@@ -766,7 +768,7 @@ class Agent:
                     openrouter_provider=self.config.openrouter_provider,
                     on_text_delta=on_text_delta,
                     on_reasoning_delta=on_reasoning_delta,
-                    reasoning_effort=self.config.reasoning_effort,
+                    reasoning_effort=self.config.reasoning_effort if effort is _SAME else effort,
                 )
             except (litellm.ContextWindowExceededError, litellm.BadRequestError) as e:
                 if not _is_context_overflow(e):
@@ -784,7 +786,7 @@ class Agent:
                         openrouter_provider=self.config.openrouter_provider,
                         on_text_delta=on_text_delta,
                         on_reasoning_delta=on_reasoning_delta,
-                        reasoning_effort=self.config.reasoning_effort,
+                        reasoning_effort=self.config.reasoning_effort if effort is _SAME else effort,
                     )
                 except (litellm.ContextWindowExceededError, litellm.BadRequestError) as e2:
                     if not _is_context_overflow(e2):
@@ -870,6 +872,23 @@ class Agent:
 
                 def _retryable_empty(resp) -> bool:
                     return _empty(resp) and resp.finish_reason != "length"
+
+                # Cut off at the output limit with nothing written: the model spent
+                # its whole budget thinking. Ask once more with low reasoning, so
+                # the user gets an answer instead of an error to retry by hand.
+                if _empty(response) and response.finish_reason == "length":
+                    logger.warning(
+                        "[%s] output limit hit with no answer (completion=%d reasoning=%d tokens, effort=%s)",
+                        sid, response.usage.completion_tokens, response.usage.reasoning_tokens,
+                        self.config.reasoning_effort,
+                    )
+                    # Only when "low" changes the request: a model that ignores the
+                    # setting would just be sent the same call again.
+                    if self.config.reasoning_effort != "low" and reasoning_kwargs(self.config.model, "low"):
+                        logger.info("[%s] retrying once with reasoning_effort=low", sid)
+                        response, err = await _call_and_record("low")
+                        if err is not None:
+                            return _failed(err)
 
                 if _retryable_empty(response):
                     logger.warning(
