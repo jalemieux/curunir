@@ -18,11 +18,10 @@ preserving ``created_at``/``last_extracted_at``/``archive_path``, and
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from src.atomic_write import atomic_write
 
 _TITLE_MAX = 60
 _TITLE_MAX_CUSTOM = 120  # a title the owner typed
@@ -135,17 +134,7 @@ def _derive_preview(history: list[dict]) -> str:
 
 def _atomic_write(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".conv.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(payload, f, ensure_ascii=False)
-        os.replace(tmp, path)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    atomic_write(path, json.dumps(payload, ensure_ascii=False))
 
 
 def _read(path: Path) -> dict | None:

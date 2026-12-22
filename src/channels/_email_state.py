@@ -21,12 +21,11 @@ the latter must NOT — it should alert an operator instead of silently skipping
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from src.atomic_write import atomic_write
 
 # Cap retained dead-letter records so the state file can't grow unbounded.
 MAX_DEAD_RECORDS = 50
@@ -247,14 +246,4 @@ class EmailState:
             "watermark_message_id": self.cursor_message_id,
             "pending": {mid: pr.to_dict() for mid, pr in self.pending.items()},
         }
-        fd, tmp_path = tempfile.mkstemp(dir=self.path.parent, prefix=".email_state.", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w") as f:
-                json.dump(payload, f)
-            os.replace(tmp_path, self.path)
-        except Exception:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
-            raise
+        atomic_write(self.path, json.dumps(payload))

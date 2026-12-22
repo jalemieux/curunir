@@ -6,10 +6,9 @@ choice made in the console survives a restart. `set_reasoning` takes effect on t
 
 import json
 import logging
-import os
-import tempfile
 from pathlib import Path
 
+from src.atomic_write import atomic_write
 from src.config import AgentConfig
 from src.llm import reasoning_kwargs
 
@@ -43,16 +42,7 @@ def set_reasoning(config: AgentConfig, level: str | None) -> None:
     if level is not None and level not in REASONING_LEVELS:
         raise ValueError(f"reasoning_effort must be one of {', '.join(REASONING_LEVELS)} or null")
     path = _path(config)
-    # A new, exclusively created name in the folder: the agent owns the folder, so a
-    # fixed temporary name could be a link planted for this process to write through.
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as f:
-            f.write(json.dumps({"reasoning_effort": level}))
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    atomic_write(path, json.dumps({"reasoning_effort": level}))
     config.reasoning_effort = level
 
 
