@@ -80,8 +80,35 @@ def test_keep_owner_of_is_quiet_when_not_root(tmp_path, monkeypatch):
     assert f.read_text() == "new"
 
 
-def test_the_five_writers_use_the_one_helper():
-    """No module of the main process keeps its own mkstemp-and-replace block."""
+def _renames_and_mkstemps(path: Path) -> list[str]:
+    """Calls of os.replace, os.rename, os.renames, shutil.move and tempfile.mkstemp in a module."""
+    import ast
+    tree = ast.parse(path.read_text())
+    from_os = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module in ("os", "shutil", "tempfile")
+               for a in n.names if a.name in ("replace", "rename", "renames", "move", "mkstemp")}
+    hits = []
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and (
+                (f.value.id == "os" and f.attr in ("replace", "rename", "renames"))
+                or (f.value.id == "shutil" and f.attr == "move") or (f.value.id == "tempfile" and f.attr == "mkstemp")):
+            hits.append(f"{f.value.id}.{f.attr}")
+        elif isinstance(f, ast.Name) and f.id in from_os:
+            hits.append(f.id)
+    return hits
+
+
+def test_no_other_module_renames_a_file_over_another_or_makes_its_own_temp_file():
+    """A fixed-name writer (#824, #826) has no mkstemp at all, so the guard looks for the rename too:
+    a file that replaces another one is written through atomic_write, or it is a new case to review."""
     root = Path(__file__).resolve().parents[1] / "src"
-    users = sorted(str(p.relative_to(root)) for p in root.rglob("*.py") if "mkstemp" in p.read_text())
-    assert users == ["atomic_write.py"], f"use src.atomic_write.atomic_write, not your own mkstemp block: {users}"
+    users = {str(p.relative_to(root)): h for p in root.rglob("*.py") if (h := _renames_and_mkstemps(p))}
+    assert set(users) == {"atomic_write.py"}, f"use src.atomic_write.atomic_write: {users}"
+
+
+def test_the_guard_sees_a_fixed_name_writer(tmp_path):
+    f = tmp_path / "bad.py"
+    f.write_text("import os\nfrom os import rename\nos.replace('a.tmp', 'a')\nrename('b.tmp', 'b')\n")
+    assert _renames_and_mkstemps(f) == ["os.replace", "rename"]
