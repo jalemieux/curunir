@@ -16,13 +16,12 @@ from __future__ import annotations
 import mimetypes
 import os
 import re
-import stat
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from croniter import croniter
 
+from src.atomic_write import atomic_write
 from src import artifacts
 from src.agent import conversation_store
 from src.config import AgentConfig
@@ -344,23 +343,9 @@ def delete_memory_item(config: AgentConfig, relpath: str, heading: str) -> None:
     new = remove_section(text, heading)
     if new is None:
         raise KeyError(heading)
-    # A new, exclusively created temp name: the folder is the agent's, so a fixed name could be a
-    # link planted for this process to write through.
     # Read-modify-write: a fact the extraction loop appends between the read and the replace is lost.
-    st = target.stat()
-    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".", suffix=".tmp")
-    try:
-        os.fchmod(fd, stat.S_IMODE(st.st_mode))   # the agent keeps reading its own memory file
-        try:
-            os.fchown(fd, st.st_uid, st.st_gid)
-        except PermissionError:
-            pass   # not root: the file is already ours, as the original was
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(new)
-        os.replace(tmp, target)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    # The replaced file keeps its mode and owner: the agent keeps reading its own memory file.
+    atomic_write(target, new, keep_owner_of=target)
 
 
 _generated_root = artifacts.generated_root

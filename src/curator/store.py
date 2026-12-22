@@ -5,12 +5,12 @@ import hashlib
 import logging
 import os
 import subprocess
-import tempfile
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from src.atomic_write import atomic_write
 from src import sqlite_util
 from src.curator.validate import MAX_FILE_BYTES, validate
 
@@ -272,15 +272,7 @@ class Curator:
         """Write the file to a temp name in its directory, then rename it."""
         version = int(self._git("rev-list", "--count", "HEAD")) if self._has_commits() else 0
         data = _render(version, self._entries())
-        fd, tmp = tempfile.mkstemp(dir=self.published.parent, prefix=".tmp-")
-        try:
-            with os.fdopen(fd, "w") as f:
-                f.write(data)
-            os.chmod(tmp, 0o644)
-            os.replace(tmp, self.published)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        atomic_write(self.published, data, mode=0o644)
 
     def _has_commits(self) -> bool:
         try:
