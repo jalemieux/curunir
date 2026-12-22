@@ -98,6 +98,8 @@
 <script type="module">
 import { createConnection } from "/static/chat/connection.js";
 import { createChat } from "/static/chat/chat.js";
+import { createSettingsBridge } from "/static/chat/settings_bridge.js";
+import { createThinkingStore } from "/static/chat/thinking.js";
 import { createConversationList } from "/static/chat/conversations.js";
 import { initDrawer } from "/static/chat/shell.js";
 import { createArtifacts } from "/static/chat/artifacts.js";
@@ -206,6 +208,7 @@ const conn = createConnection({
     // The Scratchpad's traffic has its own session id: it goes to its own pane, never the main chat.
     if (msg && msg.session_id === SCRATCH_SESSION_ID) { scratch && scratch.handleFrame(msg); return; }
     if (files.handleFrame(msg)) return;   // the Artifacts page's replies
+    if (settings.handleFrame(msg)) return;   // the Thinking setting's replies
     if (convs.takeAck(msg)) return;   // before the chat pane: the rename ack is an empty reply
     chat && chat.handleFrame(msg);
     if (msg && msg.type === "agent_status") scratch && scratch.handleFrame(msg);   // both panes show the agent's state
@@ -219,6 +222,13 @@ const conn = createConnection({
     chat && chat.bootstrap();
   },
 });
+
+// === Thinking setting ===
+// Two typed frames over the socket (settings_request, set_reasoning), each answered by a
+// settings_snapshot. The button shows only after the first answer, so a container that
+// does not know the frames (the portal deploys ahead of containers) simply has no button.
+const settings = createSettingsBridge({ send: (f) => conn.send(f), getSessionId: () => activeSessionId });
+const thinkingStore = createThinkingStore({ load: settings.load, save: settings.save });
 
 const convs = createConversationList({
   listEl: document.getElementById("conversation-list"),
@@ -235,6 +245,7 @@ const convs = createConversationList({
 });
 
 chat = createChat({
+  thinkingControl: { store: thinkingStore, agentLabel: () => null },
   container: document.getElementById("chat-root"),
   connection: conn,
   getSessionId: () => activeSessionId,
