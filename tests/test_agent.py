@@ -1744,3 +1744,18 @@ class TestOutputLimitRetry:
              patch("src.agent.agent.call_llm", new_callable=AsyncMock, return_value=cut) as m:
             await agent.handle("hi", "s1")
         assert m.await_count == 1
+
+
+async def test_the_time_note_says_it_is_not_a_new_user_turn(agent):
+    """The note is the last message of every call, also after tool results. fisher's model read it as a
+    new turn each time and started its plan over (#827); it must say what it is."""
+    sent = []
+
+    async def fake(model, messages, tools, **kw):
+        sent.append(list(messages))
+        return LLMResponse(text="ok", tool_calls=None)
+
+    with patch("src.agent.agent.call_llm", new=fake):
+        await agent.handle("hi", "s1")
+    note = sent[0][-1]["content"]
+    assert note.startswith("Current date/time:") and "not a message from the user" in note
