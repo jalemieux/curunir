@@ -15,7 +15,6 @@ from src.agent.system_prompt import build_memory_block, build_static_prompt, cor
 
 logger = logging.getLogger(__name__)
 
-_SAME = object()   # `_call_and_record(effort=_SAME)`: keep the configured reasoning level
 from src.config import AgentConfig
 from src.llm import call_llm, classify_provider_error, reasoning_kwargs
 from src.skills import parse_frontmatter
@@ -23,6 +22,13 @@ from src.tools.dispatcher import execute_tool_call, tool_key
 from src.tools.schemas import _OPT_IN_TOOL_NAMES, ask_agent_schema, get_tool_schemas, handoff_schema, shared_fact_schema
 from src.tools.shared_fact_tool import offered as shared_fact_offered
 from src.usage_store import UsageRecord, UsageStore
+
+
+class _CallInterrupted(Exception):
+    """The user pressed stop while a model call was in flight."""
+
+
+_SAME = object()   # `_call_and_record(effort=_SAME)`: keep the configured reasoning level
 
 
 _DEFAULT_MAX_HISTORY_CHARS = 250_000  # ~80k tokens, leaves room for system prompt + tool schemas + max_tokens
@@ -756,6 +762,20 @@ class Agent:
                 "iterations": 0,  # filled at return site
             }
 
+        async def _until_stopped(call):
+            """Run a model call, but give it up the moment the user presses stop, not when it ends."""
+            task = asyncio.ensure_future(call)
+            stop = asyncio.ensure_future(cancel_event.wait())
+            try:
+                await asyncio.wait({task, stop}, return_when=asyncio.FIRST_COMPLETED)
+                if task.done():
+                    return task.result()
+            finally:
+                stop.cancel()
+                if not task.done():
+                    task.cancel()
+            raise _CallInterrupted()
+
         async def _call_and_record(effort=_SAME):
             """Single LLM call + usage accumulation + context-overflow recovery.
 
@@ -766,14 +786,14 @@ class Agent:
             nonlocal total_cached_prompt_tokens
             nonlocal total_llm_elapsed, llm_calls, messages
             try:
-                resp = await call_llm(
+                resp = await _until_stopped(call_llm(
                     self.config.model, messages, tool_schemas,
                     api_base=self.config.api_base,
                     openrouter_provider=self.config.openrouter_provider,
                     on_text_delta=on_text_delta,
                     on_reasoning_delta=on_reasoning_delta,
                     reasoning_effort=self.config.reasoning_effort if effort is _SAME else effort,
-                )
+                ))
             except (litellm.ContextWindowExceededError, litellm.BadRequestError) as e:
                 if not _is_context_overflow(e):
                     raise
@@ -784,14 +804,14 @@ class Agent:
                     return None, "Sorry, the message was too long for me to process."
                 messages = _assemble_messages()
                 try:
-                    resp = await call_llm(
+                    resp = await _until_stopped(call_llm(
                         self.config.model, messages, tool_schemas,
                         api_base=self.config.api_base,
                         openrouter_provider=self.config.openrouter_provider,
                         on_text_delta=on_text_delta,
                         on_reasoning_delta=on_reasoning_delta,
                         reasoning_effort=self.config.reasoning_effort if effort is _SAME else effort,
-                    )
+                    ))
                 except (litellm.ContextWindowExceededError, litellm.BadRequestError) as e2:
                     if not _is_context_overflow(e2):
                         raise
@@ -846,20 +866,23 @@ class Agent:
 
             return resp, None
 
+        def _stopped(iterations: int) -> str:
+            logger.info("[%s] interrupted by user after %d iteration(s)", sid, iterations)
+            history.append({"role": "assistant", "content": "(interrupted)"})
+            _finalize_stats()
+            if metadata and "stats" in metadata:
+                metadata["stats"]["iterations"] = iterations
+            if system_task_prompt:
+                self.sessions.pop(session_id, None)
+                self._session_prompts.pop(session_id, None)
+            if metadata is not None:
+                metadata["outcome"] = "stopped"
+            return "(interrupted)"
+
         try:
             for iteration in range(self.config.max_iterations):
                 if cancel_event.is_set():
-                    logger.info("[%s] interrupted by user after %d iteration(s)", sid, iteration)
-                    history.append({"role": "assistant", "content": "(interrupted)"})
-                    _finalize_stats()
-                    if metadata and "stats" in metadata:
-                        metadata["stats"]["iterations"] = iteration
-                    if system_task_prompt:
-                        self.sessions.pop(session_id, None)
-                        self._session_prompts.pop(session_id, None)
-                    if metadata is not None:
-                        metadata["outcome"] = "stopped"
-                    return "(interrupted)"
+                    return _stopped(iteration)
                 logger.debug("[%s] iteration %d — calling LLM (%d messages)", sid, iteration + 1, len(messages))
                 response, err = await _call_and_record()
                 if err is not None:
@@ -1100,6 +1123,8 @@ class Agent:
                 self.sessions.pop(session_id, None)
                 self._session_prompts.pop(session_id, None)
             return "Iteration limit reached."
+        except _CallInterrupted:
+            return _stopped(iteration)
         finally:
             self._running_sessions.discard(session_id)
             self._cancel_events.pop(session_id, None)
