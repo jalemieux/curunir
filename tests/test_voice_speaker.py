@@ -394,7 +394,7 @@ async def test_worker_rewrites_the_interrupted_reply_before_the_next_turn(agent_
         try:
             while True:  # wait for the text final and the first audio slice
                 f = await asyncio.wait_for(out_q.get(), 5)
-                if f.audio and f.audio["sentence"] == 0 and not f.audio["final"]:
+                if f.audio and f.audio.get("sentence") == 0 and not f.audio["final"]:
                     break
             # Barge-in through the container's cancel path, heard the first sentence
             from src.voice.speaker import registry

@@ -1,4 +1,5 @@
 # tests/test_agent.py
+import asyncio
 import json
 from unittest.mock import AsyncMock, patch
 
@@ -1759,3 +1760,27 @@ async def test_the_time_note_says_it_is_not_a_new_user_turn(agent):
         await agent.handle("hi", "s1")
     note = sent[0][-1]["content"]
     assert note.startswith("Current date/time:") and "not a message from the user" in note
+
+
+async def test_stop_ends_a_model_call_that_is_still_running(agent):
+    """Stop used to be checked only between model calls, so a long thinking call ran on to its end
+    (fisher: 64 s after the press). It must end at once."""
+    started = asyncio.Event()
+    cancelled = []
+
+    async def slow(model, messages, tools, **kw):
+        started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.append(True)
+            raise
+
+    metadata: dict = {}
+    with patch("src.agent.agent.call_llm", new=slow):
+        task = asyncio.create_task(agent.handle("think hard", "s1", metadata=metadata))
+        await asyncio.wait_for(started.wait(), 2)
+        assert agent.request_cancel("s1") is True
+        result = await asyncio.wait_for(task, 2)
+    assert result == "(interrupted)" and metadata["outcome"] == "stopped" and cancelled
+    assert agent.sessions["s1"][-1] == {"role": "assistant", "content": "(interrupted)"}
