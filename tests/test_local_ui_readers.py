@@ -4,6 +4,8 @@ These are pure functions that wrap the *existing* read APIs (UsageStore,
 portfolio.engine, scheduler._load_tasks, context/memory file walks) so the
 co-located web UI shows the same numbers the CLIs do — and can't drift.
 """
+import os
+from pathlib import Path
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -523,3 +525,20 @@ def test_delete_memory_item_does_not_write_through_a_planted_symlink(facts, tmp_
     readers.delete_memory_item(facts, "prefs.md", "Coffee")
     assert victim.read_text() == "untouched"
     assert "Coffee" not in (facts.context_dir / "memory" / "prefs.md").read_text()
+
+
+def test_delete_memory_item_uses_a_fresh_temp_name_and_keeps_the_file_mode(facts, monkeypatch):
+    """The folder is the agent's: a fixed `.tmp` name could be a planted link. The temp file is a new
+    name, and the replaced file keeps its mode so the agent can still read it."""
+    mem = facts.context_dir / "memory"
+    victim = mem / "victim.txt"
+    victim.write_text("keep me")
+    (mem / "prefs.md.tmp").symlink_to(victim)
+    (mem / "prefs.md").chmod(0o644)
+    used = []
+    real_replace = os.replace
+    monkeypatch.setattr(os, "replace", lambda src, dst: (used.append(Path(src).name), real_replace(src, dst))[1])
+    readers.delete_memory_item(facts, "prefs.md", "Coffee")
+    assert used and used[0] != "prefs.md.tmp"
+    assert victim.read_text() == "keep me"
+    assert (mem / "prefs.md").stat().st_mode & 0o777 == 0o644
