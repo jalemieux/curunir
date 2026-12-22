@@ -96,6 +96,11 @@ def files_snapshot_frame(files: list[dict], *, error: str | None = None) -> dict
     return {"type": "files_snapshot", "files": files, **({"error": error} if error else {})}
 
 
+def settings_snapshot_frame(body: dict | None, *, error: str | None = None) -> dict:
+    """The Thinking setting (``runtime_settings.settings_body``), or an ``error`` saying why not."""
+    return {"type": "settings_snapshot", **(body or {}), **({"error": error} if error else {})}
+
+
 def file_data_frame(path: str, *, name: str = "", mime: str | None = None,
                     data: str | None = None, error: str | None = None) -> dict:
     """One generated file as base64 ``data``, or an ``error`` saying why not."""

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 from src.config import AgentConfig
+from src.llm import reasoning_kwargs
 
 log = logging.getLogger(__name__)
 
@@ -46,3 +47,14 @@ def set_reasoning(config: AgentConfig, level: str | None) -> None:
     tmp.write_text(json.dumps({"reasoning_effort": level}))
     os.replace(tmp, path)
     config.reasoning_effort = level
+
+
+def settings_body(config: AgentConfig) -> dict:
+    """The setting as a client sees it; one builder for the console and the portal."""
+    return {
+        "level": config.reasoning_effort,            # low, medium, high, or null for off
+        "levels": list(REASONING_LEVELS),
+        "supported": bool(reasoning_kwargs(config.model, "low")),
+        "model": config.model,
+        "default": config.reasoning_default,         # the level the server started with
+    }
