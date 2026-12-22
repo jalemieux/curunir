@@ -691,7 +691,11 @@ class Agent:
         now = datetime.now().astimezone()
         live_time_note = {
             "role": "user",
-            "content": f"Current date/time: {now.isoformat()} ({now.strftime('%A')})",
+            "content": (
+                f"Current date/time: {now.isoformat()} ({now.strftime('%A')}). "
+                "Automatic note, not a message from the user and not a new turn: "
+                "if you are in the middle of a task, carry on from where you were."
+            ),
         }
 
         def _assemble_messages() -> list[dict]:
