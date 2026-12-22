@@ -53,3 +53,21 @@ def test_a_saved_level_that_overrides_the_environment_is_logged(agent_config, ca
     with caplog.at_level(logging.INFO, logger="src.runtime_settings"):
         rs.apply_saved(agent_config)
     assert "overrides the environment" in caplog.text
+
+
+def test_set_reasoning_writes_a_fresh_exclusive_temp_file_not_a_fixed_name(agent_config, monkeypatch):
+    """The agent owns the folder: a fixed `settings.json.tmp` could be a planted link written through
+    between the unlink and the open. The temp file must be a new, unpredictable name."""
+    import json, os
+    from pathlib import Path
+    folder = Path(agent_config.context_dir)
+    victim = folder / "victim.txt"
+    victim.write_text("keep me")
+    (folder / "settings.json.tmp").symlink_to(victim)
+    used = []
+    real_replace = os.replace
+    monkeypatch.setattr(os, "replace", lambda src, dst: (used.append(Path(src).name), real_replace(src, dst))[1])
+    rs.set_reasoning(agent_config, "high")
+    assert used and used[0] != "settings.json.tmp"
+    assert victim.read_text() == "keep me"
+    assert json.loads((folder / "settings.json").read_text()) == {"reasoning_effort": "high"}
