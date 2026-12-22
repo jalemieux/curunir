@@ -51,6 +51,7 @@ import websockets
 import websockets.exceptions
 
 from src.channels._agent_field import agent_of, call_provider, request_cancel
+from src.runtime_settings import set_reasoning, settings_body
 from src.voice.listener import VOICE_FRAME_TYPES, handle_voice_frame, listeners as voice_listeners
 from src.channels._attachments import (
     _MAX_DOC_BYTES,
@@ -61,7 +62,7 @@ from src.channels._attachments import (
 from src.channels.base import IncomingMessage, OutgoingMessage
 from src.local_ui import readers
 from src.channels.frames import (
-    agent_message_frame, audio_frame, confirm_shared_fact_frame, file_data_frame, shared_fact_command, files_snapshot_frame, reasoning_frame, reply_frame,
+    agent_message_frame, audio_frame, confirm_shared_fact_frame, file_data_frame, shared_fact_command, files_snapshot_frame, reasoning_frame, reply_frame, settings_snapshot_frame,
 )
 
 
@@ -301,6 +302,11 @@ class PortalChannel:
                 cancel=lambda: request_cancel(self.cancel_session, session_id, agent),
             )
             return
+        if payload.get("type") in ("settings_request", "set_reasoning"):
+            # Typed, so a container without this code drops them below rather
+            # than reading a `command` frame as an empty chat turn.
+            await self._handle_settings(payload, session_id, agent)
+            return
         if payload.get("type") is not None:
             # Chat frames never carry `type`; only frame kinds the portal added
             # do. One this container doesn't know (the portal deploys ahead of
@@ -492,6 +498,21 @@ class PortalChannel:
         """Send a reply frame inside the relay envelope, routed by session id."""
         payload = {**frame, "session_id": session_id, **({"agent": agent} if agent else {})}
         await self._deliver(json.dumps(agent_message_frame(payload)), ephemeral=True)
+
+    async def _handle_settings(self, payload: dict, session_id: str, agent: str | None) -> None:
+        """Answer a Thinking-setting read, or change the level and answer with the result."""
+        cfg = self._files_config(agent)
+        if cfg is None:
+            frame = settings_snapshot_frame(None, error="unknown agent")
+        else:
+            error = None
+            if payload.get("type") == "set_reasoning":
+                try:
+                    await asyncio.to_thread(set_reasoning, cfg, payload.get("level"))
+                except (ValueError, OSError) as e:
+                    error = str(e)
+            frame = settings_snapshot_frame(settings_body(cfg), error=error)
+        await self._send_reply(frame, session_id, agent)
 
     async def _handle_files_request(self, session_id: str, agent: str | None) -> None:
         cfg = self._files_config(agent)

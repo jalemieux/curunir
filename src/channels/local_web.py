@@ -61,8 +61,7 @@ from src.channels._attachments import (
     _stage_attachments,
 )
 from src.channels.base import IncomingMessage, OutgoingMessage
-from src.llm import reasoning_kwargs
-from src.runtime_settings import REASONING_LEVELS, set_reasoning
+from src.runtime_settings import set_reasoning, settings_body
 from src.channels.frames import audio_frame, confirm_shared_fact_frame, reasoning_frame, reply_frame, shared_fact_command
 from src.channels.ws import _DEFAULT_LOCALHOST_ORIGINS, _origin_allowed
 from src.config import AgentConfig
@@ -407,15 +406,6 @@ class LocalWebChannel:
             except FileNotFoundError as e:
                 return JSONResponse({"error": str(e)}, status_code=404)
 
-        def _settings_body(cfg) -> dict:
-            return {
-                "level": cfg.reasoning_effort,           # low, medium, high, or null for off
-                "levels": list(REASONING_LEVELS),
-                "supported": bool(reasoning_kwargs(cfg.model, "low")),
-                "model": cfg.model,
-                "default": cfg.reasoning_default,        # the level the server started with
-            }
-
         @app.get("/api/settings")
         async def api_settings(request: Request) -> JSONResponse:
             if not self._token_ok(self._rest_token(request)):
@@ -423,7 +413,7 @@ class LocalWebChannel:
             cfg, err = self._agent_config(request)
             if err is not None:
                 return err
-            return JSONResponse(_settings_body(cfg))
+            return JSONResponse(settings_body(cfg))
 
         @app.put("/api/settings")
         async def api_settings_put(request: Request) -> JSONResponse:
@@ -437,7 +427,7 @@ class LocalWebChannel:
                 await asyncio.to_thread(set_reasoning, cfg, body.get("level"))
             except (ValueError, AttributeError) as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
-            return JSONResponse(_settings_body(cfg))
+            return JSONResponse(settings_body(cfg))
 
         @app.get("/api/memory/items")
         async def api_memory_items(

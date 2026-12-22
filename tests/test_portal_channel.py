@@ -7,6 +7,7 @@ exchanges messages, and we assert on what each side observed.
 
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 import websockets
@@ -1128,3 +1129,39 @@ async def test_history_request_draws_pending_shared_fact_cards_again():
     card = sent[1]["payload"]
     assert (card["type"], card["proposal_id"], card["text"], card["agent"], card["session_id"]) == (
         "confirm_shared_fact", 5, "a b", "x", "tab-A")
+
+
+@pytest.mark.asyncio
+async def test_settings_request_answers_the_thinking_setting(portal_server, agent_config):
+    msg = await _files_roundtrip(
+        portal_server, agent_config, {"type": "settings_request", "session_id": "tab-S"})
+    p = msg["payload"]
+    assert p["type"] == "settings_snapshot" and p["session_id"] == "tab-S"
+    assert p["levels"] == ["low", "medium", "high"] and "error" not in p
+
+
+@pytest.mark.asyncio
+async def test_set_reasoning_saves_the_level_and_answers_with_it(portal_server, agent_config):
+    msg = await _files_roundtrip(
+        portal_server, agent_config, {"type": "set_reasoning", "level": "high", "session_id": "tab-S"})
+    assert msg["payload"]["level"] == "high"
+    assert agent_config.reasoning_effort == "high"
+    saved = json.loads((Path(agent_config.context_dir) / "settings.json").read_text())
+    assert saved == {"reasoning_effort": "high"}
+
+
+@pytest.mark.asyncio
+async def test_set_reasoning_rejects_a_bad_level_and_keeps_the_old_one(portal_server, agent_config):
+    before = agent_config.reasoning_effort
+    msg = await _files_roundtrip(
+        portal_server, agent_config, {"type": "set_reasoning", "level": "ludicrous", "session_id": "tab-S"})
+    assert "must be one of" in msg["payload"]["error"]
+    assert agent_config.reasoning_effort == before
+
+
+@pytest.mark.asyncio
+async def test_settings_for_an_unknown_agent_is_an_error(portal_server, agent_config):
+    msg = await _files_roundtrip(
+        portal_server, agent_config,
+        {"type": "set_reasoning", "level": "low", "session_id": "tab-S", "agent": "ghost"})
+    assert msg["payload"]["error"] == "unknown agent"
