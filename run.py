@@ -144,9 +144,9 @@ async def main():
     vision_model = os.environ.get("VISION_MODEL")
     vision_api_base = os.environ.get("VISION_API_BASE")
     vision_openrouter_provider = os.environ.get("VISION_OPENROUTER_PROVIDER")
-    reasoning_effort = os.environ.get("REASONING_EFFORT")
+    reasoning_effort = os.environ.get("REASONING_EFFORT", "low")   # unset: low; set but empty: the model's own default
     if reasoning_effort and reasoning_effort not in ("low", "medium", "high"):
-        logger.warning("REASONING_EFFORT=%r is not low, medium or high; reasoning stays off", reasoning_effort)
+        logger.warning("REASONING_EFFORT=%r is not low, medium or high; the model's own default applies", reasoning_effort)
 
     # The container manifest: CURUNIR_CONTAINER=<path> for a multi-agent
     # container, else a one-agent container synthesized from CURUNIR_PERSONA
